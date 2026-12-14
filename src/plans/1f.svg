@@ -1,0 +1,11 @@
+<svg class="fp" viewBox="0 0 400 300" role="img" aria-label="Terminal 1, 1F arrivals, schematic"><g>
+<rect class="slab" x="0" y="0" width="400" height="300" rx="14"/>
+<text class="cap" x="70" y="24" text-anchor="middle">NORTH WING</text><text class="cap" x="200" y="24" text-anchor="middle">CENTRAL</text><text class="cap" x="330" y="24" text-anchor="middle">SOUTH WING</text>
+<rect class="z on" data-s="0" x="12" y="34" width="116" height="118" rx="14"/><text x="24" y="86">Customs exit</text><text class="s2" x="24" y="104">Flights arrive</text><text class="s2" x="24" y="120">here</text>
+<rect class="z" data-s="1" x="12" y="162" width="116" height="110" rx="14"/><text x="24" y="214">TA-Q-BIN</text><text class="s2" x="24" y="232">Luggage delivery</text>
+<rect class="z" data-s="2" x="142" y="34" width="116" height="72" rx="14"/><text x="154" y="82">SIM / Wi-Fi</text>
+<rect class="z" data-s="3" x="142" y="116" width="116" height="72" rx="14"/><text x="154" y="164">ATMs</text><text class="s2" x="154" y="180">Seven Bank · JP</text>
+<rect class="z on" data-s="4" x="142" y="198" width="116" height="74" rx="14"/><text x="154" y="244">Down to B1F</text><text class="s2" x="154" y="260">Railways signs</text>
+<rect class="z dim" x="272" y="34" width="116" height="238" rx="14"/><text class="s2" x="330" y="158" text-anchor="middle">Not on your route</text>
+<path class="rt" d="M128 70 H135 V235 H142"/>
+</g></svg>

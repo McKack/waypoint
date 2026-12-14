@@ -1,0 +1,11 @@
+<svg class="fp" viewBox="0 0 400 300" role="img" aria-label="Terminal 1, B1F station, schematic"><g>
+<rect class="slab" x="0" y="0" width="400" height="300" rx="14"/>
+<text class="cap" x="70" y="24" text-anchor="middle">ESCALATORS</text><text class="cap" x="200" y="24" text-anchor="middle">TICKETS</text><text class="cap" x="330" y="24" text-anchor="middle">PLATFORMS</text>
+<rect class="z on" data-s="4" x="12" y="34" width="116" height="118" rx="14"/><text x="24" y="86">From 1F</text><text class="s2" x="24" y="104">Concourse</text>
+<rect class="z" data-s="6" x="12" y="162" width="116" height="110" rx="14"/><text x="24" y="210">IC cards</text><text class="s2" x="24" y="228">Suica · PASMO</text><text class="s2" x="24" y="244">at machines</text>
+<rect class="z" data-s="5" x="142" y="34" width="116" height="118" rx="14"/><text x="154" y="80">JR East</text><text class="s2" x="154" y="98">Travel Service</text><text class="s2" x="154" y="114">Center</text>
+<rect class="z" data-s="5" x="142" y="162" width="116" height="110" rx="14"/><text x="154" y="208">Keisei</text><text class="s2" x="154" y="226">Skyliner counter</text>
+<rect class="z on" x="272" y="34" width="116" height="118" rx="14"/><text x="284" y="86">JR gates</text><text class="s2" x="284" y="104">N'EX · JR lines</text>
+<rect class="z on" x="272" y="162" width="116" height="110" rx="14"/><text x="284" y="214">Keisei gates</text><text class="s2" x="284" y="232">Skyliner · Access</text>
+<path class="rt" d="M128 120 H135 V157 H265 V93 H272"/><path class="rt" d="M265 157 V216 H272"/>
+</g></svg>

@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""Build Waypoint into dist/: one self-contained index.html plus the static assets.
+
+    python3 build.py            # build to dist/
+    python3 build.py --check    # also syntax-check the bundled JS with node
+
+Sources:
+  src/shell.html     page shell (head, icon sprite, header, nav, dialogs) with /*CSS*/ and /*JS*/ slots
+  src/*.css, src/*.js
+  src/plans/*.svg    Narita floor plans, inlined into data.js at /*PLAN_1F*/ and /*PLAN_B1F*/
+"""
+import os, shutil, subprocess, sys
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SRC, DIST = os.path.join(ROOT, 'src'), os.path.join(ROOT, 'dist')
+STATIC = ['manifest.webmanifest', 'sw.js', 'icons', 'vendor', 'tiles']
+
+
+def read(*p):
+    with open(os.path.join(SRC, *p), encoding='utf-8') as f:
+        return f.read()
+
+
+def build():
+    css = read('app.css') + '\n' + read('views.css')
+    data = read('data.js').replace('/*PLAN_1F*/', read('plans', '1f.svg')).replace('/*PLAN_B1F*/', read('plans', 'b1f.svg'))
+    mark = '// ============ BOOT ============'
+    app = read('app.js')
+    assert mark in app, 'BOOT marker missing from app.js'
+    app = app.replace(mark, '\n'.join(read(f) for f in ('trips.js', 'map.js', 'assist.js')) + '\n' + mark, 1)
+    js = '\n'.join([data, read('speak.js'), read('learn.js'), app])
+    shell = read('shell.html')
+    assert '/*CSS*/' in shell and '/*JS*/' in shell, 'shell.html needs /*CSS*/ and /*JS*/ slots'
+    html = shell.replace('/*CSS*/', css, 1).replace('/*JS*/', js, 1)
+
+    if os.path.isdir(DIST):
+        shutil.rmtree(DIST)
+    os.makedirs(DIST)
+    with open(os.path.join(DIST, 'index.html'), 'w', encoding='utf-8') as f:
+        f.write(html)
+    for name in STATIC:
+        s, d = os.path.join(ROOT, name), os.path.join(DIST, name)
+        (shutil.copytree if os.path.isdir(s) else shutil.copy2)(s, d)
+    open(os.path.join(DIST, '.nojekyll'), 'w').close()
+    return html, '{\n' + js + '\n}'
+
+
+if __name__ == '__main__':
+    html, js = build()
+    print(f'dist/index.html {len(html):,} bytes')
+    if '--check' in sys.argv:
+        tmp = os.path.join(DIST, '.app-check.js')
+        with open(tmp, 'w', encoding='utf-8') as f:
+            f.write(js)
+        r = subprocess.run(['node', '--check', tmp])
+        os.remove(tmp)
+        sys.exit(r.returncode)

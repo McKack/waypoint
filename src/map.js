@@ -1,0 +1,447 @@
+// ============ MAP: the home view ============
+// A full-screen map of the trip (stays, plans, places, favourites) with a panel over it that holds the trip overview
+// or the selected place. Tiles: the bundled offline tiles (CARTO Voyager, Tokyo/Narita) first, then OpenStreetMap's
+// standard tiles online (free with attribution, no key; CARTO's online basemaps now need a key).
+// Search as you type: Photon (komoot, OpenStreetMap data, built for autocomplete; Nominatim's policy forbids that).
+// Details on selection, reverse lookups and placing existing entries: Nominatim through osm() (max 1 request a second).
+const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · offline tiles © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
+let bigMap = null, mLayer = null, userLayer = null, userPos = null, mMoved = false;
+let mSel = null, mGo = null, mFly = null, mFor = null, mFilter = store.get('mFilter', 'all');
+let mq = '', mState = null, mOpen = false, mList = [], mAbort = null, mT = null;
+let mSnap = store.get('mSnap', 'peek'), mSnapBack = null, panelKey = '';
+
+async function leaflet() {
+  if (!document.querySelector('link[href="vendor/leaflet.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'vendor/leaflet.css'; document.head.append(l); }
+  await loadScript('vendor/leaflet.js');
+}
+// Map styles: 'std' = bundled CARTO tiles, then OpenStreetMap online. 'jp' = GSI (Japan's mapping agency):
+// free, no key, Japanese labels like the signs, very detailed in Japan. Credit required (出典：国土地理院).
+const GSI_TILES = 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png';
+const GSI_ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a> (出典：国土地理院) · ';
+const inJapan = () => trip.tz === 'Asia/Tokyo' || /^ja/.test(trip.lang || '');
+const mapStyle = () => inJapan() && store.get('mapStyle', 'std') === 'jp' ? 'jp' : 'std';
+function wpTiles(style = mapStyle()) {
+  const T = L.TileLayer.extend({
+    createTile(c, done) {
+      const img = document.createElement('img'); img.alt = ''; img.setAttribute('role', 'presentation');
+      const t = u => L.Util.template(u, { z: c.z, x: c.x, y: c.y }), local = c.z >= 10 && c.z <= 17 ? [`tiles/${c.z}/${c.x}/${c.y}.webp`] : [];
+      const srcs = style === 'jp' && c.z >= 5 && c.z <= 18 ? [t(GSI_TILES), ...local, t(OSM_TILES)] : [...local, t(OSM_TILES)];
+      let i = 0;
+      img.onload = () => done(null, img);
+      img.onerror = () => { i++; img.src = i < srcs.length ? srcs[i] : (img.onerror = null, BLANK); };
+      img.src = srcs[0];
+      return img;
+    }
+  });
+  return new T('', { maxZoom: 19, maxNativeZoom: 18, attribution: (style === 'jp' ? GSI_ATTR : '') + TILE_ATTR });
+}
+let tileLayer = null;
+function setMapStyle(st) {
+  store.set('mapStyle', st); if (!bigMap) return;
+  if (tileLayer) bigMap.removeLayer(tileLayer); tileLayer = wpTiles().addTo(bigMap); tileLayer.bringToBack();
+  const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st === 'jp'));
+  toast(st === 'jp' ? 'Japanese map (GSI): labels as on the signs' : 'Standard map');
+}
+
+// ---- geometry and place helpers
+const hasLL = x => x && x.lat != null && x.lng != null && x.lat !== '' && Number.isFinite(+x.lat) && Number.isFinite(+x.lng);
+function distM(a, b) { const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r; const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2; return 2 * 6371e3 * Math.asin(Math.sqrt(h)); }
+const kmTxt = m => m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : m < 9500 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m / 1000).toLocaleString('en')} km`;
+const origin = () => userPos && Date.now() - userPos.at < 15 * 6e4 ? { lat: userPos.lat, lng: userPos.lng, you: true } : bigMap ? (c => ({ lat: c.lat, lng: c.lng }))(bigMap.getCenter()) : null;
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
+const MAPCATS = ['stay', 'plan', 'place'];
+const favs = () => items.filter(x => x.fav && hasLL(x));
+const mapped = () => items.filter(x => hasLL(x) && MAPCATS.includes(x.cat));
+const unmapped = () => items.filter(x => MAPCATS.includes(x.cat) && !hasLL(x));
+const placeOf = x => ({ name: x.name || 'Place', lat: +x.lat, lng: +x.lng, addr: x.addr || x.place || '', addrLocal: x.addrLocal || '', local: x.local || '', area: x.area || '', sub: x.area || cap(CATS[x.cat].one), osm: x.osm || '', itemId: x.id });
+const matchItem = pl => pl && items.find(x => (pl.itemId && x.id === pl.itemId) || (pl.osm && x.osm === pl.osm && hasLL(x)) || (hasLL(x) && x.name === pl.name && distM({ lat: +x.lat, lng: +x.lng }, pl) < 80));
+const osmPath = k => ({ N: 'node', W: 'way', R: 'relation' }[k[0]] || 'node') + '/' + k.slice(1);
+function onToday(x, now) {
+  const n = norm(x);
+  if (x.cat === 'stay') return n.i <= now + 864e5 && now < n.o;
+  if (x.cat === 'plan') return x.date === ymd(now, trip.tz);
+  return false;
+}
+function shown() {
+  const now = Date.now();
+  return mapped().filter(x => mFilter === 'all' || (mFilter === 'fav' ? x.fav : mFilter === 'today' ? onToday(x, now) : x.cat === mFilter));
+}
+function photonPlace(f) {
+  const p = f.properties || {}, c = (f.geometry && f.geometry.coordinates) || [], lng = +c[0], lat = +c[1];
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const street = [p.street, p.housenumber].filter(Boolean).join(' '), name = p.name || street || p.city;
+  if (!name) return null;
+  const kind = p.osm_value && !['yes', 'house', 'residential', 'unclassified'].includes(p.osm_value) ? p.osm_value.replace(/_/g, ' ') : '';
+  const area = [p.district || p.locality, p.city || p.county || p.state].filter((v, i, a) => v && v !== name && a.indexOf(v) === i).join(', ');
+  return { name, lat, lng, area, sub: [cap(kind), area].filter(Boolean).join(' · '), addr: [p.name ? street : '', area, p.postcode].filter(Boolean).join(', '), osm: p.osm_type && p.osm_id ? p.osm_type + p.osm_id : '' };
+}
+
+// ---- view
+const FILTERS = [['all', 'All'], ['today', 'Today'], ['stay', 'Stays'], ['plan', 'Plans'], ['place', 'Places'], ['fav', 'Favourites']];
+const filterChips = () => FILTERS.map(([k, l]) => `<button class="mchip glass" data-mfilter="${k}" aria-pressed="${mFilter === k}">${k === 'fav' ? ico('star', 'xs') : ''}${l}${k === 'fav' ? ` <b>${favs().length}</b>` : ''}</button>`).join('');
+V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="application" aria-label="Trip map"></div>
+  <div class="msearch">
+    <form id="msform" class="mbox glass" role="search" autocomplete="off">${ico('search', 's')}<input id="mq" type="search" placeholder="Search places" value="${esc(mq)}" enterkeyhint="search" aria-label="Search places" aria-controls="mres"><button type="button" class="ib" data-mclear aria-label="Clear search"${mq ? '' : ' hidden'}>${ico('x', 's')}</button></form>
+    <div class="mchips" role="group" aria-label="Show on the map">${filterChips()}</div>
+    <div id="mres" class="mres glass" hidden></div>
+  </div>
+  <div class="mside"><button class="ib glass" data-mfit aria-label="Show the whole trip">${ico('expand', 's')}</button><button class="ib glass" data-mlocate aria-label="Show my location">${ico('locate', 's')}</button>${inJapan() ? `<button class="ib glass" data-mstyle aria-pressed="${mapStyle() === 'jp'}" aria-label="Japanese map with labels as on the signs">${ico('layers', 's')}</button>` : ''}</div>
+  <section class="mpanel anim" id="mpanel" aria-label="Trip panel"><div class="mgrab" data-mgrab role="button" tabindex="0" aria-label="Resize panel"></div><div class="mpbody" id="mpbody"></div></section>
+</div>`;
+
+// ---- panel (overview or a place)
+function renderPanel() {
+  const b = $('#mpbody'); if (!b) return;
+  const forIt = mFor && items.find(i => i.id === mFor);
+  if (mFor && !forIt) mFor = null;
+  const key = mFor ? 'for:' + mFor + (mSel ? ':' + mSel.lat + ',' + mSel.lng : '') : mSel ? 'pl:' + mSel.lat + ',' + mSel.lng : 'ov';
+  const st = b.scrollTop;
+  b.innerHTML = (forIt ? `<div class="warnbox mfor" style="margin-top:0">${ico('pin', 's')}<span style="flex:1">Choose the spot for “${esc(forIt.name)}”: search above, or tap the map.</span><button class="btn plain" data-mforx>Cancel</button></div>` : '')
+    + (mSel ? placeCardHTML(mSel) : forIt ? '' : overviewHTML(model()));
+  b.scrollTop = key === panelKey ? st : 0; panelKey = key;
+}
+function snapPx(s) {
+  const H = innerHeight, nav = $('nav.bar'), navH = nav ? H - nav.getBoundingClientRect().top : 90, top = ($('#top')?.getBoundingClientRect().bottom || 60);
+  return Math.round(s === 'full' ? H - top : s === 'half' ? Math.max(H * .56, navH + 300) : Math.min(navH + 190, H * .46));
+}
+function setSnap(s, anim = true) {
+  mSnap = s; store.set('mSnap', s);
+  const p = $('#mpanel'); if (!p) return;
+  const h = snapPx(s); p.classList.toggle('anim', anim); p.style.height = h + 'px'; p.dataset.snap = s;
+  document.documentElement.style.setProperty('--ph', h + 'px');
+  const nav = $('nav.bar'); if (nav) document.documentElement.style.setProperty('--navh', (innerHeight - nav.getBoundingClientRect().top + 8) + 'px');
+}
+function attachPanelDrag() {
+  const p = $('#mpanel'), g = p && p.querySelector('[data-mgrab]'); if (!g) return;
+  let y0 = null, h0 = 0, t0 = 0, moved = false;
+  g.addEventListener('pointerdown', e => { y0 = e.clientY; h0 = p.getBoundingClientRect().height; t0 = performance.now(); moved = false; p.classList.remove('anim'); g.setPointerCapture(e.pointerId); });
+  g.addEventListener('pointermove', e => {
+    if (y0 == null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 5) moved = true; if (!moved) return;
+    const h = Math.max(snapPx('peek') * .7, Math.min(snapPx('full'), h0 - dy)); p.style.height = h + 'px'; document.documentElement.style.setProperty('--ph', h + 'px');
+  });
+  const end = e => {
+    if (y0 == null) return; const dy = e.clientY - y0, v = dy / Math.max(1, performance.now() - t0); y0 = null;
+    if (!moved) return setSnap(mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek');
+    const h = p.getBoundingClientRect().height, order = ['peek', 'half', 'full'], hs = order.map(snapPx);
+    let s = order[hs.reduce((bi, x, i) => Math.abs(x - h) < Math.abs(hs[bi] - h) ? i : bi, 0)];
+    if (v < -.45) s = order.find((o, i) => hs[i] > h + 10) || 'full';
+    else if (v > .45) s = [...order].reverse().find((o, i) => hs[2 - i] < h - 10) || 'peek';
+    setSnap(s);
+  };
+  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSnap(mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek'); } });
+}
+addEventListener('resize', () => { if (view === 'map' && $('#mpanel')) setSnap(mSnap, false); });
+
+// ---- search
+function mRow(pl, i, o) {
+  const it = matchItem(pl), d = o ? distM(o, pl) : null;
+  return `<button class="li mr" data-mpick="${i}"><span class="tone${it && it.fav ? ' fav' : ''}">${ico(it && it.fav ? 'star' : it ? CATS[it.cat].icon : 'pin', 's')}</span><span><b>${esc(pl.name)}</b><span>${esc(pl.sub || pl.area || '')}</span></span>${d != null ? `<span class="small muted">${kmTxt(d)}</span>` : ''}</button>`;
+}
+function mShow() {
+  const box = $('#mres'); if (!box) return;
+  const o = origin(), from = o ? (o.you ? 'Closest to you first' : 'Closest to the map centre first') : '';
+  mList = [];
+  let head = '', foot = '';
+  if (mq.trim().length >= 2 && mState) {
+    mList = (mState.list || []).map(pl => ({ pl, d: o ? distM(o, pl) : 0 })).sort((a, b) => (b.pl.gsi ? 1 : 0) - (a.pl.gsi ? 1 : 0) || a.d - b.d).map(x => x.pl);
+    head = mState.loading && !mList.length ? '<div class="mhint"><div class="spin"></div>Searching…</div>' : mState.err ? `<div class="mhint">${esc(mState.err)}</div>` : mList.length ? `<div class="mhint">${from}${mState.loading ? ' · searching…' : ''}</div>` : '<div class="mhint">Nothing found. Try another spelling or a nearby landmark.</div>';
+    if (mState.web) foot = `<p class="fine">Search by <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>${mState.gsi ? ' · Addresses: <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>' : ''}</p>`;
+  }
+  const body = mList.map((pl, i) => mRow(pl, i, o)).join('');
+  box.innerHTML = head + (body ? `<div class="list">${body}</div>` : '') + foot;
+  box.hidden = !mOpen || !head;
+}
+function mSearch(q) {
+  mq = q; clearTimeout(mT); if (mAbort) mAbort.abort();
+  const clr = $('[data-mclear]'); if (clr) clr.hidden = !q;
+  const term = q.trim().toLowerCase();
+  if (term.length < 2) { mState = null; return mShow(); }
+  const local = () => mapped().filter(x => String(x.name || '').toLowerCase().includes(term) || String(x.area || '').toLowerCase().includes(term)).map(placeOf);
+  mState = { loading: true, list: local() }; mOpen = true; mShow();
+  mT = setTimeout(async () => {
+    const o = origin(), ac = new AbortController(); mAbort = ac;
+    const jq = JP.test(q), p = new URLSearchParams({ q: q.trim(), limit: '15' }); if (!jq) p.set('lang', 'en'); // Japanese query: keep local names
+    const addrHit = jpAddr(q) ? gsi(q.trim()).catch(() => null) : null;
+    if (o) { p.set('lat', o.lat.toFixed(5)); p.set('lon', o.lng.toFixed(5)); p.set('zoom', String(Math.round(bigMap ? bigMap.getZoom() : 12))); }
+    try {
+      const r = await fetch('https://photon.komoot.io/api/?' + p, { signal: ac.signal }); if (!r.ok) throw new Error('photon ' + r.status);
+      const j = await r.json(); if (ac.signal.aborted || q !== mq) return;
+      const mine = local(), seen = new Set(mine.map(x => x.osm).filter(Boolean)), web = [];
+      for (const f of j.features || []) { const pl = photonPlace(f); if (!pl || (pl.osm && seen.has(pl.osm)) || matchItem(pl)) continue; if (pl.osm) seen.add(pl.osm); if (web.some(w => w.name === pl.name && distM(w, pl) < 60)) continue; web.push(pl); }
+      const g = addrHit && await addrHit; if (ac.signal.aborted || q !== mq) return;
+      if (g) web.unshift({ name: g.title, lat: g.lat, lng: g.lng, addrLocal: g.title, sub: g.exact ? 'Address' : 'Address area', gsi: true });
+      mState = { list: [...mine, ...web], web: true, gsi: !!g };
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+      mState = { list: local(), err: navigator.onLine === false ? 'You’re offline. Search needs a connection; your trip’s places still work.' : 'Search didn’t answer. Try again in a moment.' };
+    }
+    mShow();
+  }, 280);
+}
+
+// ---- map
+async function initBigMap() {
+  const el = $('#bigmap'); if (!el) return;
+  setSnap((mSel || mFor || !items.length) && mSnap === 'peek' ? 'half' : mSnap, false); attachPanelDrag(); renderPanel();
+  try { await leaflet(); } catch { el.innerHTML = '<p class="sub" style="padding:140px 16px">The map couldn’t load.</p>'; return; }
+  if (!el.isConnected || bigMap) return;
+  bigMap = L.map(el, { zoomControl: false, minZoom: 3, worldCopyJump: true });
+  tileLayer = wpTiles().addTo(bigMap); bigMap.attributionControl.setPrefix(false);
+  el.classList.toggle('dk', isDark());
+  mLayer = L.layerGroup().addTo(bigMap); userLayer = L.layerGroup().addTo(bigMap);
+  const sv = store.get('map:' + trip.id, null), go = mGo && items.find(x => x.id === mGo);
+  mMoved = !!sv;
+  if (go && hasLL(go)) { bigMap.setView([+go.lat, +go.lng], 16); mMoved = true; }
+  else if (mFly) { bigMap.fitBounds(mFly, { padding: [20, 20] }); mMoved = true; }
+  else if (sv) bigMap.setView(sv.c, sv.z);
+  else if (!fitTrip(false)) { bigMap.setView([35.6812, 139.7671], trip.tz === 'Asia/Tokyo' ? 12 : 3); if (trip.tz !== 'Asia/Tokyo') tripCenter().then(c => { if (c && bigMap && !mMoved) bigMap.setView(c, 12); }); }
+  mFly = null;
+  bigMap.on('dragstart', () => { mMoved = true; });
+  bigMap.on('zoomend', onZoom);
+  bigMap.on('moveend', () => { if (!bigMap || !mMoved) return; const c = bigMap.getCenter(); store.set('map:' + trip.id, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: bigMap.getZoom() }); });
+  bigMap.on('click', e => { if (mOpen) { mOpen = false; mShow(); $('#mq')?.blur(); return; } if (mFor) dropPin(e.latlng); });
+  bigMap.on('contextmenu', e => dropPin(e.latlng));
+  mapRefresh(); drawUser(); mShow();
+  setTimeout(() => bigMap && bigMap.invalidateSize(), 60);
+  if (go) { mGo = null; selectPlace(placeOf(go), false); }
+  try { const s = await navigator.permissions.query({ name: 'geolocation' }); if (s.state === 'granted') locate(true); } catch {}
+  autoLocate();
+}
+// The trip's main area: pins within 1,000 km of where you're staying (or the next stay), so a stopover on the
+// way doesn't zoom the map out to half the world.
+function nearby(pts) {
+  if (pts.length < 2) return pts;
+  const now = Date.now(), st = mapped().filter(x => x.cat === 'stay').map(x => ({ x, n: norm(x) }));
+  const a = (st.find(s => s.n.i <= now && now < s.n.o) || st.filter(s => s.n.i > now).sort((p, q) => p.n.i - q.n.i)[0] || {}).x || pts[0];
+  const near = pts.filter(x => distM({ lat: +a.lat, lng: +a.lng }, { lat: +x.lat, lng: +x.lng }) < 1e6);
+  return near.length ? near : pts;
+}
+function fitTrip(anim = true) {
+  const pts = nearby(shown().length ? shown() : mapped()); if (!bigMap || !pts.length) return false;
+  const top = ($('.msearch')?.getBoundingClientRect().bottom || 180) + 16, bottom = snapPx(mSnap) + 24;
+  if (pts.length === 1) bigMap.setView([+pts[0].lat, +pts[0].lng], 15, { animate: anim });
+  else bigMap.fitBounds(pts.map(x => [+x.lat, +x.lng]), { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], maxZoom: 15, animate: anim });
+  return true;
+}
+async function tripCenter() {
+  if (!trip.place) return null;
+  const k = 'center:' + trip.place.toLowerCase(), hit = store.get(k, null); if (hit) return hit;
+  try { const r = await osm('search', { q: trip.place, limit: 1 }); if (r && r[0]) { const c = [+r[0].lat, +r[0].lon]; store.set(k, c); return c; } } catch {}
+  return null;
+}
+const pinIcon = (kind, sel, label) => L.divIcon({ className: 'mpinw', html: `<span class="mpin ${kind}${sel ? ' sel' : ''}">${ico({ fav: 'star', stay: 'bed', plan: 'ticket', place: 'pin', res: 'pin' }[kind] || 'pin', 'xs')}</span>${label ? `<span class="mlab">${esc(label)}</span>` : ''}`, iconSize: [32, 32], iconAnchor: [16, 16] });
+function mapRefresh() {
+  if (!bigMap || !mLayer) return;
+  mLayer.clearLayers();
+  const sel = mSel && matchItem(mSel), z = bigMap.getZoom();
+  for (const x of shown()) {
+    const isSel = sel && sel.id === x.id;
+    const m = L.marker([+x.lat, +x.lng], { icon: pinIcon(x.fav ? 'fav' : x.cat, isSel, z >= 14 || isSel || x.cat === 'stay' ? x.name : ''), title: x.name, keyboard: true, zIndexOffset: isSel ? 600 : x.cat === 'stay' ? 300 : x.fav ? 200 : 0 });
+    m.on('click', () => selectPlace(placeOf(x), false)); m.addTo(mLayer);
+  }
+  if (mSel && !sel) { const m = L.marker([mSel.lat, mSel.lng], { icon: pinIcon('res', true, mSel.name), title: mSel.name, zIndexOffset: 700 }); m.on('click', () => renderPanel()); m.addTo(mLayer); }
+  const c = $('[data-mfilter="fav"] b'); if (c) c.textContent = favs().length;
+}
+let lastZ = null;
+function onZoom() { if (!bigMap) return; const z = bigMap.getZoom() >= 14; if (z !== lastZ) { lastZ = z; mapRefresh(); } }
+function drawUser() {
+  if (!bigMap || !userLayer || !userPos) return;
+  userLayer.clearLayers();
+  L.circle([userPos.lat, userPos.lng], { radius: Math.min(userPos.acc || 0, 500), weight: 0, fillColor: '#2f7cf6', fillOpacity: .14, interactive: false }).addTo(userLayer);
+  L.circleMarker([userPos.lat, userPos.lng], { radius: 8, weight: 3, color: '#fff', fillColor: '#2f7cf6', fillOpacity: 1, interactive: false }).addTo(userLayer);
+}
+function locate(quiet) {
+  if (!navigator.geolocation) { if (!quiet) toast('Location isn’t available on this device'); return; }
+  if (!quiet) toast('Finding you…');
+  navigator.geolocation.getCurrentPosition(p => {
+    userPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() }; drawUser();
+    if (!quiet && bigMap) { mMoved = true; bigMap.flyTo([userPos.lat, userPos.lng], Math.max(bigMap.getZoom(), 15), { duration: .6 }); }
+    mShow(); if (mSel) renderPanel();
+  }, e => { if (!quiet) toast(e && e.code === 1 ? 'Location is blocked. Allow it for this site in your browser settings.' : 'Couldn’t find your location just now.'); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 6e4 });
+}
+
+// GSI address search: free, no key, Japanese addresses to the block (番) or building (号). Only for address-like text.
+const JP = /[\u3040-\u30ff\u3400-\u9fff]/;
+const jpAddr = s => JP.test(s || '') && /[都道府県市区町村]/.test(s) && /[0-9０-９一二三四五六七八九十丁番号]/.test(s);
+async function gsi(q) {
+  const r = await fetch('https://msearch.gsi.go.jp/address-search/AddressSearch?q=' + encodeURIComponent(q)); if (!r.ok) throw new Error('gsi ' + r.status);
+  const j = await r.json(), f = Array.isArray(j) && j[0]; if (!f || !f.geometry) return null;
+  const title = String(f.properties && f.properties.title || ''), m = title.replace(/^.{2,3}?[都道府県]/, '').match(/^.+?[市区町村]/);
+  if (m && !q.replace(/\s/g, '').includes(m[0])) return null; // matched a different town
+  const [lng, lat] = f.geometry.coordinates;
+  return { lat: +(+lat).toFixed(6), lng: +(+lng).toFixed(6), title, exact: /[番号]$/.test(title) };
+}
+
+// ---- put existing entries on the map
+let autoRan = false; const autoNow = new Set();
+async function autoLocate() {
+  if (autoRan || navigator.onLine === false) return; autoRan = true;
+  const fails = store.get('geofail', {});
+  const bare = s => s.replace(/\b\d+(?:[-−‐]\d+)*\b/g, '').replace(/\s*,\s*(,\s*)*/g, ', ').replace(/^[\s,]+|[\s,]+$/g, '');
+  for (const x0 of unmapped()) {
+    const addr = x0.cat === 'plan' ? x0.place : x0.addr;
+    if (!addr && !x0.addrLocal) continue;
+    const key = x0.id + '|' + [x0.addrLocal, addr].join('|'); if (fails[key]) continue;
+    autoNow.add(x0.id); if (view === 'map' && !mSel && !mFor) renderPanel();
+    const qs = [[x0.addrLocal, 'auto'], [addr, 'auto'], [addr && x0.name + ', ' + addr, 'auto'], [addr && x0.name + ', ' + (x0.area || trip.place), 'auto'], [addr && bare(addr), 'approx']]
+      .filter((q, i, a) => q[0] && q[0].length > 2 && a.findIndex(z => z[0] === q[0]) === i);
+    let hit = null, how = 'auto';
+    for (const q of [x0.addrLocal, addr].filter(jpAddr)) { try { const g = await gsi(q); if (g) { hit = { lat: g.lat, lon: g.lng }; how = g.exact ? 'auto' : 'approx'; break; } } catch {} }
+    if (!hit) for (const [q, h] of qs) { try { const r = await osm('search', { q, limit: 1 }); if (r && r[0]) { hit = r[0]; how = h; break; } } catch { break; } }
+    autoNow.delete(x0.id);
+    const x = items.find(i => i.id === x0.id); if (!x || hasLL(x)) continue;
+    if (hit) await saveItem({ ...x, lat: +(+hit.lat).toFixed(6), lng: +(+hit.lon).toFixed(6), geo: how }, true);
+    else { fails[key] = Date.now(); store.set('geofail', fails); }
+  }
+  if (view === 'map') { if (!mSel && !mFor) renderPanel(); if (!mMoved) fitTrip(); }
+}
+
+// ---- the selected place
+function selectPlace(pl, fly = true) {
+  mSel = pl; mOpen = false; mShow(); $('#mq')?.blur();
+  if (mSnap === 'peek') { mSnapBack = 'peek'; setSnap('half'); }
+  if (bigMap && fly) { mMoved = true; bigMap.flyTo([pl.lat, pl.lng], Math.max(bigMap.getZoom(), 16), { duration: .6 }); }
+  if (!pl.details && pl.osm && (!pl.addrLocal || !pl.addr)) pl.details = placeDetails(pl);
+  else if (!pl.details && pl.gsi && !pl.addr) pl.details = (async () => { // English address for a GSI hit
+    try { const r = await osm('reverse', { lat: pl.lat, lon: pl.lng, zoom: 18, addressdetails: 1, 'accept-language': 'en' }); if (r && r.display_name) pl.addr = osmAddr(r, 'en'); } catch {}
+    pl.done = true; if (mSel === pl) { const box = $('#pl-addr'); if (box) box.innerHTML = addrBlock(pl); }
+  })();
+  mapRefresh(); renderPanel();
+}
+function closePlace() { mSel = null; if (mSnapBack) { setSnap(mSnapBack); mSnapBack = null; } mapRefresh(); renderPanel(); }
+async function placeDetails(pl) {
+  const lang = String(trip.lang || 'en').split('-')[0];
+  try {
+    if (!pl.fullAddr) { const en = await osm('lookup', { osm_ids: pl.osm, addressdetails: 1, 'accept-language': 'en' }); if (en && en[0]) { const full = osmAddr(en[0], 'en'); if (full && (!pl.addr || full.length > pl.addr.length)) pl.addr = full; } }
+    if (lang !== 'en' && !pl.addrLocal) {
+      const lo = await osm('lookup', { osm_ids: pl.osm, addressdetails: 1, 'accept-language': lang });
+      if (lo && lo[0]) { if (lo[0].name && lo[0].name !== pl.name) pl.local = pl.local || lo[0].name; const al = osmAddr(lo[0], lang); if (al && al !== pl.addr) pl.addrLocal = al; }
+    }
+  } catch {}
+  pl.done = true;
+  const it = matchItem(pl);
+  if (it && ((!it.addrLocal && pl.addrLocal) || (!it.local && pl.local))) { const x = clone(it); if (!x.addrLocal && pl.addrLocal) x.addrLocal = pl.addrLocal; if (!x.local && pl.local) x.local = pl.local; await saveItem(x, true); }
+  if (mSel === pl) { const box = $('#pl-addr'); if (box) box.innerHTML = addrBlock(pl); }
+}
+function dropPin(ll) {
+  const pl = { name: 'Dropped pin', lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), sub: 'Dropped pin' };
+  pl.details = (async () => {
+    try {
+      const r = await osm('reverse', { lat: pl.lat, lon: pl.lng, zoom: 18, addressdetails: 1, 'accept-language': 'en' });
+      if (r && r.osm_type) { pl.osm = r.osm_type[0].toUpperCase() + r.osm_id; pl.addr = osmAddr(r, 'en'); pl.fullAddr = true; if (r.name) pl.name = r.name; }
+    } catch {}
+    if (pl.osm) await placeDetails(pl);
+    pl.done = true; if (mSel === pl) renderPanel();
+  })();
+  selectPlace(pl, false);
+}
+const addrBlock = pl => `${pl.local ? `<div lang="${esc(trip.lang)}" style="font-size:19px;font-weight:650">${esc(pl.local)}</div>` : ''}
+    ${pl.addr ? `<div>${esc(pl.addr)}</div>` : ''}${pl.addrLocal ? `<div lang="${esc(trip.lang)}" class="small muted">${esc(pl.addrLocal)}</div>` : ''}
+    ${pl.details && !pl.done ? '<div class="row small muted" style="gap:8px"><div class="spin"></div>Getting the address…</div>' : ''}`;
+const dirUrl = pl => `https://www.google.com/maps/dir/?api=1&destination=${pl.lat},${pl.lng}&travelmode=transit`;
+const gmapsUrl = pl => `https://www.google.com/maps/search/?api=1&query=${pl.lat},${pl.lng}`;
+function placeCardHTML(pl) {
+  const o = origin(), d = o ? distM(o, pl) : null, it = matchItem(pl), fav = !!(it && it.fav), forIt = mFor && items.find(i => i.id === mFor);
+  const when = it && it.cat === 'plan' && it.date ? labelYmd(it.date) + (it.time ? ', ' + it.time : '') : it && it.cat === 'stay' ? (n => Number.isFinite(n.i) ? `${dayLabel(n.i, itemTz(it))} → ${dayLabel(n.o, itemTz(it))}` : '')(norm(it)) : '';
+  return `<div class="pchead"><h2>${esc(it ? it.name : pl.name)}</h2><button class="ib" data-pclose aria-label="Close">${ico('x', 's')}</button></div>
+  <div class="stack">
+    <div class="row wrap" style="gap:6px">${it ? `<span class="chip pri">${ico(fav ? 'star' : CATS[it.cat].icon, 'xs')}${esc(fav && it.cat === 'place' ? 'Favourite' : cap(CATS[it.cat].one))}</span>` : pl.sub ? `<span class="chip">${esc(pl.sub)}</span>` : ''}${when ? `<span class="chip">${esc(when)}</span>` : ''}${d != null && d > 5 ? `<span class="chip">${kmTxt(d)} ${o.you ? 'from you' : 'from the map centre'}</span>` : ''}</div>
+    ${forIt && (!it || it.id !== forIt.id) ? `<button class="btn fill" data-pset>${ico('pin', 's')}Use as the spot for “${esc(forIt.name)}”</button>` : ''}
+    <div id="pl-addr" class="stack" style="gap:4px">${addrBlock(pl)}</div>
+    ${it && it.geo === 'approx' ? `<p class="fine" style="margin:0">Placed near its address, not exactly on it. <button class="linkbtn" data-pmove>Move the pin</button></p>` : it && it.geo === 'auto' ? `<p class="fine" style="margin:0">Placed from its address. <button class="linkbtn" data-pmove>Move the pin</button> if it’s off.</p>` : ''}
+    <div class="pacts">
+      <button class="pact" data-pfav aria-pressed="${fav}">${ico('star')}<span>${fav ? 'Saved' : 'Save'}</span></button>
+      ${it ? `<button class="pact" data-open="${esc(it.id)}">${ico(CATS[it.cat].icon)}<span>Details</span></button>` : `<button class="pact" data-padd>${ico('plus')}<span>Add to trip</span></button>`}
+      <button class="pact" data-pdriver>${ico('car')}<span>Driver</span></button>
+      <a class="pact" href="${esc(dirUrl(pl))}" target="_blank" rel="noopener">${ico('train')}<span>Directions</span></a>
+    </div>
+    ${it ? codeChips(it.codes) : ''}
+    <div class="btns" style="margin-top:0">${it ? `${tripList().length > 1 ? `<button class="btn plain" data-padd>${ico('plus', 's')}Add to another trip</button>` : ''}${it.geo !== 'auto' && it.geo !== 'approx' ? `<button class="btn plain" data-pmove>${ico('pin', 's')}Move the pin</button>` : ''}` : ''}<a class="btn plain" href="${esc(gmapsUrl(pl))}" target="_blank" rel="noopener">${ico('ext', 's')}Google Maps</a>${pl.osm ? `<a class="btn plain" href="https://www.openstreetmap.org/${osmPath(pl.osm)}" target="_blank" rel="noopener">${ico('ext', 's')}OpenStreetMap</a>` : ''}</div>
+  </div>`;
+}
+const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === '' || v === null ? undefined : v));
+async function toggleFav() {
+  const pl = mSel; if (!pl) return; const it = matchItem(pl);
+  if (it && it.fav) {
+    if (it.src === 'fav') { await deleteItem(it.id); pl.itemId = null; } else await saveItem({ ...it, fav: false }, true);
+    toast('Removed from favourites');
+  } else if (it) { await saveItem({ ...it, fav: true }, true); toast('Saved to favourites'); }
+  else {
+    if (pl.details && !pl.done) await pl.details;
+    const x = clean({ id: uid(), cat: 'place', name: pl.name, area: pl.area, addr: pl.addr, addrLocal: pl.addrLocal, local: pl.local, lat: +pl.lat.toFixed(6), lng: +pl.lng.toFixed(6), osm: pl.osm, fav: true, src: 'fav' });
+    await saveItem(x, true); pl.itemId = x.id; toast('Saved to favourites');
+  }
+  mapRefresh(); renderPanel();
+}
+async function setLocation() {
+  const pl = mSel, x = clone(items.find(i => i.id === mFor) || {}); if (!pl || !x.id) return;
+  if (pl.details && !pl.done) await pl.details;
+  x.lat = +pl.lat.toFixed(6); x.lng = +pl.lng.toFixed(6); x.geo = 'set'; if (pl.osm) x.osm = pl.osm; else delete x.osm;
+  if (x.cat === 'plan' ? !x.place : !x.addr) { if (pl.addr) x[x.cat === 'plan' ? 'place' : 'addr'] = pl.addr; }
+  if (!x.addrLocal && pl.addrLocal) x.addrLocal = pl.addrLocal; if (!x.local && pl.local) x.local = pl.local;
+  mFor = null; mq = ''; const i = $('#mq'); if (i) i.value = ''; const c = $('[data-mclear]'); if (c) c.hidden = true;
+  await saveItem(x, true); toast('Location saved'); selectPlace(placeOf(x), false);
+}
+function findSpot(id) {
+  const x = items.find(i => i.id === id); if (!x) return;
+  mFor = id; mSel = null; if (mSnap === 'full') setSnap('half');
+  const i = $('#mq'); if (i) i.value = x.name || '';
+  renderPanel(); mapRefresh(); mSearch(x.name || '');
+  toast('Pick a result, or tap the map to drop a pin');
+}
+function addPlaceSheet() {
+  const pl = mSel; if (!pl) return; const it = matchItem(pl), trips = tripList(), other = trips.find(t => !t.current);
+  const pick = it && other ? other.id : trip.id;
+  openSheet('Add to a trip', `<form class="fm" id="plform">
+    <p class="small muted" style="margin:0">${esc(pl.name)}</p>
+    <label>Trip<select name="trip">${trips.map(t => `<option value="${esc(t.id)}"${t.id === pick ? ' selected' : ''}>${esc(t.name)}${t.current ? ' (open now)' : ''}</option>`).join('')}</select></label>
+    <label>Add as<select name="kind" data-plkind><option value="place">Place to visit</option><option value="plan">Plan on a date</option><option value="stay">Stay</option></select></label>
+    <div class="two" data-plk="plan" hidden><label>Date<input type="date" name="date"></label><label>Time (optional)<input type="time" name="time"></label></div>
+    <div class="two" data-plk="stay" hidden><label>Check-in<input type="date" name="in"></label><label>Check-out<input type="date" name="out"></label></div>
+    <label>Note (optional)<textarea name="note" rows="2"></textarea></label>
+    <div class="btns"><button class="btn fill" type="submit">${ico('plus', 's')}Add</button><button class="btn" type="button" data-close>Cancel</button></div></form>`);
+}
+async function savePlace(f) {
+  const fd = new FormData(f), pl = mSel; if (!pl) return;
+  const tid = String(fd.get('trip') || trip.id), kind = fd.get('kind'), tt = tripById(tid) || trip;
+  if (pl.details && !pl.done) await pl.details;
+  const base = { id: uid(), name: pl.name, lat: +pl.lat.toFixed(6), lng: +pl.lng.toFixed(6), osm: pl.osm, local: pl.local, addrLocal: pl.addrLocal, note: String(fd.get('note') || '').trim() };
+  let it;
+  if (kind === 'plan') it = { ...base, cat: 'plan', place: pl.addr, date: fd.get('date'), time: fd.get('time') };
+  else if (kind === 'stay') {
+    const a = fd.get('in'), b = fd.get('out');
+    if (!a || !b) return toast('Add check-in and check-out dates');
+    if (b <= a) return toast('Check-out needs to be after check-in');
+    it = { ...base, cat: 'stay', addr: pl.addr, in: wallToIso(a + 'T15:00', tt.tz), out: wallToIso(b + 'T11:00', tt.tz), datesOnly: true };
+  } else it = { ...base, cat: 'place', area: pl.area, addr: pl.addr };
+  it = clean(it);
+  closeSheet(); await addToTrip(tid, it);
+  if (tid === trip.id) pl.itemId = it.id;
+  toast(`Added to ${tt.name}`); mapRefresh(); renderPanel();
+}
+async function placeDriver() {
+  const pl = mSel; if (!pl) return; const it = matchItem(pl);
+  if (pl.details && !pl.done) { openSheet('Show this to the driver', '<div class="row"><div class="spin"></div><span>Getting the local address…</span></div>'); await pl.details; }
+  driverSheet({ name: it ? it.name : pl.name, local: (it && it.local) || pl.local, addr: (it && (it.addr || it.place)) || pl.addr, addrLocal: (it && it.addrLocal) || pl.addrLocal, tel: it && it.tel, id: it && it.id });
+}
+function setFilter(k) {
+  mFilter = k; store.set('mFilter', k);
+  document.querySelectorAll('[data-mfilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mfilter === k));
+  mapRefresh();
+  if (shown().length) { mMoved = true; fitTrip(); }
+  else if (k !== 'all') toast(k === 'today' ? 'Nothing on the map for today' : 'Nothing of that kind is on the map yet');
+}
+function mapGo(id) {
+  const x = items.find(i => i.id === id); if (!x || !hasLL(x)) return;
+  closeSheet();
+  if (mFilter !== 'all' && !shown().includes(x)) { mFilter = 'all'; store.set('mFilter', 'all'); document.querySelectorAll('[data-mfilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mfilter === 'all')); }
+  if (view === 'map' && bigMap) { selectPlace(placeOf(x)); return; }
+  mGo = id; location.hash = 'map';
+}
+function mapFlyTo(bounds) {
+  closeSheet(); mSel = null;
+  if (view === 'map' && bigMap) { mMoved = true; bigMap.fitBounds(bounds, { padding: [20, 20] }); renderPanel(); }
+  else { mFly = bounds; location.hash = 'map'; }
+}
