@@ -269,3 +269,24 @@ html.blank header.top,html.blank nav.bar,html.blank #fab{display:none}
 .hsb.l .ic{rotate:180deg}
 .hsb.r{left:calc(var(--hl,0px) + var(--hw,100%) - 36px)}
 .hscroll.hs-l .hsb.l,.hscroll.hs-r .hsb.r{display:grid}
+
+/* Desktop: navigation rail on the left; on the map, the trip panel docks beside it and the map fills the rest */
+@media (min-width:900px){
+  :root{--rail:96px;--side:420px}
+  body{padding-left:var(--rail)}
+  nav.bar{left:12px;top:12px;bottom:12px;transform:none;width:calc(var(--rail) - 20px);grid-template-columns:1fr;grid-auto-rows:min-content;align-content:start;gap:4px;padding:10px 6px;border-radius:28px}
+  nav.bar a{min-height:64px}
+  .barsoff .top,.barsoff nav.bar,.barsoff .fab{transform:none}
+  .fab{right:32px;bottom:32px}
+  html.mapmode .top{position:fixed;left:var(--rail);width:var(--side);box-sizing:border-box;background:var(--bg);border-bottom-color:transparent}
+  html.mapmode .top .ttl{display:none}
+  html.mapmode .top #clock{margin-inline-start:auto}
+  .mapv{left:calc(var(--rail) + var(--side))}
+  .bigmap .leaflet-bottom{bottom:0}
+  .msearch{left:calc(var(--rail) + 16px);transform:none;width:calc(var(--side) - 32px);top:60px}
+  .mside{bottom:30px}
+  .mpanel{left:var(--rail);top:0;bottom:0;transform:none;width:var(--side);height:auto!important;border-radius:0;box-shadow:1px 0 0 var(--line);padding-top:172px;box-sizing:border-box}
+  .mpanel .mgrab{display:none}
+  .mpbody{padding-bottom:24px}
+  html.blank body{padding-left:0}
+}

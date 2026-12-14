@@ -101,6 +101,8 @@ function renderPanel() {
     + (mSel ? placeCardHTML(mSel) : forIt ? '' : overviewHTML(model()));
   b.scrollTop = key === panelKey ? st : 0; panelKey = key;
 }
+const deskMQ = matchMedia('(min-width: 900px)'), desk = () => deskMQ.matches;
+deskMQ.addEventListener('change', () => { if (bigMap) { setSnap(mSnap, false); setTimeout(() => bigMap && bigMap.invalidateSize(), 50); } });
 function snapPx(s) {
   const H = innerHeight, nav = $('nav.bar'), navH = nav ? H - nav.getBoundingClientRect().top : 90, top = ($('#top')?.getBoundingClientRect().bottom || 60);
   return Math.round(s === 'full' ? H - top : s === 'half' ? Math.max(H * .56, navH + 300) : Math.min(navH + 190, H * .46));
@@ -220,7 +222,7 @@ function nearby(pts) {
 }
 function fitTrip(anim = true) {
   const pts = nearby(shown().length ? shown() : mapped()); if (!bigMap || !pts.length) return false;
-  const top = ($('.msearch')?.getBoundingClientRect().bottom || 180) + 16, bottom = snapPx(mSnap) + 24;
+  const dk = desk(), top = dk ? 32 : ($('.msearch')?.getBoundingClientRect().bottom || 180) + 16, bottom = dk ? 32 : snapPx(mSnap) + 24;
   if (pts.length === 1) bigMap.setView([+pts[0].lat, +pts[0].lng], 15, { animate: anim });
   else bigMap.fitBounds(pts.map(x => [+x.lat, +x.lng]), { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], maxZoom: 15, animate: anim });
   return true;

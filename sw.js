@@ -1,5 +1,5 @@
 // Offline shell for the hosted (standalone) version. Network-first for the page so updates arrive; cache fallback offline.
-const C = 'waypoint-v9';
+const C = 'waypoint-v10';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon-64.png', './vendor/leaflet.js', './vendor/leaflet.css', './vendor/jsqr.js', './vendor/qrcode.js'];
 self.addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k)))).then(() => self.clients.claim())));

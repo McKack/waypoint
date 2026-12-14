@@ -160,6 +160,7 @@ function taskRow(t) {
     <div class="tap" data-open="${esc(t.id)}" tabindex="0"><b>${esc(t.name)}</b><span class="small muted">${[t.due ? 'Due ' + labelYmd(t.due) + ' · ' + inDays(t.due, trip.tz) : '', who].filter(Boolean).map(esc).join(' · ')}</span></div>${t.cal ? '<span class="chip">In calendar</span>' : ''}</article>`;
 }
 function syncLine() {
+  if (!mcp) return gSyncLine();
   const s = cal.state;
   const txt = s === 'live' ? `Synced with Google Calendar · ${cal.at && Date.now() - cal.at < 9e4 ? 'just now' : hm(cal.at || Date.now(), trip.tz)}` : s === 'loading' ? 'Checking Google Calendar…' : s === 'ask' ? 'Allow calendar access to keep this live.' : s === 'error' ? cal.msg : 'Saved itinerary · calendar sync unavailable here';
   const btn = ['ask', 'error', 'live'].includes(s) ? `<button class="btn plain" data-sync>${ico('sync', 's')}${s === 'live' ? 'Refresh' : s === 'ask' ? 'Connect' : 'Try again'}</button>` : '';
@@ -377,6 +378,7 @@ V.settings = M => {
   return `<div class="set"><h1>Settings</h1><p class="sub">Your trip, who’s travelling and everything in it.</p>
   <div class="row wrap"><span class="chip ${cloudTxt[0]}">${ico('cloud', 'xs')}${esc(cloudTxt[1])}</span>${cloud.state === 'empty' || cloud.state === 'local' && db ? '<button class="btn" data-pushall>Save everything to the cloud</button>' : ''}</div>
   ${tripsHTML()}
+  ${googleHTML()}
   <h2>Trip</h2><div class="card fm">
     <div class="two"><label>Trip name<input data-trip="name" value="${esc(trip.name)}"></label><label>Main city<input data-trip="place" value="${esc(trip.place)}"></label></div>
     <label>Destination time zone${tzSel('tz', trip.tz)}</label>
@@ -393,10 +395,10 @@ V.settings = M => {
     <p class="fine">Details power the food card, the Help page and passport reminders. ${db ? 'Anyone you share Waypoint with can see them.' : 'They stay on this device and in trip files you save.'}</p></div>
   <h2>What’s in this trip</h2><div class="stack">${Object.keys(CATS).map(c => catList(c, M)).join('')}</div>
   <h2>Assistant</h2>${aiSettingsHTML()}
-  <h2>Connections</h2><div class="stack">
+  ${inClaude ? '' : '<!--'}<h2>Connections</h2><div class="stack">
     <article class="card"><div class="row"><div class="tone">${ico('cal')}</div><div><b>Google Calendar</b><div class="small muted">${cal.state === 'live' ? 'Two-way: reads your trip dates; add, update or remove events from any entry.' : cal.state === 'off' ? (inClaude ? 'Not available in this view.' : 'Not in the web version yet. Calendar sync works when Waypoint runs inside Claude.') : esc(cal.msg || 'Waiting for access.')}</div></div></div>${mcp ? `<div class="btns"><button class="btn" data-sync>${ico('sync', 's')}Refresh now</button></div>` : ''}</article>
-    ${inClaude ? '' : '<!--'}<article class="card"><div class="row"><div class="tone">${ico('check')}</div><div><b>Google Tasks</b><div class="small muted">There’s no Google Tasks connector for Claude yet. To-dos live in Waypoint and sync between your devices, and any to-do with a due date can go to Google Calendar as a reminder.</div></div></div></article>${inClaude ? '' : '-->'}
-  </div>
+    <article class="card"><div class="row"><div class="tone">${ico('check')}</div><div><b>Google Tasks</b><div class="small muted">There’s no Google Tasks connector for Claude yet. To-dos live in Waypoint and sync between your devices, and any to-do with a due date can go to Google Calendar as a reminder.</div></div></div></article>
+  </div>${inClaude ? '' : '-->'}
   <h2>Data</h2><div class="card"><div class="btns" style="margin-top:0"><button class="btn" data-export>${ico('down', 's')}Save a backup</button>${fileBtn()}</div><p class="fine">A backup holds every trip on this device with its travellers and entries, plus your guide checklist, flashcard progress and look. Use it to move to another phone. Photos and assistant keys stay on this device.</p>
     <div class="btns"><button class="btn danger" data-restore>Clear the trip</button></div><p class="fine">Removes all entries and resets trip settings. Travellers are kept.</p></div>
   </div>`;
@@ -539,13 +541,14 @@ async function saveItem(it, quiet) {
   else if (!quiet) toast('Saved on this device');
 }
 async function deleteItem(id) {
+  tombAdd(id, items.find(x => x.id === id));
   items = items.filter(x => x.id !== id); store.set('items', items); render(true);
   if (db) try { await db.doc(`${base()}/items/${id}`).delete(); } catch (e) { toast(dbErr(e)); }
 }
 let tripT;
-function saveTrip() { store.set('trip', trip); clearTimeout(tripT); tripT = setTimeout(async () => { if (db) try { await db.doc(base()).set(strip(trip)); } catch (e) { toast(dbErr(e)); } }, 600); }
-async function savePerson(p) { const i = people.findIndex(x => x.id === p.id); i >= 0 ? people[i] = p : people.push(p); store.set('people', people); render(true); if (db) try { await db.doc(`${base()}/people/${p.id}`).set(strip(p)); toast('Saved'); } catch (e) { toast(dbErr(e)); } }
-async function deletePerson(id) { people = people.filter(x => x.id !== id); store.set('people', people); render(true); if (db) try { await db.doc(`${base()}/people/${id}`).delete(); } catch (e) { toast(dbErr(e)); } }
+function saveTrip() { trip.updated = Date.now(); store.set('trip', trip); clearTimeout(tripT); tripT = setTimeout(async () => { if (db) try { await db.doc(base()).set(strip(trip)); } catch (e) { toast(dbErr(e)); } }, 600); }
+async function savePerson(p) { p.updated = Date.now(); const i = people.findIndex(x => x.id === p.id); i >= 0 ? people[i] = p : people.push(p); store.set('people', people); render(true); if (db) try { await db.doc(`${base()}/people/${p.id}`).set(strip(p)); toast('Saved'); } catch (e) { toast(dbErr(e)); } }
+async function deletePerson(id) { tombAdd('p:' + id); people = people.filter(x => x.id !== id); store.set('people', people); render(true); if (db) try { await db.doc(`${base()}/people/${id}`).delete(); } catch (e) { toast(dbErr(e)); } }
 async function pushAll() {
   if (!db) return toast('Cloud saving isn’t available in this view');
   toast('Saving to the cloud…');
@@ -580,11 +583,14 @@ const fileBtn = (t = 'Load a file') => `<label class="btn" tabindex="0">${ico('d
 const PREF_KEYS = ['checks', 'theme', 'cur', 'keepPhoto', 'mapStyle'];
 const prefKey = k => PREF_KEYS.includes(k) || /^fc:[\w-]+$/.test(k);
 const noLocal = list => (list || []).map(x => x && x.photos ? { ...x, photos: x.photos.filter(p => !p.local) } : x);
-async function exportTrip() {
+function backupData() {
   const prefs = {};
   for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith('wp:') && prefKey(k.slice(3))) prefs[k.slice(3)] = store.get(k.slice(3), null); }
   const library = Object.fromEntries(Object.entries(lib()).filter(([, b]) => b && b.trip).map(([k, b]) => [k, { ...b, items: noLocal(b.items) }]));
-  const data = { waypoint: 1, exported: new Date().toISOString(), trip, people, items: noLocal(items), library, prefs };
+  return blank() ? { waypoint: 1, exported: new Date().toISOString(), trip: null, people: [], items: [], library, prefs } : { waypoint: 1, exported: new Date().toISOString(), trip, people, items: noLocal(items), library, prefs };
+}
+async function exportTrip() {
+  const data = backupData(), library = data.library;
   const n = Object.keys(library).length;
   const name = `${n ? 'waypoint-backup' : String(trip.name || 'trip').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'trip'}-${ymd(Date.now(), trip.tz)}.waypoint.json`;
   const file = new File([JSON.stringify(data, null, 1)], name, { type: 'application/json' });
@@ -620,6 +626,7 @@ function restoreExtras(more, prefs) {
 async function applyImport() {
   if (!importing) return;
   const more = importing.library, prefs = importing.prefs;
+  untomb(importing); for (const b of Object.values(more || {})) untomb(b);
   if (importing.add) {
     const l = lib(), b = { trip: importing.trip, people: importing.people, items: importing.items };
     l[trip.id] = { trip, people, items }; delete l[b.trip.id]; setLib(l); importing = null; closeSheet();
@@ -1000,7 +1007,7 @@ new MutationObserver(() => { if (!hsQ) hsQ = requestAnimationFrame(() => { hsQ =
 const blank = () => !db && !items.length && !store.get('trip', null) && !Object.keys(lib()).length;
 const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png" alt="" width="88" height="88"><h1>Waypoint</h1>
   <p class="sub">Your trip in one place: stays, flights, plans and places on a map, with local phrases and help.</p>
-  <div class="btns col"><button class="btn fill" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}</div>
+  <div class="btns col"><button class="btn fill" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}${gClient() && !inClaude ? `<button class="btn" data-gconnect>${ico('cloud', 's')}Restore from Google Drive</button>` : ''}</div>
   <p class="fine">Everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p></section>`;
 function render(keepScroll) {
   const isBlank = blank(); document.documentElement.classList.toggle('blank', isBlank);
@@ -1020,6 +1027,7 @@ function render(keepScroll) {
   head();
   $('#fab').hidden = view !== 'plan';
   if (view === 'map') initBigMap();
+  if (view === 'settings' && !inClaude) gPreload();
   if (view === 'guide') { pz = panzoom($('#plan svg')); markPlan($('#plan svg')); }
   if (keepScroll) scrollTo(0, y);
   dirty = false;
@@ -1048,12 +1056,17 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-hs],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-aidl],[data-airm],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
+const ACT = '[data-hs],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-gsetup],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-aidl],[data-airm],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
   const d = t.dataset;
   if (d.hs != null) return hsStep(t);
+  if (d.gconnect != null) return gConnect();
+  if (d.gsync != null) return gSync(true);
+  if (d.gsetup != null) { loadScript(GIS).catch(() => {}); return openSheet('Google client ID', gSetupHTML()); }
+  if (d.gdisc != null) return confirmBox('Disconnect Google? Syncing stops. Your trips stay on this device and in Google Drive, the Waypoint calendar and the task list.', 'Disconnect', 'data-gdiscok');
+  if (d.gdiscok != null) return gDisconnect();
   if (d.go) { localTab = d.ltab || localTab; store.set('localTab', localTab); location.hash = d.go; if (view === d.go) render(); if (d.aiset != null) setTimeout(() => $('#ai-settings')?.scrollIntoView({ block: 'start' }), 80); return; }
   if (d.copy != null) { try { await navigator.clipboard.writeText(d.copy); toast('Copied'); } catch { toast('Copy blocked. Press and hold the code to select it.'); } }
   else if (d.say != null) speak(phraseText(SPEAK[+d.say]));
@@ -1138,7 +1151,7 @@ document.addEventListener('click', async e => {
   else if (d.plantrip != null) planTripSheet();
   else if (d.mstyle != null) setMapStyle(mapStyle() === 'jp' ? 'std' : 'jp');
   else if (d.deltrip) confirmBox(`Remove “${(tripById(d.deltrip) || {}).name || 'this trip'}” from this device?`, 'Remove', `data-deltripok="${esc(d.deltrip)}"`);
-  else if (d.deltripok) { const l = lib(); delete l[d.deltripok]; setLib(l); closeSheet(); render(true); toast('Trip removed'); }
+  else if (d.deltripok) { tombAdd('trip:' + d.deltripok); const l = lib(); delete l[d.deltripok]; setLib(l); closeSheet(); render(true); toast('Trip removed'); }
   else if (d.importok != null) applyImport();
   else if (d.restoreok != null) { trip = { ...DEFAULT_TRIP }; const old = items.map(x => x.id); items = clone(DEFAULT_ITEMS); store.set('trip', trip); store.set('items', items); applyHue(); closeSheet(); if (db) { try { await db.doc(base()).set(strip(trip)); for (const id of old) if (!items.some(x => x.id === id)) await db.doc(`${base()}/items/${id}`).delete(); for (const it of items) await db.doc(`${base()}/items/${it.id}`).set(strip(it)); } catch (e) { toast(dbErr(e)); } } render(true); toast('Built-in trip restored'); }
 });
@@ -1148,6 +1161,7 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.matches('[data-plkind]')) t.form.querySelectorAll('[data-plk]').forEach(x => x.hidden = x.dataset.plk !== t.value);
   if (t.matches('[data-importfile]')) { const f = t.files && t.files[0]; if (f) readTripFile(f); t.value = ''; }
+  if (t.matches('[data-gopt]')) { store.set('g:' + t.dataset.gopt + 'On', t.checked); gSchedule(500); }
   if (t.matches('[data-photo]')) { const f = t.files && t.files[0]; if (f) handlePhoto(f, t.dataset.target); t.value = ''; }
   if (t.name === 'aiprov') { AI.prov = t.value; store.set('ai:prov', t.value); if (t.value === 'openrouter' && AI.or.key && !AI.or.models.length) orModels(); render(true); }
   if (t.matches('[data-ormodel]')) { AI.or.model = t.value; store.set('ai:or:model', t.value); }
@@ -1177,6 +1191,7 @@ document.addEventListener('submit', async e => {
   if (f.id === 'addrform') saveAddress(f);
   if (f.id === 'plform') savePlace(f);
   if (f.id === 'tripnew') createTrip(f);
+  if (f.id === 'gclientform') { store.set('g:client', String(new FormData(f).get('client') || '').trim()); if (gClient()) gConnect(); else closeSheet(); }
   if (f.id === 'msform') { if (mList[0]) selectPlace(mList[0]); }
   if (f.id === 'ai-form') { const i = $('#ai-in'); const v = i.value; i.value = ''; aiSend(v); }
 });

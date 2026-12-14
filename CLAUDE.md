@@ -16,9 +16,10 @@ src/trips.js          several trips per device: open trip in trip/items/people s
 src/map.js            the home view: map, panel (trip overview or a place), search, favourites, placing entries
 src/app.js            the app: state, views, sheets, trip files, photos, cloud sync, calendar, scan, address lookup, map, routing, events, BOOT
 src/assist.js         AI assistant
-                      (trips.js, map.js, assist.js are inserted by build.py before the `// ============ BOOT ============` marker)
+src/google.js         Google sign-in, Drive app-data backup, "Waypoint" calendar and task list sync (web version)
+                      (trips.js, map.js, assist.js, google.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
-vendor/               Leaflet 1.9.4, jsQR 1.4.0, qrcode-generator 1.4.4 (vendored: no CDNs except transformers.js)
+vendor/               Leaflet 1.9.4, jsQR 1.4.0, qrcode-generator 1.4.4 (vendored: no CDNs except transformers.js and Google's own sign-in script)
 tiles/{z}/{x}/{y}.webp offline Carto Voyager @2x tiles, Tokyo/Narita, zoom 10–16 (+ Narita overlay)
 icons/, manifest.webmanifest, sw.js   PWA (sw.js only registers when not inside an iframe; bump its cache name on releases)
 .github/workflows/pages.yml           builds and deploys dist/ to GitHub Pages on push to main
@@ -33,6 +34,9 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - One IIFE-style script; `V.<view>` functions return HTML strings; `render()` swaps `#main`. Views: map (home: map + panel; `overviewHTML` is the old Today content), plan (Itinerary), guide, local, money, settings. `#today` redirects to `#map`. Hash routing (`TITLES` lists valid views). Local sub-tabs: speak, learn (Japan only), help, customs, sizes (Japan only), fares.
 - Events: one delegated click handler. Any new `data-*` action must be added to the `ACT` selector string.
 - Bottom sheets: `#sheet`, `#ai`, `#mapdlg` (`<dialog>`). `attachSheetDrag` gives drag/flick-to-close and adds `html.lock` to stop background scroll.
+- Desktop (≥900px): nav becomes a left rail (`--rail`); on the map the panel docks left (`--side`, no snapping) and the map fills the rest. `desk()` in map.js.
+- Empty device: `blank()` shows only the welcome screen (Plan a new trip / Import a trip / Restore from Google Drive), no header or nav. DEFAULT_TRIP is neutral (UTC, EUR); its id stays `japan-2026` for the Claude db path.
+- Rows of chips/tabs (`.chips`, `.mchips`, `.qrow`) get ‹ › arrows when they overflow (`hsEnhance`, MutationObserver); buttons in `.btns` share the row.
 - Header, footer and FAB hide on scroll down and reveal on scroll up (`html.barsoff`).
 - Theme: oklch tokens with `light-dark()`, a per-trip hue (`--h`), glass only on chrome (header, nav), Material 3 style tonal surfaces, system font.
 - Times are stored as ISO with offset; `wallToIso` / `isoToWall`; airport time zones come from `AIRPORTS`.
@@ -66,7 +70,8 @@ Standalone replacements (`inClaude` is false):
 - Storage: localStorage. Trip files / backups (`*.waypoint.json`, `{waypoint:1, trip, people, items, library, prefs}`: the open trip at the top, other trips in `library`, prefs = checks, fc:*, theme, cur, keepPhoto, mapStyle; never AI keys, chats or photos) in Settings → Data for backup and moving between phones; on phones Save uses the share sheet. Loading one replaces trip, travellers and entries (on-device photos are kept by entry id).
 - Photos: IndexedDB (`waypoint` / `photos`), stored as `{id, local:true}`; not included in trip files.
 - Address lookup: OpenStreetMap Nominatim (`findAddressOSM`, ≤1 request/s, attribution shown); local-script address from a second `lookup` call in the trip language.
-- Not yet: Google Calendar (needs Google OAuth and a client ID), photo text extraction (needs a model; QR decoding works offline), cross-device sync.
+- Google (src/google.js): Google Identity Services token client in the browser, no server. Needs an OAuth client ID (Web application, origin https://mckack.github.io) in `GOOGLE_CLIENT_ID` or Settings (store `g:client`). Scopes: drive.appdata (one file `waypoint.json` in appDataFolder = backupData() + `tomb` + calendar/list ids), calendar.app.created (a "Waypoint" calendar; events carry `extendedProperties.private.wp` = entry id), tasks (only the "Waypoint" list). Merge: per entry/traveller by `updated`, trip settings by `trip.updated`; deletions are tombstones in store `tomb` (`tombAdd`, kept 90 days; `untomb` on import). Link fields on items: gev/gevu/gcalh, gtask/gtu/gtaskh, noCal (event deleted in Google). Plans edited in Google update the entry; events/tasks made in Google become plans/to-dos in the open trip. Tokens last 1 h and can't refresh silently, so after that "Sync now" reconnects. Sync runs on open, 4 s after changes (store.set hook), on return to the tab and every 5 min.
+- Not yet: photo text extraction (needs a model; QR decoding works offline), cross-device sync.
 
 ## AI assistant (src/assist.js)
 

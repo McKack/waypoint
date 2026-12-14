@@ -27,7 +27,7 @@ def build():
     mark = '// ============ BOOT ============'
     app = read('app.js')
     assert mark in app, 'BOOT marker missing from app.js'
-    app = app.replace(mark, '\n'.join(read(f) for f in ('trips.js', 'map.js', 'assist.js')) + '\n' + mark, 1)
+    app = app.replace(mark, '\n'.join(read(f) for f in ('trips.js', 'map.js', 'assist.js', 'google.js')) + '\n' + mark, 1)
     js = '\n'.join([data, read('speak.js'), read('learn.js'), app])
     shell = read('shell.html')
     assert '/*CSS*/' in shell and '/*JS*/' in shell, 'shell.html needs /*CSS*/ and /*JS*/ slots'
