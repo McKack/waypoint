@@ -245,3 +245,27 @@ dialog.ai[open]{display:flex;flex-direction:column;height:92dvh;overflow:hidden;
 .mlab{position:absolute;left:36px;top:50%;transform:translateY(-50%);white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:700;color:var(--ink);text-shadow:0 0 2px var(--bg),0 0 2px var(--bg),0 0 3px var(--bg),0 0 4px var(--bg);pointer-events:none}
 .mpanel[data-snap=full]{z-index:1150}
 .mside .ib[aria-pressed=true]{background:var(--pc);color:var(--on-pc)}
+
+/* Welcome screen: nothing on this device yet */
+html.blank header.top,html.blank nav.bar,html.blank #fab{display:none}
+.welcome{min-height:100dvh;box-sizing:border-box;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:6px;max-width:420px;margin:0 auto;padding:32px 8px}
+.welcome img{border-radius:22px;box-shadow:0 6px 20px oklch(0 0 0/.16)}
+.welcome h1{margin:14px 0 0}
+.welcome .sub{margin:0 0 10px}
+.welcome .btns{align-self:stretch}
+.btns.col{flex-direction:column}
+
+/* Buttons share the row and centre their content; tab rows fill the width when they fit */
+.btns>.btn{flex:1 1 auto}
+.chips button,.mchip,.qb{flex:1 0 auto;justify-content:center}
+
+/* Side-scrolling rows with arrow buttons */
+.hscroll{position:relative;min-width:0}
+.hscroll>:first-child{--fl:0px;--fr:0px;-webkit-mask-image:linear-gradient(to right,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent);mask-image:linear-gradient(to right,transparent,#000 var(--fl),#000 calc(100% - var(--fr)),transparent)}
+.hscroll.hs-l>:first-child{--fl:52px}
+.hscroll.hs-r>:first-child{--fr:52px}
+.hsb{position:absolute;top:var(--hc,50%);translate:0 -50%;z-index:3;width:34px;height:34px;padding:0;border-radius:50%;border:1px solid var(--line);background:var(--sf);color:var(--ink);display:none;place-items:center;box-shadow:0 2px 8px oklch(0 0 0/.18);cursor:pointer}
+.hsb.l{left:calc(var(--hl,0px) + 2px)}
+.hsb.l .ic{rotate:180deg}
+.hsb.r{left:calc(var(--hl,0px) + var(--hw,100%) - 36px)}
+.hscroll.hs-l .hsb.l,.hscroll.hs-r .hsb.r{display:grid}

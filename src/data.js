@@ -9,8 +9,8 @@ const AIRPORTS = {
   NGO: ['Nagoya', 'Asia/Tokyo'], FUK: ['Fukuoka', 'Asia/Tokyo'], CTS: ['Sapporo', 'Asia/Tokyo'], OKA: ['Okinawa', 'Asia/Tokyo'], ICN: ['Seoul', 'Asia/Seoul'], TPE: ['Taipei', 'Asia/Taipei'], HKG: ['Hong Kong', 'Asia/Hong_Kong'], SIN: ['Singapore', 'Asia/Singapore'], BKK: ['Bangkok', 'Asia/Bangkok']
 };
 const DEFAULT_TRIP = {
-  id: 'japan-2026', name: 'Japan', place: 'Tokyo', tz: 'Asia/Tokyo', lang: 'ja-JP', hue: 268, accent: 38,
-  cur: 'JPY', curSym: '¥', home: 'NOK', homeSym: 'kr', homeCity: 'Home', homeTz: 'Europe/Oslo', rate: 0.062, ref: ''
+  id: 'japan-2026', name: 'My trip', place: '', tz: 'UTC', lang: 'en', hue: 268, accent: 38,
+  cur: 'EUR', curSym: '€', home: 'EUR', homeSym: '€', homeCity: 'Home', homeTz: 'UTC', rate: 1, ref: ''
 };
 const DEFAULT_PEOPLE = [];
 const DEFAULT_ITEMS = [];

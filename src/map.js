@@ -196,7 +196,7 @@ async function initBigMap() {
   if (go && hasLL(go)) { bigMap.setView([+go.lat, +go.lng], 16); mMoved = true; }
   else if (mFly) { bigMap.fitBounds(mFly, { padding: [20, 20] }); mMoved = true; }
   else if (sv) bigMap.setView(sv.c, sv.z);
-  else if (!fitTrip(false)) { bigMap.setView([35.6812, 139.7671], trip.tz === 'Asia/Tokyo' ? 12 : 3); if (trip.tz !== 'Asia/Tokyo') tripCenter().then(c => { if (c && bigMap && !mMoved) bigMap.setView(c, 12); }); }
+  else if (!fitTrip(false)) { trip.tz === 'Asia/Tokyo' ? bigMap.setView([35.6812, 139.7671], 12) : bigMap.setView([25, 10], 2); if (trip.tz !== 'Asia/Tokyo') tripCenter().then(c => { if (c && bigMap && !mMoved) bigMap.setView(c, 12); }); }
   mFly = null;
   bigMap.on('dragstart', () => { mMoved = true; });
   bigMap.on('zoomend', onZoom);

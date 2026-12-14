@@ -966,7 +966,49 @@ const TITLES = { map: 'Map', plan: 'Itinerary', guide: 'Guide', local: 'Local', 
 let dirty = false;
 function editing() { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && $('#main').contains(a); }
 function safeRender() { if (editing() || $('#sheet').open && $('#sheet form')) { dirty = true; return; } render(true); }
+// ============ SIDE-SCROLLING ROWS ============
+// Rows of tabs and chips that don't fit get arrow buttons; each tap brings the next hidden item fully into view.
+const HSCROLL = '.chips,.mchips,.qrow';
+function hsUpdate(sc) {
+  const w = sc.parentElement; if (!w || !w.classList.contains('hscroll')) return;
+  const max = sc.scrollWidth - sc.clientWidth, x = Math.abs(sc.scrollLeft);
+  w.classList.toggle('hs-l', x > 2); w.classList.toggle('hs-r', x < max - 2);
+  w.style.setProperty('--hl', sc.offsetLeft + 'px'); w.style.setProperty('--hw', sc.offsetWidth + 'px'); w.style.setProperty('--hc', sc.offsetTop + sc.offsetHeight / 2 + 'px');
+}
+const hsRO = 'ResizeObserver' in window ? new ResizeObserver(es => es.forEach(e => hsUpdate(e.target))) : null;
+function hsEnhance() {
+  for (const sc of document.querySelectorAll(HSCROLL)) {
+    if (sc.parentElement.classList.contains('hscroll') || getComputedStyle(sc).flexWrap === 'wrap') continue;
+    const w = document.createElement('div'); w.className = 'hscroll'; sc.before(w); w.append(sc);
+    w.insertAdjacentHTML('beforeend', `<button class="hsb l" data-hs="-1" aria-label="Scroll back" tabindex="-1">${ico('chev', 's')}</button><button class="hsb r" data-hs="1" aria-label="Scroll on" tabindex="-1">${ico('chev', 's')}</button>`);
+    sc.addEventListener('scroll', () => hsUpdate(sc), { passive: true });
+    if (hsRO) hsRO.observe(sc); hsUpdate(sc);
+  }
+}
+function hsStep(btn) {
+  const sc = btn.parentElement.firstElementChild, dir = +btn.dataset.hs, r = sc.getBoundingClientRect(), pad = 46;
+  const kids = [...sc.children].filter(k => k.offsetWidth);
+  const k = dir > 0 ? kids.find(k => k.getBoundingClientRect().right > r.right - pad + 1) : kids.reverse().find(k => k.getBoundingClientRect().left < r.left + pad - 1);
+  if (!k) return;
+  const kr = k.getBoundingClientRect();
+  sc.scrollBy({ left: dir > 0 ? kr.right - (r.right - pad) : kr.left - (r.left + pad), behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
+let hsQ = 0;
+new MutationObserver(() => { if (!hsQ) hsQ = requestAnimationFrame(() => { hsQ = 0; hsEnhance(); }); }).observe(document.body, { childList: true, subtree: true });
+
+// Nothing on this device yet (no trip planned or loaded): show only the welcome screen.
+const blank = () => !db && !items.length && !store.get('trip', null) && !Object.keys(lib()).length;
+const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png" alt="" width="88" height="88"><h1>Waypoint</h1>
+  <p class="sub">Your trip in one place: stays, flights, plans and places on a map, with local phrases and help.</p>
+  <div class="btns col"><button class="btn fill" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}</div>
+  <p class="fine">Everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p></section>`;
 function render(keepScroll) {
+  const isBlank = blank(); document.documentElement.classList.toggle('blank', isBlank);
+  if (isBlank) {
+    if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; }
+    document.documentElement.classList.remove('mapmode'); $('#fab').hidden = true;
+    if (!$('#main .welcome')) $('#main').innerHTML = welcomeHTML(); dirty = false; return;
+  }
   const M = model(), y = scrollY;
   const head = () => { $('#tripchip').textContent = trip.name; $('#clock').textContent = `${trip.place || trip.name} ${hm(Date.now(), trip.tz)}`; };
   if (view === 'map' && keepScroll && $('#mpanel')) { head(); mapRefresh(); renderPanel(); if (mOpen) mShow(); dirty = false; return; }
@@ -1006,11 +1048,12 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-aidl],[data-airm],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
+const ACT = '[data-hs],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-aidl],[data-airm],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
   const d = t.dataset;
+  if (d.hs != null) return hsStep(t);
   if (d.go) { localTab = d.ltab || localTab; store.set('localTab', localTab); location.hash = d.go; if (view === d.go) render(); if (d.aiset != null) setTimeout(() => $('#ai-settings')?.scrollIntoView({ block: 'start' }), 80); return; }
   if (d.copy != null) { try { await navigator.clipboard.writeText(d.copy); toast('Copied'); } catch { toast('Copy blocked. Press and hold the code to select it.'); } }
   else if (d.say != null) speak(phraseText(SPEAK[+d.say]));

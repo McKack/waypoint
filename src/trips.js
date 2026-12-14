@@ -38,14 +38,17 @@ function tripsHTML() {
 
 // ---- plan a new trip (the blank start, and Settings → New trip)
 const TZ_LANG = { 'Asia/Tokyo': 'ja-JP', 'Asia/Seoul': 'ko-KR', 'Asia/Shanghai': 'zh-CN', 'Asia/Hong_Kong': 'zh-HK', 'Asia/Taipei': 'zh-TW', 'Asia/Bangkok': 'th-TH', 'Asia/Ho_Chi_Minh': 'vi-VN', 'Europe/Paris': 'fr-FR', 'Europe/Berlin': 'de-DE', 'Europe/Madrid': 'es-ES', 'Europe/Rome': 'it-IT', 'Europe/Lisbon': 'pt-PT', 'Europe/Amsterdam': 'nl-NL', 'Europe/Oslo': 'nb-NO', 'Europe/Stockholm': 'sv-SE', 'Europe/Copenhagen': 'da-DK', 'America/Mexico_City': 'es-MX' };
+// Home currency from the phone's region (Intl knows no region → currency map, so a short table)
+const REGION_CUR = { NO: 'NOK', SE: 'SEK', DK: 'DKK', IS: 'ISK', GB: 'GBP', US: 'USD', CA: 'CAD', AU: 'AUD', NZ: 'NZD', JP: 'JPY', CH: 'CHF', PL: 'PLN', CZ: 'CZK', IR: 'IRR', IN: 'INR', CN: 'CNY', KR: 'KRW', SG: 'SGD', HK: 'HKD', ZA: 'ZAR', BR: 'BRL', MX: 'MXN', TR: 'TRY', AE: 'AED' };
+const homeCur = () => { try { const r = new Intl.Locale(navigator.language).maximize().region; return REGION_CUR[r] || (/^(AT|BE|CY|DE|EE|ES|FI|FR|GR|HR|IE|IT|LT|LU|LV|MT|NL|PT|SI|SK)$/.test(r) ? 'EUR' : ''); } catch { return ''; } };
 const curSym = c => { try { return new Intl.NumberFormat('en', { style: 'currency', currency: c, currencyDisplay: 'narrowSymbol' }).formatToParts(0).find(p => p.type === 'currency').value; } catch { return c; } };
 function planTripSheet() {
   const guessTz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return ''; } })();
   openSheet('Plan a new trip', `<form class="fm" id="tripnew">
-    <div class="two"><label>Trip name<input name="name" required placeholder="Summer in Japan"></label><label>Main city<input name="place" placeholder="Tokyo"></label></div>
-    <label>Time zone there<select name="tz">${TZS.map(z => `<option${z === 'Asia/Tokyo' ? ' selected' : ''}>${esc(z)}</option>`).join('')}</select></label>
-    <div class="two"><label>Money there<input name="cur" value="JPY" maxlength="3" autocapitalize="characters"></label><label>Your money<input name="home" value="${esc(trip.home || 'EUR')}" maxlength="3" autocapitalize="characters"></label></div>
-    <div class="two"><label>Home city<input name="homeCity" value="${esc(trip.homeCity && trip.homeCity !== 'Home' ? trip.homeCity : '')}"></label><label>Home time zone<select name="homeTz">${TZS.map(z => `<option${z === (trip.homeTz || guessTz) ? ' selected' : ''}>${esc(z)}</option>`).join('')}</select></label></div>
+    <div class="two"><label>Trip name<input name="name" required placeholder="Summer in Italy"></label><label>Main city<input name="place" placeholder="Rome"></label></div>
+    <label>Time zone there<select name="tz" required><option value="">Choose…</option>${TZS.map(z => `<option>${esc(z)}</option>`).join('')}</select></label>
+    <div class="two"><label>Money there<input name="cur" required placeholder="JPY" maxlength="3" autocapitalize="characters" pattern="[A-Za-z]{3}"></label><label>Your money<input name="home" required value="${esc(blank() ? homeCur() : trip.home)}" placeholder="EUR" maxlength="3" autocapitalize="characters" pattern="[A-Za-z]{3}"></label></div>
+    <div class="two"><label>Home city<input name="homeCity" value="${esc(trip.homeCity && trip.homeCity !== 'Home' ? trip.homeCity : '')}"></label><label>Home time zone<select name="homeTz">${(TZS.includes(guessTz) || !guessTz ? TZS : [guessTz, ...TZS]).map(z => `<option${z === (blank() ? guessTz : trip.homeTz || guessTz) ? ' selected' : ''}>${esc(z)}</option>`).join('')}</select></label></div>
     <p class="fine" style="margin:0">Use three-letter currency codes, like JPY, EUR or USD. You can change all of this later in Settings.</p>
     <div class="btns"><button class="btn fill" type="submit">${ico('check', 's')}Start planning</button><button class="btn" type="button" data-close>Cancel</button></div></form>`);
 }
@@ -55,7 +58,7 @@ async function createTrip(f) {
   if (cur !== home) {
     try { const r = await fetch(`https://api.frankfurter.dev/v1/latest?base=${encodeURIComponent(cur)}&symbols=${encodeURIComponent(home)}`); const j = r.ok && await r.json(); rate = j && j.rates && +j.rates[home] || 0; } catch { rate = 0; }
   }
-  const t = { ...DEFAULT_TRIP, id: 'trip-' + uid(), name: g('name') || 'New trip', place: g('place'), tz, lang: TZ_LANG[tz] || 'en', cur, curSym: curSym(cur), home, homeSym: curSym(home), homeCity: g('homeCity') || 'Home', homeTz: g('homeTz') || trip.homeTz, rate: +(rate || 1).toPrecision(4), ref: '', hue: Math.floor(Math.random() * 360) };
+  const t = { ...DEFAULT_TRIP, id: 'trip-' + uid(), name: g('name') || 'New trip', place: g('place'), tz, lang: TZ_LANG[tz] || 'en', cur, curSym: curSym(cur), home, homeSym: curSym(home), homeCity: g('homeCity') || 'Home', homeTz: g('homeTz') || 'UTC', rate: +(rate || 1).toPrecision(4), ref: '', hue: Math.floor(Math.random() * 360) };
   closeSheet();
   if (items.length) { const l = lib(); l[trip.id] = { trip, people, items }; setLib(l); } // keep the trip that was open
   if (swapIn({ trip: t, people, items: [] })) {
