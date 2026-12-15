@@ -37,7 +37,7 @@ const flKey = s => { const m = FLNO.exec(String(s).toUpperCase()); return m ? m[
 const inClaude = !!window.claude;
 const safeUrl = u => typeof u === 'string' && (u.startsWith('https://') || u.startsWith('/_blob/')) ? u : '';
 let snackT;
-function toast(msg) { const s = $('#snack'); s.textContent = msg; s.classList.add('on'); clearTimeout(snackT); snackT = setTimeout(() => s.classList.remove('on'), 2600); }
+function toast(msg, ms = 2600) { const s = $('#snack'); s.textContent = msg; s.classList.add('on'); clearTimeout(snackT); snackT = setTimeout(() => s.classList.remove('on'), ms); }
 // One promise per script, so callers that ask while it's still downloading wait for it; a failed load can be retried.
 const scripts = {};
 function loadScript(src) {

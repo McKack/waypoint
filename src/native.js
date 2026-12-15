@@ -40,7 +40,7 @@ async function nGoogleToken(interactive) {
   let r;
   try { r = await NP.gauth.authorize({ scopes, interactive: !!interactive }); }
   catch (e) { const m = String(e && e.message || e); throw Object.assign(new Error(m), { code: /cancel/i.test(m) ? 'popup_closed' : 'denied' }); }
-  if (!r || !r.accessToken) return null;
+  if (!r || !r.accessToken) { if (!interactive) return null; throw Object.assign(new Error('Google didn’t give access'), { code: 'denied' }); }
   const got = new Set(r.grantedScopes || scopes);
   const granted = Object.fromEntries(Object.entries(G_SCOPES).map(([k, s]) => [k, got.has(s)]));
   const tok = { token: r.accessToken, exp: Date.now() + 50 * 6e4, granted, native: true };

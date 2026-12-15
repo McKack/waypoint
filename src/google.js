@@ -55,7 +55,7 @@ async function gToken(interactive) {
 async function gConnect() {
   if (!gClient()) return openSheet('Connect Google', gSetupHTML());
   try { await gToken(true); } catch (e) { return gFail(e); }
-  if (!G.granted.drive) { G.state = 'error'; G.msg = 'Waypoint needs “See, create and delete its own configuration data in your Google Drive” to save your trips. Connect again and tick it.'; return gRefresh(); }
+  if (!G.granted.drive) { G.state = 'error'; G.msg = 'Waypoint needs “See, create and delete its own configuration data in your Google Drive” to save your trips. Connect again and tick it.'; if (blank()) toast(G.msg, 6000); return gRefresh(); }
   store.set('g:on', true); closeSheet(); toast('Connected to Google'); gSync(false);
 }
 function gDisconnect() {
@@ -66,8 +66,11 @@ function gDisconnect() {
 }
 function gFail(e) {
   const c = e && e.code, st = e && e.status;
+  // The welcome screen and other views don't show G.msg, so say it in a toast there (with Android's own reason in the app)
+  const say = () => { if (blank() || !['settings', 'plan', 'map'].includes(view)) toast(G.msg || 'Google sign-in didn’t work.', 6000); };
+  setTimeout(say, 0);
   if (c === 'noclient') { G.state = 'setup'; G.msg = ''; }
-  else if (c === 'auth' || c === 'popup_closed' || c === 'popup_failed_to_open' || c === 'access_denied' || c === 'denied') { G.state = 'paused'; G.msg = c === 'popup_failed_to_open' ? 'The Google window was blocked. Allow pop-ups for this site, then try again.' : c === 'auth' ? 'Google sign-in has expired. Tap Sync now to reconnect.' : 'Google sign-in wasn’t finished.'; }
+  else if (c === 'auth' || c === 'popup_closed' || c === 'popup_failed_to_open' || c === 'access_denied' || c === 'denied') { G.state = 'paused'; G.msg = c === 'popup_failed_to_open' ? 'The Google window was blocked. Allow pop-ups for this site, then try again.' : c === 'auth' ? 'Google sign-in has expired. Tap Sync now to reconnect.' : c === 'denied' && NATIVE && e.message && !/cancel/i.test(e.message) ? 'Google sign-in didn’t work: ' + e.message : 'Google sign-in wasn’t finished.'; }
   else if (navigator.onLine === false) { G.state = 'paused'; G.msg = 'You’re offline. Changes will sync when you’re back online.'; }
   else { G.state = 'error'; G.msg = `Google didn’t accept the sync${st ? ` (error ${st})` : ''}. Your data is safe on this device; try again later.`; }
   gRefresh();
