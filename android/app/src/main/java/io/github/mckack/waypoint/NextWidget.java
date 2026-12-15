@@ -32,10 +32,11 @@ public class NextWidget extends AppWidgetProvider {
             String day = x.optString("day", "");
             if (!day.isEmpty() ? day.compareTo(today) >= 0 : x.optLong("ms", 0) > now) { next = x; break; }
         }
-        String what, when; int icon = R.drawable.w_event;
+        String what, when, link = null; int icon = R.drawable.w_event;
         long start = d.optLong("start", 0), end = d.optLong("end", 0);
         if (next != null) {
             what = next.optString("t", "");
+            if (!next.optString("id", "").isEmpty()) link = ClockWidget.entryLink(next.optString("id"));
             String tz = next.optString("tz", tripTz), day = next.optString("day", "");
             if (!day.isEmpty()) when = dayWord(day, today, tz);
             else {
@@ -54,7 +55,7 @@ public class NextWidget extends AppWidgetProvider {
             v.setTextViewText(R.id.what, what);
             v.setTextViewText(R.id.when, when);
             v.setImageViewResource(R.id.icon, icon);
-            v.setOnClickPendingIntent(R.id.root, ClockWidget.openApp(c, 3));
+            v.setOnClickPendingIntent(R.id.root, ClockWidget.openApp(c, 3, link));
             m.updateAppWidget(id, v);
         }
     }

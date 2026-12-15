@@ -1061,7 +1061,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-hs],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-gsetup],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
+const ACT = '[data-hs],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-gsetup],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1121,7 +1121,7 @@ document.addEventListener('click', async e => {
   else if (d.findaddr) findAddress(d.findaddr);
   else if (d.ai != null) openAI();
   else if (d.aiq) aiSend(d.aiq);
-  else if (d.aiadd != null) { const x = AI.pending.splice(+d.aiadd, 1)[0]; if (x) { await saveItem(x, true); toast(`Added ${CATS[x.cat].one}`); } aiRefresh(); }
+  else if (d.aiadd != null) aiApply(+d.aiadd);
   else if (d.aiskip != null) { AI.pending.splice(+d.aiskip, 1); aiRefresh(); }
   else if (d.orin != null) orSignIn();
   else if (d.orout != null) { AI.or.key = ''; store.set('ai:or:key', ''); toast('Signed out of OpenRouter. Revoke the key on openrouter.ai if you like.'); render(true); }
@@ -1148,6 +1148,9 @@ document.addEventListener('click', async e => {
   else if (d.pfav != null) toggleFav();
   else if (d.padd != null) addPlaceSheet();
   else if (d.pdriver != null) placeDriver();
+  else if (d.proute != null) { if (mRoute && mRoute.to === mSel) { routeClear(); renderPanel(); } else if (mSel) routeTo(mSel); }
+  else if (d.pmode) { if (mSel) routeTo(mSel, d.pmode); }
+  else if (d.proutex != null) { routeClear(); renderPanel(); }
   else if (d.mapgo) mapGo(d.mapgo);
   else if (d.tripsheet) tripSheet(d.tripsheet);
   else if (d.opentrip) openTrip(d.opentrip);

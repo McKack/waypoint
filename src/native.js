@@ -18,8 +18,13 @@ function widgetSync() {
     // Up next widget: the next few rows of the itinerary; the widget picks the first one still ahead, so it stays right while the app is closed
     try {
       const M = model(), now = Date.now(), today = ymd(now, trip.tz);
-      d.next = M.items.filter(x => isUpcoming(x, now, today)).slice(0, 8).map(x => ({ t: itemTitle(x), ms: x.allDay ? 0 : x.ms, day: x.allDay ? x.day : '', tz: x.k === 'fl' ? x.f.F.tz : trip.tz, ic: x.k === 'fl' ? 'fl' : x.k === 'act' ? 'act' : x.k === 'cal' ? 'cal' : 'stay' }));
+      d.next = M.items.filter(x => isUpcoming(x, now, today)).slice(0, 8).map(x => ({ id: x.id || '', t: itemTitle(x), ms: x.allDay ? 0 : x.ms, day: x.allDay ? x.day : '', tz: x.k === 'fl' ? x.f.F.tz : trip.tz, ic: x.k === 'fl' ? 'fl' : x.k === 'act' ? 'act' : x.k === 'cal' ? 'cal' : 'stay' }));
       if (M.flights.length) { d.start = +M.start; d.end = +M.end; }
+      // Map widget: upcoming entries that are on the map (the first one is the focus) and where you're staying
+      const seen = new Set(), pin = (x, it) => ({ id: it.id, lat: +it.lat, lng: +it.lng, kind: it.fav ? 'fav' : it.cat === 'stay' ? 'stay' : it.cat === 'place' ? 'place' : 'plan', t: x ? itemTitle(x) : it.name, ms: x && !x.allDay ? x.ms : 0, day: x && x.allDay ? x.day : '' });
+      d.pins = M.items.filter(x => isUpcoming(x, now, today) && x.k !== 'fl').map(x => [x, items.find(i => i.id === x.id)]).filter(([x, it]) => it && hasLL(it) && !seen.has(it.id) && seen.add(it.id)).slice(0, 5).map(([x, it]) => pin(x, it));
+      const st = M.stays.find(s => s.i <= now && now < s.o && hasLL(s)) || M.stays.find(s => s.i > now && hasLL(s));
+      d.stay = st ? pin(null, items.find(i => i.id === st.id) || st) : null;
     } catch { d.next = []; }
     const s = JSON.stringify(d); if (s === wLast) return; wLast = s;
     NP.widgets.set({ data: s }).catch(() => {});
@@ -33,6 +38,16 @@ function nOnAppUrl(cb) {
   try { A.addListener('appUrlOpen', e => cb(e && e.url)); } catch {}
   A.getLaunchUrl().then(r => r && r.url && cb(r.url)).catch(() => {});
 }
+
+// Widgets open an entry with io.github.mckack.waypoint://open?id=… (its details sheet), or a tab with ://open?view=money
+nOnAppUrl(u => {
+  const m = /^io\.github\.mckack\.waypoint:\/\/open\b(.*)$/.exec(u || ''); if (!m) return;
+  const q = new URLSearchParams(m[1].replace(/^[^?]*\?/, '')), id = q.get('id'), v = q.get('view');
+  setTimeout(() => {
+    if (id && items.some(i => i.id === id)) { if (view !== 'map') location.hash = 'map'; setTimeout(() => openDetail(id), view === 'map' ? 0 : 350); }
+    else if (v && TITLES[v]) location.hash = v;
+  }, 250);
+});
 
 // Speech: Android's web view has no speechSynthesis, so use the system text-to-speech
 async function nSpeak(text) {
@@ -131,6 +146,13 @@ class NMap {
     this.ready(async () => {
       if (this.user) { await this.m.removeMarker(this.user).catch(() => {}); this.user = null; }
       if (pos) this.user = await this.m.addMarker({ coordinate: { lat: pos.lat, lng: pos.lng }, iconUrl: 'icons/pins/you.png', iconSize: { width: 26, height: 26 }, iconAnchor: { x: 13, y: 13 }, zIndex: 900 }).catch(() => null);
+    });
+  }
+  // Directions: one route line, [[lat, lng], …] or null to clear
+  setRoute(pts) {
+    this.ready(async () => {
+      if (this.route) { await this.m.removePolylines(this.route).catch(() => {}); this.route = null; }
+      if (pts && pts.length > 1) this.route = await this.m.addPolylines([{ path: pts.map(([lat, lng]) => ({ lat, lng })), strokeColor: '#4B4FC9', strokeOpacity: .9, strokeWeight: Math.round(5 * (devicePixelRatio || 1)), geodesic: false, zIndex: 50 }]).catch(() => null);
     });
   }
   remove() { this.dead = true; document.documentElement.classList.remove('nmap'); if (this.m) this.m.destroy().catch(() => {}); this.m = null; }

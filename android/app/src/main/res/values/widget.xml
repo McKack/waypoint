@@ -5,6 +5,8 @@
     <string name="widget_rate_desc">Convert between the trip currency and yours. Tap the amount to change it</string>
     <string name="widget_next_desc">Your next plan, flight or check-in</string>
     <string name="widget_nothing">Nothing planned</string>
+    <string name="widget_map_desc">A map of what’s next and where you’re staying</string>
+    <string name="widget_map_empty">Nothing on the map yet</string>
     <color name="w_bg">#F4F1FB</color>
     <color name="w_ink">#1B1930</color>
     <color name="w_ink2">#5E5A78</color>

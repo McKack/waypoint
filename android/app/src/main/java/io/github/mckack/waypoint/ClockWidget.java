@@ -39,8 +39,13 @@ public class ClockWidget extends AppWidgetProvider {
         return (mins > 0 ? "+" : "−") + h + (r == 30 ? "½" : r != 0 ? ":" + String.format("%02d", r) : "") + " h";
     }
 
-    static PendingIntent openApp(Context c, int req) {
+    static PendingIntent openApp(Context c, int req) { return openApp(c, req, null); }
+
+    /** Opens the app; with a link like io.github.mckack.waypoint://open?id=… the app shows that entry (see nOnAppUrl in native.js) */
+    static PendingIntent openApp(Context c, int req, String link) {
         Intent i = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        if (link != null) i.setAction(Intent.ACTION_VIEW).setData(android.net.Uri.parse(link));
         return PendingIntent.getActivity(c, req, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
+    static String entryLink(String id) { return "io.github.mckack.waypoint://open?id=" + android.net.Uri.encode(id); }
 }

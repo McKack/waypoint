@@ -35,5 +35,6 @@ final class WidgetData {
         ClockWidget.draw(c, m, m.getAppWidgetIds(new ComponentName(c, ClockWidget.class)));
         RateWidget.draw(c, m, m.getAppWidgetIds(new ComponentName(c, RateWidget.class)));
         NextWidget.draw(c, m, m.getAppWidgetIds(new ComponentName(c, NextWidget.class)));
+        MapWidget.draw(c, m, m.getAppWidgetIds(new ComponentName(c, MapWidget.class)));
     }
 }

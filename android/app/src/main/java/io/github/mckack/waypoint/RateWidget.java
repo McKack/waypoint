@@ -101,7 +101,7 @@ public class RateWidget extends AppWidgetProvider {
             v.setTextViewText(R.id.code2, (sw ? cur : home) + (date.length() >= 10 ? " · " + date.substring(8, 10) + "/" + date.substring(5, 7) : ""));
             v.setOnClickPendingIntent(R.id.left, act(c, STEP, id));
             v.setOnClickPendingIntent(R.id.swap, act(c, SWAP, id));
-            v.setOnClickPendingIntent(R.id.right, ClockWidget.openApp(c, 2));
+            v.setOnClickPendingIntent(R.id.right, ClockWidget.openApp(c, 2, "io.github.mckack.waypoint://open?view=money"));
             m.updateAppWidget(id, v);
         }
     }

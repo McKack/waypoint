@@ -6,7 +6,7 @@
 // Details on selection, reverse lookups and placing existing entries: Nominatim through osm() (max 1 request a second).
 const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · offline tiles © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
-let bigMap = null, mLayer = null, userLayer = null, userPos = null, mMoved = false;
+let bigMap = null, mLayer = null, userLayer = null, routeLayer = null, userPos = null, mMoved = false;
 let mSel = null, mGo = null, mFly = null, mFor = null, mFilter = store.get('mFilter', 'all');
 let mq = '', mState = null, mOpen = false, mList = [], mAbort = null, mT = null;
 let mSnap = store.get('mSnap', 'peek'), mSnapBack = null, panelKey = '';
@@ -82,7 +82,7 @@ async function setMapStyle(st, quiet) {
   if (bigMap && !!bigMap.native !== useNative(st)) { // switching between Google's native map and the web map: rebuild it in place
     const c = bigMap.getCenter(), z = bigMap.getZoom();
     store.set('mapStyle', st); store.set('map:' + trip.id, { c: [+(+c.lat).toFixed(5), +(+c.lng).toFixed(5)], z: Math.round(z) });
-    bigMap.remove(); bigMap = null; mLayer = userLayer = null; tileLayer = null; gLogo = null; gAttr = '';
+    bigMap.remove(); bigMap = null; mLayer = userLayer = routeLayer = null; mRoute = null; tileLayer = null; gLogo = null; gAttr = '';
     $('#bigmap')?.replaceChildren(); await initBigMap();
     const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st !== mapStyles()[0]));
     if (!quiet) toast(STYLE_NAME[st]); return;
@@ -271,7 +271,7 @@ async function initBigMap() {
     if (bigMap !== mp) return;
     tileLayer = wpTiles().addTo(bigMap); gBrand(mapStyle() === 'google');
     el.classList.toggle('dk', isDark());
-    mLayer = L.layerGroup().addTo(bigMap); userLayer = L.layerGroup().addTo(bigMap);
+    routeLayer = L.layerGroup().addTo(bigMap); mLayer = L.layerGroup().addTo(bigMap); userLayer = L.layerGroup().addTo(bigMap);
   }
   mMoved = !!sv;
   if (go && hasLL(go)) { bigMap.setView([+go.lat, +go.lng], 16); mMoved = true; }
@@ -391,6 +391,7 @@ async function autoLocate() {
 
 // ---- the selected place
 function selectPlace(pl, fly = true) {
+  if (mRoute && mRoute.to !== pl) routeClear();
   mSel = pl; mOpen = false; mShow(); $('#mq')?.blur();
   if (mSnap === 'peek' || mSnap === 'hidden') { mSnapBack = mSnap; setSnap('half'); }
   if (desk() && store.get('mSideHide', false)) togglePanel(true);
@@ -402,7 +403,7 @@ function selectPlace(pl, fly = true) {
   })();
   mapRefresh(); renderPanel();
 }
-function closePlace() { mSel = null; if (mSnapBack) { setSnap(mSnapBack); mSnapBack = null; } mapRefresh(); renderPanel(); }
+function closePlace() { routeClear(); mSel = null; if (mSnapBack) { setSnap(mSnapBack); mSnapBack = null; } mapRefresh(); renderPanel(); }
 async function placeDetails(pl) {
   const lang = String(trip.lang || 'en').split('-')[0];
   try {
@@ -432,7 +433,7 @@ function dropPin(ll) {
 const addrBlock = pl => `${pl.local ? `<div lang="${esc(trip.lang)}" style="font-size:19px;font-weight:650">${esc(pl.local)}</div>` : ''}
     ${pl.addr ? `<div>${esc(pl.addr)}</div>` : ''}${pl.addrLocal ? `<div lang="${esc(trip.lang)}" class="small muted">${esc(pl.addrLocal)}</div>` : ''}
     ${pl.details && !pl.done ? '<div class="row small muted" style="gap:8px"><div class="spin"></div>Getting the address…</div>' : ''}`;
-const dirUrl = pl => `https://www.google.com/maps/dir/?api=1&destination=${pl.lat},${pl.lng}&travelmode=transit`;
+const dirUrl = (pl, from, mode) => `https://www.google.com/maps/dir/?api=1${from ? `&origin=${from.lat},${from.lng}` : ''}&destination=${pl.lat},${pl.lng}&travelmode=${mode === 'foot' ? 'walking' : mode === 'car' ? 'driving' : 'transit'}`;
 const gmapsUrl = pl => `https://www.google.com/maps/search/?api=1&query=${pl.lat},${pl.lng}`;
 function placeCardHTML(pl) {
   const o = origin(), d = o ? distM(o, pl) : null, it = matchItem(pl), fav = !!(it && it.fav), forIt = mFor && items.find(i => i.id === mFor);
@@ -447,11 +448,56 @@ function placeCardHTML(pl) {
       <button class="pact" data-pfav aria-pressed="${fav}">${ico('star')}<span>${fav ? 'Saved' : 'Save'}</span></button>
       ${it ? `<button class="pact" data-open="${esc(it.id)}">${ico(CATS[it.cat].icon)}<span>Details</span></button>` : `<button class="pact" data-padd>${ico('plus')}<span>Add to trip</span></button>`}
       <button class="pact" data-pdriver>${ico('car')}<span>Driver</span></button>
-      <a class="pact" href="${esc(dirUrl(pl))}" target="_blank" rel="noopener">${ico('train')}<span>Directions</span></a>
+      <button class="pact" data-proute aria-pressed="${!!(mRoute && mRoute.to === pl)}">${ico('route')}<span>Directions</span></button>
     </div>
+    ${mRoute && mRoute.to === pl ? routeHTML(pl) : ''}
     ${it ? codeChips(it.codes) : ''}
     <div class="btns" style="margin-top:0">${it ? `${tripList().length > 1 ? `<button class="btn plain" data-padd>${ico('plus', 's')}Add to another trip</button>` : ''}${it.geo !== 'auto' && it.geo !== 'approx' ? `<button class="btn plain" data-pmove>${ico('pin', 's')}Move the pin</button>` : ''}` : ''}<a class="btn plain" href="${esc(gmapsUrl(pl))}" target="_blank" rel="noopener">${ico('ext', 's')}Google Maps</a>${pl.osm ? `<a class="btn plain" href="https://www.openstreetmap.org/${osmPath(pl.osm)}" target="_blank" rel="noopener">${ico('ext', 's')}OpenStreetMap</a>` : ''}</div>
   </div>`;
+}
+// ---- directions, drawn on the map: walking and driving routes from OSRM on the FOSSGIS servers (free, no key, OSM data).
+// There's no free transit routing, so Transit hands over to Google Maps.
+let mRoute = null;
+const ROUTERS = { foot: 'routed-foot', car: 'routed-car' };
+function routeHTML(pl) {
+  const r = mRoute, mins = r.dur != null ? Math.max(1, Math.round(r.dur / 60)) : 0;
+  const t = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
+  return `<div class="card route"><div class="seg fit">${[['foot', 'Walk'], ['car', 'Drive']].map(([k, l]) => `<button data-pmode="${k}" aria-pressed="${r.mode === k}">${l}</button>`).join('')}<a class="segl" href="${esc(dirUrl(pl, r.from))}" target="_blank" rel="noopener">Transit ${ico('ext', 'xs')}</a></div>
+    ${r.busy ? '<div class="row small muted" style="gap:8px"><div class="spin"></div>Finding a route…</div>' : r.err ? `<p class="small muted" style="margin:0">${esc(r.err)}</p>` : `<div class="row between"><b style="font-size:20px">${t}</b><span class="small muted">${kmTxt(r.dist)} · from ${esc(r.fromName)}</span></div>`}
+    <div class="row between"><a class="btn plain" href="${esc(dirUrl(pl, r.from, r.mode))}" target="_blank" rel="noopener">${ico('ext', 's')}Step by step in Google Maps</a><button class="btn plain" data-proutex>Clear</button></div>
+    <p class="fine" style="margin:0">Route: OSRM by FOSSGIS · © OpenStreetMap contributors</p></div>`;
+}
+function routeDraw(coords) {
+  if (!bigMap) return;
+  if (bigMap.native) bigMap.setRoute(coords);
+  else if (routeLayer) { routeLayer.clearLayers(); if (coords) { L.polyline(coords, { color: '#fff', weight: 9, opacity: .9, interactive: false }).addTo(routeLayer); L.polyline(coords, { color: '#4b4fc9', weight: 5, opacity: .95, interactive: false }).addTo(routeLayer); } }
+}
+function routeClear() { if (!mRoute) return; mRoute = null; routeDraw(null); }
+// Where to start: you (located in the last 15 minutes, or now), else where you're staying
+function routeFrom() {
+  return new Promise(res => {
+    const stayNow = () => { const M = model(), now = Date.now(), s = M.stays.find(x => x.i <= now && now < x.o && hasLL(x)) || M.stays.find(x => x.i > now && hasLL(x)); return s ? { lat: +s.lat, lng: +s.lng, name: s.name } : null; };
+    if (userPos && Date.now() - userPos.at < 15 * 6e4) return res({ lat: userPos.lat, lng: userPos.lng, name: 'you' });
+    if (!navigator.geolocation) return res(stayNow());
+    navigator.geolocation.getCurrentPosition(p => { userPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() }; drawUser(); res({ lat: userPos.lat, lng: userPos.lng, name: 'you' }); }, () => res(stayNow()), { enableHighAccuracy: true, timeout: 8000, maximumAge: 6e4 });
+  });
+}
+async function routeTo(pl, mode) {
+  const from = mRoute && mRoute.to === pl && mRoute.from ? { ...mRoute.from, name: mRoute.fromName } : await routeFrom();
+  if (!from) { toast('Allow location, or add where you’re staying, to get directions'); return; }
+  if (!mode) mode = distM(from, pl) > 4000 ? 'car' : 'foot';
+  mRoute = { to: pl, mode, from: { lat: from.lat, lng: from.lng }, fromName: from.name, busy: true }; renderPanel();
+  try {
+    const r = await fetch(`https://routing.openstreetmap.de/${ROUTERS[mode]}/route/v1/driving/${from.lng},${from.lat};${pl.lng},${pl.lat}?overview=full&geometries=geojson`);
+    const j = await r.json(), rt = j && j.routes && j.routes[0]; if (!rt) throw new Error(j && j.code || 'no route');
+    if (mRoute.to !== pl || mRoute.mode !== mode) return;
+    const coords = rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
+    Object.assign(mRoute, { busy: false, dur: rt.duration, dist: rt.distance, coords });
+    routeDraw(coords); mMoved = true;
+    const dk = desk(), top = dk ? 32 : ($('.msearch')?.getBoundingClientRect().bottom || 180) + 16, bottom = dk ? 32 : snapPx(mSnap) + 24;
+    bigMap.fitBounds(coords, { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], animate: true });
+  } catch { if (mRoute && mRoute.to === pl) Object.assign(mRoute, { busy: false, err: navigator.onLine === false ? 'You’re offline.' : 'No route found. Try the other mode, or Google Maps.' }); }
+  if (mSel === pl) renderPanel();
 }
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === '' || v === null ? undefined : v));
 async function toggleFav() {

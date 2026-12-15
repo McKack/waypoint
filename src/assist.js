@@ -38,13 +38,20 @@ function findEntries({ query = '', from = '', to = '' } = {}) {
     const d = x.cat === 'plan' ? x.date : x.cat === 'task' ? x.due : x.cat === 'flight' ? String(x.dep || '').slice(0, 10) : x.cat === 'stay' ? String(x.in || '').slice(0, 10) : '';
     if (from && d && d < from) return false; if (to && d && d > to) return false; return true;
   });
-  return list.slice(0, 25).map(ENTRY_LINE);
+  return list.slice(0, 25).map(x => `[${x.id}] ${ENTRY_LINE(x)}`);
 }
 function findPhrases(query) {
   const q = String(query || '').toLowerCase().split(/\W+/).filter(w => w.length > 2);
   if (!q.length) return [];
   return SPEAK.map(s => ({ s, n: q.filter(w => (s.m + ' ' + s.n + ' ' + s.toks.map(t => t.lit + ' ' + t.ro).join(' ')).toLowerCase().includes(w)).length })).filter(x => x.n).sort((a, b) => b.n - a.n).slice(0, 4)
     .map(({ s }) => `${s.m}: ${s.toks.map(t => t.jp).join('')} (${s.toks.map(t => t.ro).join(' ')}) — literally ${s.toks.map(t => t.lit).join(' + ')}`);
+}
+// Changes to existing entries also wait for the user: each becomes a card with a confirm button
+const EDITABLE = { name: 'Name', date: 'Date', time: 'Time', place: 'Place', addr: 'Address', area: 'Area', due: 'Due', note: 'Note' };
+function proposeAct(act, id, extra = {}) {
+  const x = items.find(i => i.id === id); if (!x) return `No entry with id ${id}. Use find_entries to get ids.`;
+  AI.pending.push({ act, ref: id, ...extra });
+  return `Suggested. The user must tap the button to ${act === 'map' ? 'see it on the map' : 'apply it'}.`;
 }
 function propose(it) { const p = { id: uid(), ...it }; Object.keys(p).forEach(k => (p[k] === '' || p[k] == null) && delete p[k]); AI.pending.push(p); return `Suggested ${CATS[it.cat].one} “${it.name}”. The user must tap Add to save it.`; }
 const TOOLS = [
@@ -53,6 +60,11 @@ const TOOLS = [
   { name: 'convert_currency', description: `Convert between ${trip.cur} and ${trip.home} at the user’s saved rate.`, schema: { type: 'object', properties: { amount: { type: 'number' }, from: { type: 'string', enum: [trip.cur, trip.home] } }, required: ['amount', 'from'] }, run: a => { const r = rate(); return a.from === trip.home ? `${a.amount} ${trip.home} ≈ ${Math.round(a.amount / r)} ${trip.cur}` : `${a.amount} ${trip.cur} ≈ ${Math.round(a.amount * r)} ${trip.home}`; } },
   { name: 'propose_todo', description: 'Suggest a to-do. Nothing is saved until the user taps Add.', schema: { type: 'object', properties: { name: { type: 'string' }, due: { type: 'string', description: 'YYYY-MM-DD, optional' }, note: { type: 'string' } }, required: ['name'] }, run: a => propose({ cat: 'task', name: a.name, due: a.due, note: a.note }) },
   { name: 'propose_booking', description: 'Suggest a ticket, booking or activity entry. Nothing is saved until the user taps Add.', schema: { type: 'object', properties: { name: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' }, time: { type: 'string', description: 'HH:MM local' }, place: { type: 'string' }, note: { type: 'string' } }, required: ['name'] }, run: a => propose({ cat: 'plan', name: a.name, date: a.date, time: a.time, place: a.place, note: a.note }) },
+  { name: 'propose_edit', description: 'Suggest changes to an existing entry (get its id from find_entries). Only include fields that change. Nothing changes until the user taps Apply.', schema: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD (bookings)' }, time: { type: 'string', description: 'HH:MM local (bookings)' }, place: { type: 'string', description: 'Where (bookings)' }, addr: { type: 'string', description: 'Address (stays, places)' }, area: { type: 'string' }, due: { type: 'string', description: 'YYYY-MM-DD (to-dos)' }, note: { type: 'string' } }, required: ['id'] },
+    run: a => { const ch = {}; for (const k of Object.keys(EDITABLE)) if (a[k] != null && a[k] !== '') ch[k] = String(a[k]); return Object.keys(ch).length ? proposeAct('edit', a.id, { ch }) : 'Nothing to change.'; } },
+  { name: 'mark_done', description: 'Suggest ticking off a to-do (or un-ticking it with done=false). Get its id from find_entries. Nothing changes until the user taps the button.', schema: { type: 'object', properties: { id: { type: 'string' }, done: { type: 'boolean' } }, required: ['id'] }, run: a => { const x = items.find(i => i.id === a.id); return x && x.cat !== 'task' ? 'Only to-dos can be marked done.' : proposeAct('done', a.id, { done: a.done !== false }); } },
+  { name: 'show_on_map', description: 'Offer a button that shows an entry on the map (stays, bookings and places with a location).', schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] }, run: a => { const x = items.find(i => i.id === a.id); return x && !hasLL(x) ? 'That entry isn’t on the map yet; use set_location with its address.' : proposeAct('map', a.id); } },
+  { name: 'set_location', description: 'Suggest putting an entry on the map at an address (or moving it there). Nothing changes until the user taps Apply.', schema: { type: 'object', properties: { id: { type: 'string' }, address: { type: 'string', description: 'Full address or place name with city' } }, required: ['id', 'address'] }, run: a => { const x = items.find(i => i.id === a.id); return x && !['stay', 'plan', 'place'].includes(x.cat) ? 'Only stays, bookings and places go on the map.' : proposeAct('loc', a.id, { addr: String(a.address || '') }); } },
   { name: 'propose_place', description: 'Suggest a place to visit. Nothing is saved until the user taps Add.', schema: { type: 'object', properties: { name: { type: 'string' }, area: { type: 'string' }, why: { type: 'string' } }, required: ['name'] }, run: a => propose({ cat: 'place', name: a.name, area: a.area, why: a.why }) }
 ];
 function runTool(name, args) { const t = TOOLS.find(x => x.name === name); if (!t) return 'Unknown tool'; try { const r = t.run(args || {}); return typeof r === 'string' ? r : JSON.stringify(r); } catch (e) { return 'Tool failed: ' + (e.message || e); } }
@@ -66,7 +78,7 @@ function snapshot(short) {
 }
 function systemPrompt(withTools) {
   return `You are the travel assistant inside Waypoint, a trip app used by ${names().join(' and ') || 'the travellers'} on a trip to ${trip.name}. Be brief, warm and practical; short paragraphs or a few bullets. Reply in the user’s language.
-${withTools ? 'Use find_entries to check the itinerary before answering questions about it, and never invent bookings, times, codes or addresses. To add anything, use a propose_ tool: it only suggests, the user approves it.' : 'Only state trip facts that appear below. If something isn’t listed, say you don’t see it.'}
+${withTools ? 'Use find_entries to check the itinerary before answering questions about it, and never invent bookings, times, codes or addresses. To add anything, use a propose_ tool. To change an entry use propose_edit, mark_done or set_location with the [id] from find_entries; to point at one use show_on_map. These only suggest: the user approves each one.' : 'Only state trip facts that appear below. If something isn’t listed, say you don’t see it.'}
 When teaching ${trip.lang && trip.lang.startsWith('ja') ? 'Japanese' : 'the local language'}, give the phrase, its romaji and the meaning.
 
 Trip snapshot:
@@ -163,8 +175,31 @@ function aiLogHTML() {
     ${!ready ? `<button class="btn" data-go="settings" data-aiset>${ico('gear', 's')}Set up the assistant</button>` : ''}
     <div class="chips" style="justify-content:center;flex-wrap:wrap">${['What’s next today?', 'How do I say “I’m allergic to buckwheat”?', 'What do I need for the airport on Jan 15?', 'Add a to-do to buy Ghibli tickets'].map(s => `<button data-aiq="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>` : '';
   return intro + AI.msgs.map((m, i) => `<div class="bub ${m.role}">${m.role === 'assistant' ? md(m.text) : esc(m.text)}</div>`).join('') +
-    AI.pending.map((x, i) => `<div class="propose card"><span class="chip pri">${ico(CATS[x.cat].icon, 'xs')}New ${esc(CATS[x.cat].one)}</span><b>${esc(x.name)}</b><span class="small muted">${esc([x.date || x.due, x.time, x.place || x.area].filter(Boolean).join(' · '))}</span><div class="btns" style="margin-top:6px"><button class="btn fill" data-aiadd="${i}">${ico('plus', 's')}Add</button><button class="btn" data-aiskip="${i}">Discard</button></div></div>`).join('') +
+    AI.pending.map((x, i) => x.act ? actCardHTML(x, i) : `<div class="propose card"><span class="chip pri">${ico(CATS[x.cat].icon, 'xs')}New ${esc(CATS[x.cat].one)}</span><b>${esc(x.name)}</b><span class="small muted">${esc([x.date || x.due, x.time, x.place || x.area].filter(Boolean).join(' · '))}</span><div class="btns" style="margin-top:6px"><button class="btn fill" data-aiadd="${i}">${ico('plus', 's')}Add</button><button class="btn" data-aiskip="${i}">Discard</button></div></div>`).join('') +
     (AI.busy ? '' : '');
+}
+function actCardHTML(a, i) {
+  const x = items.find(e => e.id === a.ref); if (!x) return '';
+  const nm = esc(x.no || x.name || 'Entry'), skip = `<button class="btn" data-aiskip="${i}">Discard</button>`;
+  if (a.act === 'map') return `<div class="propose card"><span class="chip pri">${ico('map', 'xs')}On the map</span><b>${nm}</b><div class="btns" style="margin-top:6px"><button class="btn fill" data-aiadd="${i}">${ico('map', 's')}Show on map</button></div></div>`;
+  const what = a.act === 'done' ? (a.done ? 'Mark as done' : 'Mark as not done') : a.act === 'loc' ? 'Put on the map' : 'Change';
+  const rows = a.act === 'edit' ? Object.entries(a.ch).map(([k, v]) => `<span class="small"><span class="muted">${esc(EDITABLE[k])}:</span> ${x[k] ? `<s class="muted">${esc(x[k])}</s> → ` : ''}<b>${esc(v)}</b></span>`).join('')
+    : a.act === 'loc' ? `<span class="small muted">${esc(a.addr)}</span>` : '';
+  return `<div class="propose card"><span class="chip pri">${ico(a.act === 'done' ? 'check' : a.act === 'loc' ? 'pin' : 'edit', 'xs')}${what}</span><b>${nm}</b>${rows}<div class="btns" style="margin-top:6px"><button class="btn fill" data-aiadd="${i}">${ico('check', 's')}Apply</button>${skip}</div></div>`;
+}
+// Apply a confirmed card: a new entry, or a change to an existing one
+async function aiApply(i) {
+  const a = AI.pending.splice(i, 1)[0]; if (!a) return aiRefresh();
+  if (!a.act) { await saveItem(a, true); toast(`Added ${CATS[a.cat].one}`); return aiRefresh(); }
+  const x = clone(items.find(e => e.id === a.ref)); if (!x) return aiRefresh();
+  if (a.act === 'map') { $('#ai').close(); document.documentElement.classList.remove('lock'); return mapGo(x.id); }
+  if (a.act === 'done') { x.done = a.done; await saveItem(x, true); toast(a.done ? 'Marked as done' : 'Marked as not done'); }
+  if (a.act === 'edit') { Object.assign(x, a.ch); await saveItem(x, true); toast('Changed'); }
+  if (a.act === 'loc') {
+    x[x.cat === 'plan' ? 'place' : 'addr'] = a.addr; delete x.addrLocal; delete x.lat; delete x.lng; delete x.geo;
+    await saveItem(x, true); autoRan = false; toast('Finding it on the map…'); autoLocate();
+  }
+  aiRefresh();
 }
 function aiRefresh(progressOnly) {
   const log = $('#ai-log'); if (!log || !$('#ai').open) { if (view === 'settings' && !progressOnly) safeRender(); return; }

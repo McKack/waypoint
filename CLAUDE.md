@@ -38,6 +38,10 @@ android/              Capacitor Android project (committed; assets/public is gen
                       (TextClock, destination | home ± hours), RateWidget (trip amount | swap | home amount; tap the left amount to
                       step 1/2/5/10/20/50/100 × a round base; swap and step kept per widget id; fetches the ECB rate itself at most
                       daily), NextWidget (next itinerary row from `next` in widgetSync, picks the first still ahead, redraws every 30 min),
+                      MapWidget (3×2 default, resizable; stitches OSM tiles in Java around `pins`/`stay` from widgetSync, pins
+                      from assets icons/pins, tiles cached 7 days in cacheDir/tiles, picture redrawn only when the key changes).
+                      Widgets open entries with io.github.mckack.waypoint://open?id=… or ?view=… (ClockWidget.openApp(c, req, link);
+                      handled by nOnAppUrl in native.js → openDetail),
                       GoogleAuth (Android Authorization API: Google blocks web sign-in in WebViews). Release key: private/
                       waypoint-release.jks (gitignored; same key forever or updates won't install). Local build needs
                       ANDROID_HOME and WP_KEYSTORE / WP_KEYSTORE_PASS / WP_VERSION_CODE
@@ -80,6 +84,7 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Japan: `jpAddr()` text goes to GSI address search (`gsi()`, msearch.gsi.go.jp, free, no key; rejects hits in another town; 番/号 = exact, else approx) before Nominatim, in `autoLocate` and search (GSI hit listed first; English address by reverse lookup). Photon drops `lang=en` for Japanese queries. Map style toggle (`data-mstyle`, store `mapStyle`, Japan trips only) uses GSI 地理院タイル (Japanese labels); credit 出典：国土地理院.
 - Google map style (`mapStyles()`: std, jp in Japan, google when a key is set): Map Tiles API 2D roadmap tiles (`gTileSession`, session in store `g:tiles`, key in `GOOGLE_MAPS_KEY` or store `g:mapkey`, set in Settings → Google). Policy: Google Maps logo (icons/google-maps.svg, official asset) bottom-left and the viewport copyright (`gCopyright`) in the attribution; no caching or prefetching of Google tiles. Needs billing on the project; `scripts/google-setup.sh` (run in Cloud Shell) makes a site-locked key.
 - Tiles: `wpTiles()` tries the bundled tiles (z10–17, CARTO Voyager, downloaded earlier) then OpenStreetMap's standard tiles online, then a blank tile. CARTO's online basemaps now return "API key required" watermarks, so don't use them.
+- Directions (`routeTo`, `mRoute`): the place card's Directions button draws a walking or driving route from you (or the current stay) via OSRM on routing.openstreetmap.de (FOSSGIS, free, keyless, CORS ok; profiles routed-foot / routed-car); Leaflet polyline or `NMap.setRoute`. No free transit routing, so Transit and "Step by step" open Google Maps.
 - Search as you type: Photon (photon.komoot.io, OSM data; Nominatim's policy forbids autocomplete), debounced 280 ms, biased to the origin, then sorted purely by distance from the user (if located in the last 15 min) or the map centre.
 - On selection, Nominatim `lookup` (via `osm()`, ≤1 request/s) fills the full English address and the local-script name and address for the driver card. Long-press (contextmenu) drops a pin and reverse-geocodes it.
 - Placing entries: `autoLocate()` geocodes stays, plans and places that have an address but no `lat`/`lng` (once per session; failures remembered in store `geofail`), marking `geo: 'auto'` or `'approx'`. Entries without an address are listed under "Not on the map yet"; tapping one sets `mFor` so the next search result or map tap can be used as its spot (`geo: 'set'`). "Move the pin" does the same for placed entries.
@@ -111,7 +116,7 @@ Providers, all chosen to be allowed under each provider's terms:
 - Removed: the on-device model (Qwen2.5 0.5B via transformers.js) failed on phones and was too weak for tool use; its cached files are deleted once on upgrade.
 - `byok`: user's own key, OpenAI-compatible or Anthropic (browser header `anthropic-dangerous-direct-browser-access`).
 - `claude`: only inside Claude, through `sample`.
-Tools: find_entries, find_phrases, convert_currency, propose_todo, propose_booking, propose_place. Proposals need the user to tap Add.
+Tools: find_entries (lines start with [id]), find_phrases, convert_currency, propose_todo, propose_booking, propose_place, propose_edit, mark_done, show_on_map, set_location. Everything that changes data waits for the user: cards in `AI.pending` (new entries, or `{act: edit|done|map|loc, ref}`), applied by `aiApply`.
 Deliberately excluded: Claude.ai subscription login or OAuth tokens (Anthropic terms forbid third-party apps using them), ChatGPT plan sign-in (loopback-only redirect: a possible desktop build later), OpenCode Zen (terms limit it to own internal use).
 Keys and chats stay in localStorage only, never synced.
 

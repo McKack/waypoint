@@ -59,6 +59,8 @@ a.card,button.card{display:block;width:100%;text-align:start;border:0;text-decor
 .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .seg{display:flex;gap:4px;padding:4px;border-radius:999px;background:var(--sf2)}
 .seg button{flex:1;border:0;background:none;min-height:40px;border-radius:999px;font-size:14px;font-weight:650;color:var(--ink2);transition:background .2s,color .2s}
+.seg .segl{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;min-height:40px;border-radius:999px;font-size:14px;font-weight:650;color:var(--ink2);text-decoration:none}
+.card.route{display:grid;gap:10px}
 .seg button[aria-pressed=true]{background:var(--sf);color:var(--ink);box-shadow:0 1px 3px oklch(0 0 0/.14),inset 0 1px 0 var(--edge)}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}
