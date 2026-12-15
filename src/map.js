@@ -26,8 +26,12 @@ const inJapan = () => trip.tz === 'Asia/Tokyo' || /^ja/.test(trip.lang || '');
 const GOOGLE_MAPS_KEY = '';
 const gMapKey = () => String(store.get('g:mapkey', '') || GOOGLE_MAPS_KEY).trim();
 const STYLE_NAME = { std: 'Standard map', jp: 'Japanese map (GSI): labels as on the signs', google: 'Google map' };
-const mapStyles = () => ['std', ...(inJapan() ? ['jp'] : []), ...(gMapKey() ? ['google'] : [])];
-const mapStyle = () => { const s = store.get('mapStyle', 'std'); return mapStyles().includes(s) ? s : 'std'; };
+// In the Android app with a Maps SDK key (nGMap), 'google' is Google's native map: free, and the default there.
+const nativeGoogle = () => NATIVE && nGMap;
+// The app shows only Google's map; the web map (Leaflet, OpenStreetMap) remains as a fallback if the app has no key.
+const mapStyles = () => nativeGoogle() ? ['google'] : ['std', ...(inJapan() ? ['jp'] : []), ...(gMapKey() ? ['google'] : [])];
+const mapStyle = () => { const s = store.get('mapStyle', nativeGoogle() ? 'google' : 'std'); return mapStyles().includes(s) ? s : mapStyles()[0]; };
+const useNative = (st = mapStyle()) => st === 'google' && nativeGoogle();
 let gTiles = null;
 async function gTileSession() {
   const key = gMapKey(); if (!key) throw new Error('no key');
@@ -40,7 +44,7 @@ async function gTileSession() {
 }
 let gAttr = '', gLogo = null, gcT = 0;
 function gCopyright() {
-  clearTimeout(gcT); if (!bigMap || mapStyle() !== 'google' || !gTiles) return;
+  clearTimeout(gcT); if (!bigMap || bigMap.native || mapStyle() !== 'google' || !gTiles) return;
   gcT = setTimeout(async () => {
     if (!bigMap) return;
     const b = bigMap.getBounds(), lat = v => Math.max(-89.9, Math.min(89.9, v)), wide = b.getEast() - b.getWest() >= 359, lng = v => ((v + 180) % 360 + 360) % 360 - 180;
@@ -50,7 +54,7 @@ function gCopyright() {
 }
 function setGAttr(txt) { if (!bigMap) return; const a = bigMap.attributionControl; if (gAttr) a.removeAttribution(gAttr); gAttr = txt ? esc(txt) : ''; if (gAttr) a.addAttribution(gAttr); }
 function gBrand(on) {
-  if (!bigMap) return;
+  if (!bigMap || bigMap.native) return; // the native map draws Google's logo and credits itself
   if (on && !gLogo) { gLogo = L.control({ position: 'bottomleft' }); gLogo.onAdd = () => { const d = L.DomUtil.create('div', 'gmlogo'); d.innerHTML = '<img src="icons/google-maps.svg" alt="Google Maps" height="18">'; return d; }; gLogo.addTo(bigMap); }
   if (!on && gLogo) { gLogo.remove(); gLogo = null; }
   if (!on) setGAttr('');
@@ -75,14 +79,22 @@ function wpTiles(style = mapStyle()) {
 }
 let tileLayer = null;
 async function setMapStyle(st, quiet) {
-  if (st === 'google') {
+  if (bigMap && !!bigMap.native !== useNative(st)) { // switching between Google's native map and the web map: rebuild it in place
+    const c = bigMap.getCenter(), z = bigMap.getZoom();
+    store.set('mapStyle', st); store.set('map:' + trip.id, { c: [+(+c.lat).toFixed(5), +(+c.lng).toFixed(5)], z: Math.round(z) });
+    bigMap.remove(); bigMap = null; mLayer = userLayer = null; tileLayer = null; gLogo = null; gAttr = '';
+    $('#bigmap')?.replaceChildren(); await initBigMap();
+    const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st !== mapStyles()[0]));
+    if (!quiet) toast(STYLE_NAME[st]); return;
+  }
+  if (st === 'google' && !useNative(st)) {
     try { await gTileSession(); }
     catch (e) { toast(e && [400, 403].includes(e.status) ? 'Google map refused the key. Check that billing is on and the key allows this site.' : 'The Google map didn’t load. Try again later.'); if (!quiet) return; st = 'std'; }
   }
   store.set('mapStyle', st); if (!bigMap) return;
   if (tileLayer) bigMap.removeLayer(tileLayer); tileLayer = wpTiles(st).addTo(bigMap); tileLayer.bringToBack();
   gBrand(st === 'google');
-  const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st !== 'std'));
+  const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st !== mapStyles()[0]));
   if (!quiet) toast(STYLE_NAME[st]);
 }
 const nextMapStyle = () => { const l = mapStyles(); return l[(l.indexOf(mapStyle()) + 1) % l.length]; };
@@ -242,17 +254,25 @@ function mSearch(q) {
 async function initBigMap() {
   const el = $('#bigmap'); if (!el) return;
   setSnap((mSel || mFor || !items.length) && ['peek', 'hidden'].includes(mSnap) ? 'half' : mSnap, false); attachPanelDrag(); renderPanel();
-  try { await leaflet(); } catch { el.innerHTML = '<p class="sub" style="padding:140px 16px">The map couldn’t load.</p>'; return; }
-  if (!el.isConnected || bigMap) return;
-  bigMap = L.map(el, { zoomControl: false, minZoom: 3, worldCopyJump: true });
-  bigMap.attributionControl.setPrefix(false);
-  const mp = bigMap;
-  if (mapStyle() === 'google') { try { await gTileSession(); } catch { store.set('mapStyle', 'std'); toast('The Google map didn’t load, so the standard map is shown.'); } }
-  if (bigMap !== mp) return;
-  tileLayer = wpTiles().addTo(bigMap); gBrand(mapStyle() === 'google');
-  el.classList.toggle('dk', isDark());
-  mLayer = L.layerGroup().addTo(bigMap); userLayer = L.layerGroup().addTo(bigMap);
+  await nInfo;
   const sv = store.get('map:' + trip.id, null), go = mGo && items.find(x => x.id === mGo);
+  if (useNative()) {
+    if (!el.isConnected || bigMap) return;
+    const nm = bigMap = new NMap(el);
+    nm.init(go && hasLL(go) ? [+go.lat, +go.lng] : sv ? sv.c : trip.tz === 'Asia/Tokyo' ? [35.6812, 139.7671] : [25, 10], go && hasLL(go) ? 16 : sv ? sv.z : trip.tz === 'Asia/Tokyo' ? 12 : 2)
+      .catch(() => { if (bigMap !== nm) return; nm.remove(); bigMap = null; store.set('mapStyle', 'std'); toast('Google’s map didn’t load, so the standard map is shown.'); initBigMap(); });
+  } else {
+    try { await leaflet(); } catch { el.innerHTML = '<p class="sub" style="padding:140px 16px">The map couldn’t load.</p>'; return; }
+    if (!el.isConnected || bigMap) return;
+    bigMap = L.map(el, { zoomControl: false, minZoom: 3, worldCopyJump: true });
+    bigMap.attributionControl.setPrefix(false);
+    const mp = bigMap;
+    if (mapStyle() === 'google') { try { await gTileSession(); } catch { store.set('mapStyle', 'std'); toast('The Google map didn’t load, so the standard map is shown.'); } }
+    if (bigMap !== mp) return;
+    tileLayer = wpTiles().addTo(bigMap); gBrand(mapStyle() === 'google');
+    el.classList.toggle('dk', isDark());
+    mLayer = L.layerGroup().addTo(bigMap); userLayer = L.layerGroup().addTo(bigMap);
+  }
   mMoved = !!sv;
   if (go && hasLL(go)) { bigMap.setView([+go.lat, +go.lng], 16); mMoved = true; }
   else if (mFly) { bigMap.fitBounds(mFly, { padding: [20, 20] }); mMoved = true; }
@@ -295,6 +315,14 @@ async function tripCenter() {
 }
 const pinIcon = (kind, sel, label) => L.divIcon({ className: 'mpinw', html: `<span class="mpin ${kind}${sel ? ' sel' : ''}">${ico({ fav: 'star', stay: 'bed', plan: 'ticket', place: 'pin', res: 'pin' }[kind] || 'pin', 'xs')}</span>${label ? `<span class="mlab">${esc(label)}</span>` : ''}`, iconSize: [32, 32], iconAnchor: [16, 16] });
 function mapRefresh() {
+  if (bigMap && bigMap.native) {
+    const sel = mSel && matchItem(mSel);
+    const list = shown().map(x => { const isSel = sel && sel.id === x.id; return { lat: +x.lat, lng: +x.lng, kind: x.fav ? 'fav' : x.cat, sel: isSel, title: x.name, z: isSel ? 600 : x.cat === 'stay' ? 300 : x.fav ? 200 : 0, onClick: () => selectPlace(placeOf(x), false) }; });
+    if (mSel && !sel) list.push({ lat: mSel.lat, lng: mSel.lng, kind: 'res', sel: true, title: mSel.name, z: 700, onClick: () => renderPanel() });
+    bigMap.setMarkers(list);
+    const c = $('[data-mfilter="fav"] b'); if (c) c.textContent = favs().length;
+    return;
+  }
   if (!bigMap || !mLayer) return;
   mLayer.clearLayers();
   const sel = mSel && matchItem(mSel), z = bigMap.getZoom();
@@ -307,8 +335,9 @@ function mapRefresh() {
   const c = $('[data-mfilter="fav"] b'); if (c) c.textContent = favs().length;
 }
 let lastZ = null;
-function onZoom() { if (!bigMap) return; const z = bigMap.getZoom() >= 14; if (z !== lastZ) { lastZ = z; mapRefresh(); } }
+function onZoom() { if (!bigMap || bigMap.native) return; const z = bigMap.getZoom() >= 14; if (z !== lastZ) { lastZ = z; mapRefresh(); } }
 function drawUser() {
+  if (bigMap && bigMap.native) return userPos && bigMap.setUser(userPos);
   if (!bigMap || !userLayer || !userPos) return;
   userLayer.clearLayers();
   L.circle([userPos.lat, userPos.lng], { radius: Math.min(userPos.acc || 0, 500), weight: 0, fillColor: '#2f7cf6', fillOpacity: .14, interactive: false }).addTo(userLayer);

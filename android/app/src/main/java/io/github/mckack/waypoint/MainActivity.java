@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
         // Waypoint's own plugins (the npm ones register themselves)
         registerPlugin(WidgetBridge.class);
         registerPlugin(GoogleAuth.class);
+        registerPlugin(AppInfo.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
     }

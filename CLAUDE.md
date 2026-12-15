@@ -39,7 +39,12 @@ android/              Capacitor Android project (committed; assets/public is gen
                       waypoint-release.jks (gitignored; same key forever or updates won't install). Local build needs
                       ANDROID_HOME and WP_KEYSTORE / WP_KEYSTORE_PASS / WP_VERSION_CODE
 src/native.js         the web side of the app build: NATIVE flag, widgetSync(), nSpeak (TextToSpeech plugin, no speechSynthesis
-                      in WebView), nSaveFile (Filesystem + Share for backups), nGoogleToken (silent renewal works natively)
+                      in WebView), nSaveFile (Filesystem + Share for backups), nGoogleToken (silent renewal works natively),
+                      NMap: a small Leaflet-like adapter over @capacitor/google-maps (vendor/capacitor-google-maps.js, pins
+                      icons/pins/*.png from scripts/make-pins.js). The native map is drawn under a transparent WebView (html.nmap).
+                      The app is Google-map only when the APK has a Maps SDK key (secret WP_MAPS_KEY → manifest placeholder,
+                      AppInfo plugin reports mapsKey); otherwise it falls back to Leaflet + OSM. Bundled tiles are left out of the APK.
+                      Maps SDK for Android is free and unlimited; the website keeps Leaflet (Google's web map tiles are billed)
 dist/                 build output (gitignored)
 private/              real trip files (gitignored): load them in Settings → Data
 ```

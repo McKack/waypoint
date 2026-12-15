@@ -47,6 +47,7 @@ jobs:
           WP_KEYSTORE_B64: ${{ secrets.WP_KEYSTORE_B64 }}
           WP_KEYSTORE_PASS: ${{ secrets.WP_KEYSTORE_PASS }}
           WP_VERSION_CODE: ${{ github.run_number }}
+          WP_MAPS_KEY: ${{ secrets.WP_MAPS_KEY }}
         run: |
           printf '%s' "$WP_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
           export WP_KEYSTORE="$RUNNER_TEMP/release.jks"

@@ -17,10 +17,12 @@ android {
         versionCode((System.getenv('WP_VERSION_CODE') ?: '1') as int)
         versionName "1." + (System.getenv('WP_VERSION_CODE') ?: '0')
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders = [mapsKey: System.getenv('WP_MAPS_KEY') ?: '']
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
-            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+            // !tiles: the app uses Google's map, so the website's bundled offline map tiles stay out of the APK
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~:!tiles'
         }
     }
     // Release signing: the keystore comes from the environment (a GitHub Actions secret), never from the repo.

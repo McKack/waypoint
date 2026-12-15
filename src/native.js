@@ -47,3 +47,77 @@ async function nGoogleToken(interactive) {
   store.set('g:tok', tok); G.token = tok.token; G.granted = granted;
   return tok.token;
 }
+
+// ---- Native Google map (Android): Google's Maps SDK is free with no usage limit in apps.
+// The map is drawn by Android underneath a see-through page; NMap gives map.js the few Leaflet-style calls it uses
+// (setView, flyTo, fitBounds, getCenter, getZoom, getBounds, on, remove), plus setMarkers / setUser for the pins.
+// Needs a Maps SDK key restricted to this app (manifest placeholder from WP_MAPS_KEY); without one the app keeps Leaflet.
+let nGMap = false;
+const nInfo = NATIVE ? (async () => { try { const r = await nPlug('AppInfo').info(); nGMap = !!(r && r.mapsKey); } catch {} return nGMap; })() : Promise.resolve(false);
+async function nMapsLib() {
+  if (window.capacitorCapacitorGoogleMaps) return window.capacitorCapacitorGoogleMaps;
+  window.capacitorExports = window.capacitorExports || { Capacitor: window.Capacitor, registerPlugin: (...a) => Capacitor.registerPlugin(...a), WebPlugin: class {} };
+  window.markerclusterer = window.markerclusterer || {};
+  await loadScript('vendor/capacitor-google-maps.js');
+  return window.capacitorCapacitorGoogleMaps;
+}
+const DARK_STYLE = '[{"elementType":"geometry","stylers":[{"color":"#1d2030"}]},{"elementType":"labels.text.fill","stylers":[{"color":"#a3a6c2"}]},{"elementType":"labels.text.stroke","stylers":[{"color":"#1d2030"}]},{"featureType":"poi","elementType":"geometry","stylers":[{"color":"#24283a"}]},{"featureType":"poi.park","elementType":"geometry","stylers":[{"color":"#1f3329"}]},{"featureType":"road","elementType":"geometry","stylers":[{"color":"#343850"}]},{"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#4a4f6e"}]},{"featureType":"transit","elementType":"geometry","stylers":[{"color":"#2c3046"}]},{"featureType":"water","elementType":"geometry","stylers":[{"color":"#121524"}]}]';
+class NMap {
+  constructor(el) { this.el = el; this.native = true; this.cam = { lat: 0, lng: 0, zoom: 2, b: null }; this.ev = {}; this.mk = new Map(); this.ids = []; this.user = null; this.pad = null; this.attributionControl = { setPrefix() {}, addAttribution() {}, removeAttribution() {} }; }
+  async init(center, zoom) {
+    const lib = await nMapsLib();
+    document.documentElement.classList.add('nmap');
+    this.cam = { lat: center[0], lng: center[1], zoom, b: null };
+    this.m = await lib.GoogleMap.create({ id: 'wp-' + Date.now(), element: this.el, apiKey: '', forceCreate: true,
+      config: { center: { lat: center[0], lng: center[1] }, zoom, minZoom: 3, androidLiteMode: false, ...(isDark() ? { styles: JSON.parse(DARK_STYLE) } : {}) } });
+    if (this.dead) { this.m.destroy().catch(() => {}); return; }
+    await this.m.setOnCameraIdleListener(d => { const b = d.bounds || {}; this.cam = { lat: d.latitude, lng: d.longitude, zoom: d.zoom, b }; this.fire('zoomend'); this.fire('moveend'); });
+    await this.m.setOnCameraMoveStartedListener(d => { if (d && d.isGesture !== false) this.fire('dragstart'); });
+    await this.m.setOnMapClickListener(d => this.fire('click', { latlng: { lat: d.latitude, lng: d.longitude } }));
+    await this.m.setOnMarkerClickListener(d => { const f = this.mk.get(d.markerId); if (f) f(); });
+    this.padNow();
+    if (this.pending) { const p = this.pending; this.pending = null; p(); }
+  }
+  on(e, f) { (this.ev[e] = this.ev[e] || []).push(f); return this; }
+  fire(e, a) { for (const f of this.ev[e] || []) try { f(a || {}); } catch {} }
+  ready(f) { if (this.m) f(); else { const p = this.pending; this.pending = () => { if (p) p(); f(); }; } }
+  // Keep Google's logo and the camera clear of the search bar and the panel
+  padNow() {
+    if (!this.m) return;
+    const r = devicePixelRatio || 1, dk = desk(), top = dk ? 16 : ($('.msearch')?.getBoundingClientRect().bottom || 120) + 4;
+    const bottom = dk ? 8 : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ph')) || 240) + 4;
+    const left = dk && !store.get('mSideHide', false) ? ($('#mpanel')?.getBoundingClientRect().right || 0) : 0;
+    const p = { top: Math.round(top * r), bottom: Math.round(bottom * r), left: Math.round(left * r), right: 0 }, k = JSON.stringify(p);
+    if (k !== this.pad) { this.pad = k; this.m.setPadding(p).catch(() => {}); }
+  }
+  getCenter() { return { lat: this.cam.lat, lng: this.cam.lng }; }
+  getZoom() { return this.cam.zoom; }
+  getBounds() { const b = this.cam.b || {}, sw = b.southwest || { lat: this.cam.lat, lng: this.cam.lng }, ne = b.northeast || sw; return { getNorth: () => ne.lat, getSouth: () => sw.lat, getEast: () => ne.lng, getWest: () => sw.lng }; }
+  setView(c, z, o = {}) { const [lat, lng] = Array.isArray(c) ? c : [c.lat, c.lng]; this.cam = { ...this.cam, lat, lng, zoom: z ?? this.cam.zoom }; this.ready(() => this.m.setCamera({ coordinate: { lat, lng }, zoom: z ?? this.cam.zoom, animate: !!o.animate }).catch(() => {})); return this; }
+  flyTo(c, z) { return this.setView(c, z, { animate: true }); }
+  fitBounds(pts, o = {}) {
+    const ll = (Array.isArray(pts) ? pts : [pts.getSouthWest ? [pts.getSouth(), pts.getWest()] : pts[0], pts.getNorthEast ? [pts.getNorth(), pts.getEast()] : pts[1]]).map(p => Array.isArray(p) ? p : [p.lat, p.lng]);
+    const la = ll.map(p => +p[0]), lo = ll.map(p => +p[1]), s = Math.min(...la), n = Math.max(...la), w = Math.min(...lo), e = Math.max(...lo);
+    this.ready(() => { this.padNow(); this.m.fitBounds({ southwest: { lat: s, lng: w }, northeast: { lat: n, lng: e }, center: { lat: (s + n) / 2, lng: (w + e) / 2 } }, Math.round(28 * (devicePixelRatio || 1))).catch(() => {}); });
+    return this;
+  }
+  invalidateSize() { this.ready(() => this.padNow()); }
+  // Pins: [{lat, lng, kind, sel, title, z, onClick}]
+  setMarkers(list) {
+    this.ready(async () => {
+      const old = this.ids; this.ids = []; this.mk.clear();
+      if (old.length) await this.m.removeMarkers(old).catch(() => {});
+      if (!list.length) return;
+      const ms = list.map(p => { const s = p.sel ? 48 : 40; return { coordinate: { lat: p.lat, lng: p.lng }, title: p.title || '', iconUrl: `icons/pins/${p.kind}${p.sel ? '-sel' : ''}.png`, iconSize: { width: s, height: s }, iconAnchor: { x: s / 2, y: s / 2 }, zIndex: p.z || 0 }; });
+      const ids = await this.m.addMarkers(ms).catch(() => []);
+      this.ids = ids || []; this.ids.forEach((id, i) => this.mk.set(id, list[i].onClick));
+    });
+  }
+  setUser(pos) {
+    this.ready(async () => {
+      if (this.user) { await this.m.removeMarker(this.user).catch(() => {}); this.user = null; }
+      if (pos) this.user = await this.m.addMarker({ coordinate: { lat: pos.lat, lng: pos.lng }, iconUrl: 'icons/pins/you.png', iconSize: { width: 26, height: 26 }, iconAnchor: { x: 13, y: 13 }, zIndex: 900 }).catch(() => null);
+    });
+  }
+  remove() { this.dead = true; document.documentElement.classList.remove('nmap'); if (this.m) this.m.destroy().catch(() => {}); this.m = null; }
+}

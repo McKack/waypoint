@@ -185,6 +185,9 @@ dialog.ai[open]{display:flex;flex-direction:column;height:92dvh;overflow:hidden;
 .mapmode body{overscroll-behavior:none}
 .mapv{position:fixed;inset:0;z-index:0}
 .bigmap{position:absolute;inset:0;background:var(--sf2)}
+/* Android app: Google's native map is drawn under the page, so everything behind the map area is see-through */
+html.nmap,html.nmap body,html.nmap .bigmap{background:transparent!important}
+html.nmap body::before{display:none}
 .bigmap .leaflet-bottom{bottom:var(--ph,240px);transition:bottom .32s cubic-bezier(.2,.8,.2,1)}
 .bigmap .leaflet-control-attribution{font-size:11px;background:var(--glass);color:var(--ink2);border-radius:8px 0 0 8px}
 .bigmap .leaflet-control-attribution a{color:var(--ink2)}

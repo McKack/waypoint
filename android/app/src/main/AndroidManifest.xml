@@ -33,6 +33,8 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+        <!-- Google Maps SDK key: from WP_MAPS_KEY at build time (a key restricted to this app's package and signing key) -->
+        <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsKey}" />
         <receiver android:name=".ClockWidget" android:label="Waypoint clock" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />
