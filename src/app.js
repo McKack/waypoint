@@ -348,10 +348,11 @@ function learnHTML() {
   // Same size before and after answering: the answer lines are always there (hidden until answered), all three choices stay, and Next keeps its place
   return chips + prog + `<div class="fc${done ? (ok ? ' ok' : ' bad') : ''}" style="margin-top:12px">
     <span class="K" lang="ja">${esc(c.k)}</span>
-    <div class="ans">${done ? `${kanji ? `<span class="small muted" lang="ja">${esc(c.kanaAll)}</span><span class="rm">${esc(c.r)}</span><span class="mn">${esc(c.m)}</span>` : `<span class="rm">${esc(c.r)}</span>`}${c.n ? `<span class="hint">${esc(c.n)}</span>` : ''}` : `<span class="hint">${kanji ? 'What does it mean?' : 'How is it read?'}</span>`}</div>
+    <div class="ans">${done ? `${kanji ? `<span class="small muted" lang="ja">${esc(c.kanaAll)}</span><span class="rm">${esc(c.r)}</span><span class="mn">${esc(c.m)}</span>` : `<span class="rm">${esc(c.r)}</span>`}${c.n ? `<span class="hint">${esc(c.n)}</span>` : ''}` : `<span class="hint q">${kanji ? 'What does it mean?' : 'How is it read?'}</span>`}</div>
+    <button class="ib fcsay" data-fcsay aria-label="Listen"${done ? '' : ' hidden'}>${ico('vol', 's')}</button>
+    <button class="ib fill fcnext" data-fcnext aria-label="Next card"${done ? '' : ' hidden'}>${ico('chev')}</button>
   </div>
-  <div class="fcopts" role="group" aria-label="Choices">${fcOpts.map(i => `<button class="fco${done ? (i === fcCur ? ' ok' : i === fcAns ? ' bad' : ' off') : ''}" data-fcans="${i}"${done ? ' disabled' : ''}>${done && (i === fcCur || i === fcAns) ? ico(i === fcCur ? 'check' : 'x', 's') : ''}${esc(fcAnswer(D.cards[i]))}</button>`).join('')}</div>
-  <div class="grade"${done ? '' : ' style="visibility:hidden"'}><button class="btn fill" data-fcnext${done ? '' : ' tabindex="-1"'}>Next ${ico('chev', 's')}</button><button class="ib" data-fcsay aria-label="Listen"${done ? '' : ' tabindex="-1"'}>${ico('vol', 's')}</button></div>`;
+  <div class="fcopts" role="group" aria-label="Choices">${fcOpts.map(i => `<button class="fco${done ? (i === fcCur ? ' ok' : i === fcAns ? ' bad' : ' off') : ''}" data-fcans="${i}"${done ? ' disabled' : ''}>${esc(fcAnswer(D.cards[i]))}</button>`).join('')}</div>`;
 }
 
 const num = v => parseFloat(String(v).replace(/[\s,]/g, '').replace(/[^\d.]/g, ''));

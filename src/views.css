@@ -152,20 +152,27 @@ dialog.ai[open]{display:flex;flex-direction:column;height:92dvh;overflow:hidden;
 .fc{transition:background .25s,box-shadow .25s}
 .fc.ok{background:color-mix(in oklch,oklch(.72 .16 150) 16%,var(--sf));box-shadow:0 0 0 2px oklch(.62 .15 150),var(--lift)}
 .fc.bad{background:color-mix(in oklch,oklch(.68 .16 25) 14%,var(--sf));box-shadow:0 0 0 2px oklch(.6 .17 25),var(--lift)}
-.fcopts{display:grid;gap:10px;margin-top:12px}
+.fcopts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .fco{display:flex;align-items:center;justify-content:center;gap:8px;min-height:58px;border-radius:20px;border:1.5px solid var(--line);background:var(--sf);color:var(--ink);font:700 20px/1.2 system-ui,sans-serif;cursor:pointer}
 .fco:active{transform:scale(.98)}
 .fco.ok{background:oklch(.62 .15 150);border-color:transparent;color:#fff}
 .fco.bad{background:oklch(.6 .17 25);border-color:transparent;color:#fff}
 .fco[disabled]{opacity:1;cursor:default}
 .grade{grid-template-columns:1fr auto}
-.fc{min-height:0;height:292px;padding:16px;align-content:center}
-.fc .ans{display:grid;justify-items:center;align-content:start;gap:4px;height:142px;overflow:hidden}
+.fc{position:relative;min-height:0;height:clamp(190px,calc(100dvh - 448px),330px);padding:16px;align-content:center}
+.fc .fcsay{position:absolute;top:12px;right:12px;width:40px;height:40px}
+.fc .fcnext{position:absolute;right:12px;bottom:12px;width:52px;height:52px}
+.fc .fcnext[hidden],.fc .fcsay[hidden]{display:grid;visibility:hidden}
+.fc .ans{display:grid;justify-items:center;align-content:start;gap:4px;max-height:142px;overflow:hidden}
 .fco.off{opacity:.4}
 .lhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
 .seg.fit{display:inline-flex}.seg.fit button{flex:none;padding:0 16px}
-.fc .K{font-size:92px}
-.fco{min-height:52px}
+.fc{container-type:size}
+.fc .K{font-size:min(92px,32cqh)}
+.fc .rm{font-size:min(30px,12cqh)}
+.fc .ans{max-height:calc(100cqh - min(92px,32cqh) * 1.1 - 8px)}
+@container (max-height:250px){.fc .ans .hint:not(.q){display:none}.fc .ans .small{font-size:12px}}
+.fco{min-height:60px;padding:6px 8px;font-size:17px;border-radius:16px;text-align:center;overflow-wrap:anywhere;hyphens:auto}
 
 .sz{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:15px}
 .sz th{text-align:left;font-size:12px;font-weight:700;letter-spacing:.03em;color:var(--ink2);padding:6px 8px;border-bottom:1px solid var(--line)}
