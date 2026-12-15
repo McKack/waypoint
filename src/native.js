@@ -25,6 +25,8 @@ function widgetSync() {
       d.pins = M.items.filter(x => isUpcoming(x, now, today) && x.k !== 'fl').map(x => [x, items.find(i => i.id === x.id)]).filter(([x, it]) => it && hasLL(it) && !seen.has(it.id) && seen.add(it.id)).slice(0, 5).map(([x, it]) => pin(x, it));
       const st = M.stays.find(s => s.i <= now && now < s.o && hasLL(s)) || M.stays.find(s => s.i > now && hasLL(s));
       d.stay = st ? pin(null, items.find(i => i.id === st.id) || st) : null;
+      // Clock widget weather (Open-Meteo): roughly where you're staying, rounded to about a kilometre
+      const wx = d.stay || d.pins[0]; if (wx) { d.wLat = Math.round(wx.lat * 100) / 100; d.wLng = Math.round(wx.lng * 100) / 100; }
     } catch { d.next = []; }
     const s = JSON.stringify(d); if (s === wLast) return; wLast = s;
     NP.widgets.set({ data: s }).catch(() => {});

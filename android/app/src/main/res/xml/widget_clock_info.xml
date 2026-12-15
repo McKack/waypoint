@@ -3,5 +3,5 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
     android:minWidth="180dp" android:minHeight="40dp" android:targetCellWidth="3" android:targetCellHeight="1"
     android:minResizeWidth="110dp" android:minResizeHeight="40dp" android:maxResizeHeight="80dp" android:resizeMode="horizontal"
-    android:updatePeriodMillis="21600000" android:initialLayout="@layout/widget_clock" android:previewLayout="@layout/widget_clock"
+    android:updatePeriodMillis="3600000" android:initialLayout="@layout/widget_clock" android:previewLayout="@layout/widget_clock"
     android:description="@string/widget_clock_desc" android:widgetCategory="home_screen" />
