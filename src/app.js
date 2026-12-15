@@ -1193,7 +1193,7 @@ document.addEventListener('submit', async e => {
   if (f.id === 'plform') savePlace(f);
   if (f.id === 'tripnew') createTrip(f);
   if (f.id === 'gmapform') { const k = String(new FormData(f).get('key') || '').trim(); store.set('g:mapkey', k); store.set('g:tiles', null); gTiles = null; if (k) { store.set('mapStyle', 'google'); toast('Map key saved. Testing it…'); try { await gTileSession(); toast('Google map ready: it’s on the Map tab'); } catch (er) { store.set('mapStyle', 'std'); toast(er && [400, 403].includes(er.status) ? 'Google refused the key. Check billing and that the key allows this site.' : 'Couldn’t reach Google to test the key.'); } } else { store.set('mapStyle', 'std'); toast('Map key removed'); } render(true); }
-  if (f.id === 'gclientform') { store.set('g:client', String(new FormData(f).get('client') || '').trim()); if (gClient()) gConnect(); else closeSheet(); }
+  if (f.id === 'gclientform') { const c = String(new FormData(f).get('client') || '').trim(); store.set('g:client', c === GOOGLE_CLIENT_ID ? '' : c); if (gClient()) gConnect(); else closeSheet(); }
   if (f.id === 'msform') { if (mList[0]) selectPlace(mList[0]); }
   if (f.id === 'ai-form') { const i = $('#ai-in'); const v = i.value; i.value = ''; aiSend(v); }
 });

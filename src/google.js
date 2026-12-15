@@ -1,12 +1,13 @@
 // ============ GOOGLE (web version): sign-in, Drive app storage, a "Waypoint" calendar and task list ============
 // Browser-only OAuth with Google Identity Services (token model): no server and no client secret.
-// The owner creates a free OAuth client ID (type "Web application", authorised origin = the site) and either
-// sets GOOGLE_CLIENT_ID here or pastes it in Settings. Client IDs are public by design; never put a secret here.
+// GOOGLE_CLIENT_ID is Waypoint's own OAuth client ID (type "Web application", origin https://mckack.github.io), so users
+// only sign in. A copy hosted elsewhere can paste its own in Settings (store g:client). Client IDs are public by design;
+// never put a secret here.
 // - Drive: one file, waypoint.json, in the app's hidden appDataFolder (scope drive.appdata: Waypoint can't see other files).
 // - Calendar: a calendar named "Waypoint" that the app creates (scope calendar.app.created: no access to other calendars).
 // - Tasks: a task list named "Waypoint" (the tasks scope covers all lists; the app only ever reads and writes this one).
 // Access tokens last an hour and the browser can't refresh them silently, so after that a tap on "Sync now" reconnects.
-const GOOGLE_CLIENT_ID = '';
+const GOOGLE_CLIENT_ID = '49986446541-qrjjcsmh3bgfdqhdodpih4heevtv9oo8.apps.googleusercontent.com';
 const G_SCOPES = { drive: 'https://www.googleapis.com/auth/drive.appdata', cal: 'https://www.googleapis.com/auth/calendar.app.created', tasks: 'https://www.googleapis.com/auth/tasks' };
 const GIS = 'https://accounts.google.com/gsi/client';
 const G = { state: store.get('g:on', false) ? 'paused' : 'off', msg: '', at: store.get('g:at', 0), busy: false, again: false, token: null, granted: {} };
@@ -255,14 +256,14 @@ async function gSync(interactive) {
 // ---- UI
 const gWhen = t => !t ? 'never' : Date.now() - t < 9e4 ? 'just now' : Date.now() - t < 864e5 ? 'at ' + hm(t, (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return trip.tz; } })()) : 'on ' + new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 function gSetupHTML() {
-  return `<div class="stack"><p style="margin:0">Waypoint talks to Google straight from your browser. Google needs a free “client ID” for this site first. It takes about 5 minutes, once:</p>
+  return `<div class="stack"><p style="margin:0">${GOOGLE_CLIENT_ID ? 'Only needed if you host your own copy of Waypoint. To use your own Google project:' : 'Waypoint talks to Google straight from your browser. Google needs a free “client ID” for this site first. It takes about 5 minutes, once:'}</p>
   <ol class="small" style="margin:0;padding-left:20px;display:grid;gap:6px">
     <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project called Waypoint.</li>
     <li>Turn on the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Drive</a>, <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Calendar</a> and <a href="https://console.cloud.google.com/apis/library/tasks.googleapis.com" target="_blank" rel="noopener">Tasks</a> APIs.</li>
     <li>Under <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, set it up as External, then add yourself under Audience → Test users.</li>
     <li>Under Clients, create a client of type “Web application”. Add <code>${esc(location.origin)}</code> as an authorised JavaScript origin.</li>
     <li>Copy the client ID and paste it here.</li></ol>
-  <form class="fm" id="gclientform"><label>Client ID<input name="client" value="${esc(store.get('g:client', ''))}" placeholder="1234-abcd.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label>
+  <form class="fm" id="gclientform"><label>Client ID<input name="client" value="${esc(store.get('g:client', ''))}" placeholder="${GOOGLE_CLIENT_ID ? 'Leave empty to use Waypoint’s own' : '1234-abcd.apps.googleusercontent.com'}" autocomplete="off" spellcheck="false"></label>
   <div class="btns"><button class="btn fill" type="submit">${ico('check', 's')}Save and connect</button></div></form>
   <p class="fine" style="margin:0">Google will say the app isn’t verified. That’s expected for your own project: choose Continue.</p></div>`;
 }
@@ -274,7 +275,7 @@ function googleHTML() {
   const opt = (k, label, scope) => `<label class="row" style="gap:10px;font-weight:600"><input type="checkbox" data-gopt="${k}"${store.get('g:' + k + 'On', true) && (!scope || G.granted[scope] !== false) ? ' checked' : ''}${scope && G.granted[scope] === false ? ' disabled' : ''}>${label}${scope && G.granted[scope] === false ? ' <span class="small muted">(not allowed when you connected)</span>' : ''}</label>`;
   return `<h2>Google</h2><article class="card"><div class="row"><div class="tone">${ico('cloud')}</div><div><b>${on ? 'Google sync' : 'Save to Google'}</b><div class="small muted">${esc(status)}</div></div></div>
     ${on ? `<div class="stack" style="margin-top:12px;gap:8px">${opt('cal', 'Flights, stays and plans in the Waypoint calendar', 'cal')}${opt('tasks', 'To-dos in the Waypoint task list', 'tasks')}</div>` : ''}
-    <div class="btns">${on ? `<button class="btn fill" data-gsync${s === 'syncing' ? ' disabled' : ''}>${ico('sync', 's')}Sync now</button><button class="btn" data-gdisc>Disconnect</button>` : `<button class="btn fill" data-gconnect>${ico('cloud', 's')}Connect Google</button>`}${gClient() ? `<button class="btn plain" data-gsetup>Client ID</button>` : ''}</div>
+    <div class="btns">${on ? `<button class="btn fill" data-gsync${s === 'syncing' ? ' disabled' : ''}>${ico('sync', 's')}Sync now</button><button class="btn" data-gdisc>Disconnect</button>` : `<button class="btn fill" data-gconnect>${ico('cloud', 's')}Connect Google</button>`}${store.get('g:client', '') || !GOOGLE_CLIENT_ID ? `<button class="btn plain" data-gsetup>Client ID</button>` : ''}</div>
     <form class="fm" id="gmapform" style="margin-top:14px"><label>Google map key <span class="small muted" style="font-weight:500">(optional)</span><input name="key" value="${esc(store.get('g:mapkey', ''))}" placeholder="AIza…" autocomplete="off" spellcheck="false"></label>
     <div class="btns" style="margin-top:0"><button class="btn" type="submit">${ico('map', 's')}Save map key</button></div></form>
     <p class="fine">With a map key, the map’s layers button adds Google’s own map. It needs billing on your Google Cloud project, but personal use stays within Google’s free monthly amount.</p>
