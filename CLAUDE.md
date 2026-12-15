@@ -41,7 +41,9 @@ android/              Capacitor Android project (committed; assets/public is gen
                       GoogleAuth (Android Authorization API: Google blocks web sign-in in WebViews). Release key: private/
                       waypoint-release.jks (gitignored; same key forever or updates won't install). Local build needs
                       ANDROID_HOME and WP_KEYSTORE / WP_KEYSTORE_PASS / WP_VERSION_CODE
-src/native.js         the web side of the app build: NATIVE flag, widgetSync(), nSpeak (TextToSpeech plugin, no speechSynthesis
+src/native.js         the web side of the app build (vendor/capacitor-core.js, Capacitor's core with registerPlugin, is loaded by
+                      shell.html only when the app injected window.Capacitor; test with the real native-bridge.js + PluginHeaders,
+                      not a mock registerPlugin): NATIVE flag, widgetSync(), nSpeak (TextToSpeech plugin, no speechSynthesis
                       in WebView), nSaveFile (Filesystem + Share for backups), nGoogleToken (silent renewal works natively),
                       NMap: a small Leaflet-like adapter over @capacitor/google-maps (vendor/capacitor-google-maps.js, pins
                       icons/pins/*.png from scripts/make-pins.js). The native map is drawn under a transparent WebView (html.nmap).
@@ -60,7 +62,7 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Events: one delegated click handler. Any new `data-*` action must be added to the `ACT` selector string.
 - Bottom sheets: `#sheet`, `#ai`, `#mapdlg` (`<dialog>`). `attachSheetDrag` gives drag/flick-to-close and adds `html.lock` to stop background scroll.
 - Desktop (≥900px): nav becomes a left rail (`--rail`); on the map the panel docks left (`--side`, no snapping) and the map fills the rest. `desk()` in map.js.
-- Empty device: `blank()` shows only the welcome screen (Plan a new trip / Import a trip / Restore from Google Drive), no header or nav. DEFAULT_TRIP is neutral (UTC, EUR); its id stays `japan-2026` for the Claude db path.
+- Empty device: `blank()` shows only the welcome screen (Continue with Google first, then Plan a new trip / Import a trip), no header or nav. DEFAULT_TRIP is neutral (UTC, EUR); its id stays `japan-2026` for the Claude db path.
 - Rows of chips/tabs (`.chips`, `.mchips`, `.qrow`) get ‹ › arrows when they overflow (`hsEnhance`, MutationObserver); buttons in `.btns` share the row.
 - Header, footer and FAB hide on scroll down and reveal on scroll up (`html.barsoff`).
 - Theme: oklch tokens with `light-dark()`, a per-trip hue (`--h`), glass only on chrome (header, nav), Material 3 style tonal surfaces, system font.

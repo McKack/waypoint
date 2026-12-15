@@ -1008,8 +1008,9 @@ new MutationObserver(() => { if (!hsQ) hsQ = requestAnimationFrame(() => { hsQ =
 const blank = () => !db && !items.length && !store.get('trip', null) && !Object.keys(lib()).length;
 const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png" alt="" width="88" height="88"><h1>Waypoint</h1>
   <p class="sub">Your trip in one place: stays, flights, plans and places on a map, with local phrases and help.</p>
-  <div class="btns col"><button class="btn fill" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}${gClient() && !inClaude ? `<button class="btn" data-gconnect>${ico('cloud', 's')}Restore from Google Drive</button>` : ''}</div>
-  <p class="fine">Everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p>
+  ${gClient() && !inClaude ? (gOn() ? `<p class="small muted">${ico('cloud', 's')} Signed in to Google. No trips saved there yet.</p>` : `<div class="btns col"><button class="btn fill" data-gconnect>${ico('cloud', 's')}Continue with Google</button></div><p class="fine">Brings back trips you’ve saved to Google, and keeps this phone in step with your other devices.</p>`) : ''}
+  <div class="btns col"><button class="btn${gClient() && !inClaude && !gOn() ? '' : ' fill'}" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}</div>
+  <p class="fine">Without Google, everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p>
   <p class="fine"><a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a></p></section>`;
 function render(keepScroll) {
   popClose(); fxRefresh(); widgetSync();

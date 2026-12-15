@@ -255,6 +255,7 @@ async function gSync(interactive) {
     await driveWrite(f && f.id, { ...backupData(), tomb, google: { cal: store.get('g:cal', ''), list: store.get('g:list', '') } });
     G.at = Date.now(); store.set('g:at', G.at); G.state = 'on';
     if (wasBlank && !blank()) { location.hash = 'map'; toast('Your trips are back from Google Drive'); }
+    else if (wasBlank) toast('Signed in. No trips in Google Drive yet: plan or import one.', 5000);
   } catch (e) { gFail(e); }
   finally { G.busy = false; render(true); if (G.again) { G.again = false; gSchedule(500); } }
 }

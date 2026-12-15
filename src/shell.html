@@ -89,6 +89,8 @@
 <dialog id="sheet" class="sheet"><div class="grab"></div><div class="dh"><b id="sheet-t">Details</b><button class="ib" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div><div id="sheet-b"></div></dialog>
 <dialog id="ai" class="sheet ai"><div class="grab"></div><div class="dh"><b>Assistant</b><a class="chip" id="ai-prov" href="#settings" data-go="settings" data-aiset>On this phone</a><button class="ib" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div><div id="ai-log" class="ailog" aria-live="polite"></div><form id="ai-form" class="aicomp"><input id="ai-in" placeholder="Ask about your trip…" autocomplete="off" enterkeyhint="send"><button class="ib fill" type="submit" aria-label="Send"><svg class="ic s"><use href="#i-chev"/></svg></button></form></dialog>
 <dialog id="mapdlg" class="full glass"><div class="dh"><b id="mapdlg-t">Floor plan</b><button class="ib" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div><div id="mapdlg-b" style="flex:1;display:flex;min-height:0"></div></dialog>
+<!-- Android app only: Capacitor's core (registerPlugin, the plugin bridge). The app injects window.Capacitor before the page loads. -->
+<script>if (window.Capacitor || window.androidBridge) document.write('<script src="vendor/capacitor-core.js"><\/script>')</script>
 <script>
 {
 /*JS*/
