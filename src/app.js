@@ -1008,7 +1008,8 @@ const blank = () => !db && !items.length && !store.get('trip', null) && !Object.
 const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png" alt="" width="88" height="88"><h1>Waypoint</h1>
   <p class="sub">Your trip in one place: stays, flights, plans and places on a map, with local phrases and help.</p>
   <div class="btns col"><button class="btn fill" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}${gClient() && !inClaude ? `<button class="btn" data-gconnect>${ico('cloud', 's')}Restore from Google Drive</button>` : ''}</div>
-  <p class="fine">Everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p></section>`;
+  <p class="fine">Everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p>
+  <p class="fine"><a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a></p></section>`;
 function render(keepScroll) {
   const isBlank = blank(); document.documentElement.classList.toggle('blank', isBlank);
   if (isBlank) {

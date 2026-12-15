@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy policy · Waypoint</title><link rel="icon" href="icons/favicon-64.png">
+<style>
+:root{color-scheme:light dark;--a:#4b4fc9}@media(prefers-color-scheme:dark){:root{--a:#a9acff}}
+body{font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;max-width:720px;margin:0 auto;padding:24px 20px 64px}
+header{display:flex;align-items:center;gap:12px;margin-bottom:8px}header img{border-radius:12px}header a{font-weight:700;font-size:20px;color:inherit;text-decoration:none}
+h1{font-size:28px;line-height:1.2;margin:24px 0 4px}h2{font-size:19px;margin:28px 0 6px}a{color:var(--a)}.muted{opacity:.7;font-size:14px}li{margin:4px 0}
+footer{margin-top:40px;font-size:14px;opacity:.8}
+</style></head><body>
+<header><img src="icons/icon-192.png" alt="" width="40" height="40"><a href="./">Waypoint</a></header>
+<h1>Privacy policy</h1><p class="muted">Last updated 15 December 2026</p>
+
+<p>Waypoint is a free travel app that runs in your web browser at <a href="https://mckack.github.io/waypoint/">mckack.github.io/waypoint</a>. It keeps your trips (flights, stays, plans, places, to-dos and travellers) and shows them on a map, with local guides and phrases. This policy explains what happens to your data.</p>
+
+<h2>The short version</h2>
+<ul>
+<li>Waypoint has no server and no user accounts. Your trips are stored on your own device.</li>
+<li>If you connect Google, your trips are also saved in your own Google account. Waypoint’s developer never receives or sees them.</li>
+<li>There are no ads, no analytics and no tracking. Your data is never sold.</li>
+</ul>
+
+<h2>Data stored on your device</h2>
+<p>Trips, travellers, settings, photos you attach and flashcard progress are kept in your browser’s local storage on your device. They leave your device only in the ways described below, or when you save a backup file yourself. You can delete everything by deleting your trips in Settings or by clearing the site’s data in your browser.</p>
+
+<h2>Google account (optional)</h2>
+<p>If you choose “Connect Google”, you sign in with Google and decide which permissions to grant. Waypoint asks for:</p>
+<ul>
+<li><b>Google Drive, app data only</b> (<code>drive.appdata</code>): to save one backup file, <code>waypoint.json</code>, in a hidden folder in your Drive that only Waypoint can open. Waypoint cannot see any of your other Drive files.</li>
+<li><b>Google Calendar, calendars created by Waypoint</b> (<code>calendar.app.created</code>): to create a calendar named “Waypoint” and keep your flights, stays and plans in it. Waypoint cannot see your other calendars.</li>
+<li><b>Google Tasks</b> (<code>tasks</code>): to create a task list named “Waypoint” and keep your trip to-dos in it. Google’s permission covers all task lists, but Waypoint only reads and changes the list named “Waypoint”.</li>
+</ul>
+<p>These requests go straight from your browser to Google. Waypoint uses the data only to show and sync your trips in the app. It doesn’t store it anywhere else, share it with anyone or use it for advertising. Google’s sign-in gives Waypoint a temporary access token that lasts about an hour and is kept only in your browser.</p>
+<p>Waypoint’s use and transfer of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<p>To disconnect, choose Disconnect in Settings → Google: this also withdraws the permissions you gave. You can also remove Waypoint’s access at any time at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>. The Waypoint backup file, calendar and task list stay in your Google account until you delete them. To delete the hidden backup, open Google Drive on the web, go to Settings → Manage apps → Waypoint → Options, and choose Delete hidden app data.</p>
+
+<h2>Services Waypoint uses</h2>
+<p>Some features send a request from your browser to another service. Each one receives only what the feature needs, plus your IP address, as with any website:</p>
+<ul>
+<li><b>Maps:</b> map images from OpenStreetMap, from the Geospatial Information Authority of Japan (for trips in Japan) and, if you add your own Google map key, from Google Maps Platform. Map images show the area you are looking at.</li>
+<li><b>Search and addresses:</b> place names and addresses you search for, or that are in your trip, are sent to Photon (komoot), OpenStreetMap Nominatim and, for Japanese addresses, the Geospatial Information Authority of Japan.</li>
+<li><b>Exchange rates:</b> the two currencies of a trip are sent to Frankfurter (api.frankfurter.dev).</li>
+<li><b>Assistant (optional):</b> the built-in assistant runs on your device by default, after downloading the model from Hugging Face and jsDelivr. If you choose a cloud provider instead (OpenRouter, or a provider whose key you add), your questions and the trip details needed to answer them are sent to that provider under its own terms. Assistant keys and chats stay on your device and are never synced.</li>
+<li><b>Hosting:</b> the app is served by GitHub Pages, which may log IP addresses for security.</li>
+</ul>
+<p>Your location is used only if you tap the locate button. It shows you on the map and sorts search results by distance. When you search, the map’s centre (or your location, if you shared it in the last 15 minutes), rounded to about a metre, is sent to Photon so that nearby places come first. Your location is not stored anywhere else.</p>
+
+<h2>Children</h2>
+<p>Waypoint is not aimed at children under 13 and doesn’t knowingly collect their data.</p>
+
+<h2>Changes</h2>
+<p>If this policy changes, the new version will be posted on this page with a new date.</p>
+
+<h2>Contact</h2>
+<p>Questions or requests: open an issue at <a href="https://github.com/McKack/waypoint/issues">github.com/McKack/waypoint/issues</a>.</p>
+<footer><a href="./">Open Waypoint</a> · <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a> · <a href="https://github.com/McKack/waypoint">Source code</a></footer>
+</body></html>

@@ -279,7 +279,7 @@ function googleHTML() {
     <form class="fm" id="gmapform" style="margin-top:14px"><label>Google map key <span class="small muted" style="font-weight:500">(optional)</span><input name="key" value="${esc(store.get('g:mapkey', ''))}" placeholder="AIza…" autocomplete="off" spellcheck="false"></label>
     <div class="btns" style="margin-top:0"><button class="btn" type="submit">${ico('map', 's')}Save map key</button></div></form>
     <p class="fine">With a map key, the map’s layers button adds Google’s own map. It needs billing on your Google Cloud project, but personal use stays within Google’s free monthly amount.</p>
-    <p class="fine">Trips are saved in a hidden app folder in your Drive that only Waypoint can open. Photos and assistant keys stay on this device.</p></article>`;
+    <p class="fine">Trips are saved in a hidden app folder in your Drive that only Waypoint can open. Photos and assistant keys stay on this device. <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a></p></article>`;
 }
 function gSyncLine() {
   const on = gOn(), s = G.state;

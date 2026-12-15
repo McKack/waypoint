@@ -21,7 +21,10 @@ src/google.js         Google sign-in, Drive app-data backup, "Waypoint" calendar
 src/app.css, views.css styles (concatenated)
 vendor/               Leaflet 1.9.4, jsQR 1.4.0, qrcode-generator 1.4.4 (vendored: no CDNs except transformers.js and Google's own sign-in script)
 tiles/{z}/{x}/{y}.webp offline Carto Voyager @2x tiles, Tokyo/Narita, zoom 10–16 (+ Narita overlay)
-icons/, manifest.webmanifest, sw.js   PWA (sw.js only registers when not inside an iframe; bump its cache name on releases)
+icons/, manifest.webmanifest, sw.js   PWA (sw.js only registers when not inside an iframe; bump its cache name on releases;
+                      only / and index.html are cached as the offline app page)
+privacy.html, terms.html              static pages for Google's OAuth branding (linked from the welcome screen and Settings → Google);
+                      keep them in step when the app starts sending data somewhere new. icons/google-logo-120.png = consent-screen logo
 .github/workflows/pages.yml           builds and deploys dist/ to GitHub Pages on push to main
 dist/                 build output (gitignored)
 private/              real trip files (gitignored): load them in Settings → Data
