@@ -72,7 +72,7 @@ a.lnk{color:var(--pri);font-weight:600;text-decoration:none;display:inline-flex;
 .price .ic{color:var(--pri);opacity:.8}
 .empty{padding:18px;border-radius:20px;border:1.5px dashed var(--line);color:var(--ink2);font-size:15px;text-align:center}
 
-nav.bar{position:fixed;z-index:30;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(480px,calc(100% - 20px));display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:6px;border-radius:34px}
+nav.bar{position:fixed;z-index:30;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(480px,calc(100% - 20px));display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:6px;border-radius:34px}
 nav.bar a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:58px;border-radius:28px;text-decoration:none;color:var(--ink2);font-size:12px;font-weight:650;white-space:nowrap}
 nav.bar a span{width:min(52px,100%);height:30px;border-radius:15px;display:grid;place-items:center;transition:background .25s,color .25s}
 nav.bar a[aria-current=page]{color:var(--ink)}
