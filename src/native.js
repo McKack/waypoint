@@ -26,6 +26,14 @@ function widgetSync() {
   }, 800);
 }
 
+// Links back into the app (io.github.mckack.waypoint://…), e.g. from the OpenRouter sign-in relay page: Capacitor's App plugin
+function nOnAppUrl(cb) {
+  if (!NATIVE) return;
+  const A = nPlug('App'); if (!A) return;
+  try { A.addListener('appUrlOpen', e => cb(e && e.url)); } catch {}
+  A.getLaunchUrl().then(r => r && r.url && cb(r.url)).catch(() => {});
+}
+
 // Speech: Android's web view has no speechSynthesis, so use the system text-to-speech
 async function nSpeak(text) {
   try { await NP.tts.stop().catch(() => {}); await NP.tts.speak({ text, lang: trip.lang && trip.lang.length > 2 ? trip.lang : (trip.lang === 'ja' || !trip.lang ? 'ja-JP' : trip.lang), rate: .9 }); }

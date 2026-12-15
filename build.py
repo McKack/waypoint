@@ -13,7 +13,7 @@ import os, shutil, subprocess, sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC, DIST = os.path.join(ROOT, 'src'), os.path.join(ROOT, 'dist')
-STATIC = ['privacy.html', 'terms.html', 'manifest.webmanifest', 'sw.js', 'icons', 'vendor', 'tiles']
+STATIC = ['privacy.html', 'terms.html', 'or.html', 'manifest.webmanifest', 'sw.js', 'icons', 'vendor', 'tiles']
 
 
 def read(*p):

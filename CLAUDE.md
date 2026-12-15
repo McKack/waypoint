@@ -21,7 +21,7 @@ src/assist.js         AI assistant
 src/google.js         Google sign-in, Drive app-data backup, "Waypoint" calendar and task list sync (web version)
                       (trips.js, map.js, assist.js, google.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
-vendor/               Leaflet 1.9.4, jsQR 1.4.0, qrcode-generator 1.4.4 (vendored: no CDNs except transformers.js and Google's own sign-in script)
+vendor/               Leaflet 1.9.4, jsQR 1.4.0, qrcode-generator 1.4.4 (vendored: no CDNs except Google's own sign-in script)
 tiles/{z}/{x}/{y}.webp offline Carto Voyager @2x tiles, Tokyo/Narita, zoom 10–16 (+ Narita overlay)
 icons/, manifest.webmanifest, sw.js   PWA (sw.js only registers when not inside an iframe; bump its cache name on releases;
                       only / and index.html are cached as the offline app page)
@@ -107,8 +107,8 @@ Standalone replacements (`inClaude` is false):
 ## AI assistant (src/assist.js)
 
 Providers, all chosen to be allowed under each provider's terms:
-- `local` (default): Qwen2.5-0.5B-Instruct (Apache 2.0) via transformers.js 3.8.1 in a Blob worker, WebGPU q4f16 or wasm q4. Download (about 0.5 GB) only after the user confirms the consent card. Retrieval over phrases and entries, no tool use. Not yet tested on a real device.
-- `openrouter`: OAuth PKCE sign-in giving a user-owned key; lists free models with tool support. Needs the app hosted at a real URL for the callback.
+- `openrouter` (default outside Claude): OAuth PKCE sign-in giving a user-owned key; lists free models with tool support. The website uses its own URL as the callback; the Android app uses `or.html` on the website, which hands the code back via `io.github.mckack.waypoint://openrouter?code=` (intent filter on MainActivity, Capacitor App plugin `appUrlOpen` / `getLaunchUrl` in `nOnAppUrl`); the app keeps the PKCE verifier.
+- Removed: the on-device model (Qwen2.5 0.5B via transformers.js) failed on phones and was too weak for tool use; its cached files are deleted once on upgrade.
 - `byok`: user's own key, OpenAI-compatible or Anthropic (browser header `anthropic-dangerous-direct-browser-access`).
 - `claude`: only inside Claude, through `sample`.
 Tools: find_entries, find_phrases, convert_currency, propose_todo, propose_booking, propose_place. Proposals need the user to tap Add.
@@ -129,7 +129,7 @@ Playwright with Chromium headless at 390×844 (iPhone-sized), loading dist/ from
 
 ## Open ideas (not started)
 
-- Test OpenRouter sign-in and the on-device model on a phone. In the Android app, OpenRouter's sign-in callback returns to the website, not the app.
+- Test the OpenRouter sign-in relay (or.html → app) on a phone.
 - iPhone build and widgets (needs a Mac with Xcode).
 - Standalone replacements for db / calendar / geocoding (see above).
 - Discover tab for Kyoto/Osaka. Offline caching of online map tiles in sw.js.
