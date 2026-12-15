@@ -12,6 +12,8 @@ src/data.js           AIRPORTS, DEFAULT_TRIP/PEOPLE/ITEMS (empty: no personal da
                       PERSON_FIELDS, GUIDE (Narita steps/plans/fares/areas), CUSTOMS, FARES, SOS, SIZES
 src/speak.js          phrasebook: SPEAK_CATS, SPEAK_RAW, SPEAK
 src/learn.js          flashcard decks: kana (hiragana+katakana+voiced) and kanji & signs
+src/tap.js            one popover (#pop, Popover API, moved into the open <dialog>) for tappable Japanese words (.jw), prices (.price) and
+                      (i) notes (`info(html)`); tapEnhance wraps text via MutationObserver; daily ECB rate (fxRefresh, store fx)
 src/trips.js          several trips per device: open trip in trip/items/people stores, others in store 'library'
 src/map.js            the home view: map, panel (trip overview or a place), search, favourites, placing entries
 src/app.js            the app: state, views, sheets, trip files, photos, cloud sync, calendar, scan, address lookup, map, routing, events, BOOT
@@ -43,7 +45,10 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Header, footer and FAB hide on scroll down and reveal on scroll up (`html.barsoff`).
 - Theme: oklch tokens with `light-dark()`, a per-trip hue (`--h`), glass only on chrome (header, nav), Material 3 style tonal surfaces, system font.
 - Times are stored as ISO with offset; `wallToIso` / `isoToWall`; airport time zones come from `AIRPORTS`.
-- Prices: `price()` renders an inline toggle between local and home currency (trip.cur / trip.home, trip.rate).
+- Prices: `price()` and any trip-currency amount in text (`moneyRegex`) show the local amount; tapping one opens a popover with the home-currency value. No global currency toggle (it made pages jump). `rate()` = live ECB rate from Frankfurter (store `fx`, refreshed at most daily) unless `trip.rateManual`.
+- Japanese text anywhere (outside buttons, inputs, the flashcards) is split into words (`jpUnits`: Intl.Segmenter + okurigana merge) and made tappable: phrasebook/kanji deck first, then Jotoba (jotoba.de, keyless, CORS ok; cached in store `jd`); multi-kanji words list each kanji as a chip.
+- Less noise: secondary explanations go in `info()` (i) buttons next to headings instead of `.sub`/`.fine` text. Keep `.fine` for attribution and in-sheet instructions.
+- Flashcards keep a fixed size: answer lines live in a fixed-height `.ans`, all three choices stay (others dimmed), the Next row is reserved with visibility:hidden.
 - Flashcards: three choices, Web Audio ding/fail tones, score per card in localStorage (`fc:<deck>`); a miss sets -1 so it comes back first.
 - Phrasebook token format: `written|kana as spoken|romaji|literal` joined by `;`, `○○` marks a slot. Optional 5th field: fast-speech variants `jp|kana|romaji|note` joined by `;;`.
 

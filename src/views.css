@@ -81,8 +81,8 @@ dialog .plan svg.fp{aspect-ratio:auto;height:100%}
 .tok{display:inline-grid;justify-items:center;border:0;background:none;padding:4px 6px;border-radius:10px;color:inherit;line-height:1.15}
 .tok .j{font-size:24px;font-weight:650}
 .tok .r{font-size:11.5px;color:var(--ink2);font-weight:600;margin-top:2px}
-.tok:hover,.tok[aria-pressed=true]{background:var(--pc)}
-.tok[aria-pressed=true] .r{color:var(--on-pc)}
+.tok:hover{background:var(--pc)}
+.tok.on .r{color:var(--on-pc)}
 .tok.ph0 .j{color:var(--ter)}
 .ro{color:var(--pri);font-weight:600;font-size:15px}
 .gloss{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--sf2)}
@@ -159,7 +159,11 @@ dialog.ai[open]{display:flex;flex-direction:column;height:92dvh;overflow:hidden;
 .fco.bad{background:oklch(.6 .17 25);border-color:transparent;color:#fff}
 .fco[disabled]{opacity:1;cursor:default}
 .grade{grid-template-columns:1fr auto}
-.fc{min-height:210px;padding:18px}
+.fc{min-height:0;height:292px;padding:16px;align-content:center}
+.fc .ans{display:grid;justify-items:center;align-content:start;gap:4px;height:142px;overflow:hidden}
+.fco.off{opacity:.4}
+.lhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.seg.fit{display:inline-flex}.seg.fit button{flex:none;padding:0 16px}
 .fc .K{font-size:92px}
 .fco{min-height:52px}
 

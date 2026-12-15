@@ -64,14 +64,14 @@ function applyHue() { document.documentElement.style.setProperty('--h', trip.hue
 applyHue();
 
 // ============ MONEY ============
-const rate = () => { const v = parseFloat(String(trip.rate).replace(',', '.')); return v > 0 ? v : 0.062; };
+const rate = () => { const f = fxLive(); if (f) return f.rate; const v = parseFloat(String(trip.rate).replace(',', '.')); return v > 0 ? v : 1; };
 const fmtL = n => trip.curSym + Math.round(n).toLocaleString('en');
 const fmtH = n => { const v = n * rate(); return (v < 10 ? v.toFixed(1) : Math.round(v).toLocaleString('nb-NO')) + ' ' + trip.homeSym; };
 function price(lo, hi, extra = '', exact = false) {
   if (lo == null || lo === '' || !Number.isFinite(+lo)) return '';
-  const f = curMode === 'home' ? fmtH : fmtL;
-  const t = (exact ? '' : '~') + f(+lo) + (hi ? '–' + f(+hi) : '');
-  return `<button class="price" data-price aria-label="${esc(t)}, tap to switch currency">${esc(t)}${ico('swap', 'xs')}</button>${extra ? ' <span class="small muted">' + esc(extra) + '</span>' : ''}`;
+  const t = (exact ? '' : '~') + fmtL(+lo) + (hi ? '–' + fmtL(+hi) : '');
+  if (trip.cur === trip.home) return esc(t) + (extra ? ' <span class="small muted">' + esc(extra) + '</span>' : '');
+  return `<span class="price" role="button" tabindex="0" data-price data-lo="${+lo}"${hi ? ` data-hi="${+hi}"` : ''} aria-label="${esc(t)}, tap to convert">${esc(t)}</span>${extra ? ' <span class="small muted">' + esc(extra) + '</span>' : ''}`;
 }
 
 // ============ MODEL ============
@@ -223,7 +223,7 @@ V.plan = M => {
   const tabs = [['timeline', 'Timeline'], ['places', 'Places'], ['todos', 'To-dos'], ['notes', 'Notes']];
   const head = `<h1>Itinerary</h1><p class="sub">${esc(trip.ref || '')}${trip.ref ? ' · ' : ''}${esc(names().join(' & '))}</p><div class="chips" role="group" aria-label="Section">${tabs.map(([k, l]) => `<button data-ptab="${k}" aria-pressed="${planTab === k}">${l}</button>`).join('')}</div>`;
   if (planTab === 'places') return head + (M.places.length ? `<div class="stack" style="margin-top:10px">${M.places.map(x => `<article class="card ev tap" data-open="${esc(x.id)}" tabindex="0"><div class="tone t">${ico(x.fav ? 'star' : 'pin')}</div><div><b>${esc(x.name)}</b><span class="small muted">${esc([x.area, x.when].filter(Boolean).join(' · '))}</span>${x.why ? `<div class="small" style="margin-top:4px">${esc(x.why)}</div>` : ''}${x.price ? `<div style="margin-top:6px">${price(x.price)}</div>` : ''}</div></article>`).join('')}</div><div class="btns"><button class="btn" data-new="place">${ico('plus', 's')}Add place</button></div>` : empty('Save places you want to see, with why and when to go.', 'place'));
-  if (planTab === 'todos') { const t = [...M.tasks].sort((a, b) => (a.done - b.done) || ((a.due || '9') < (b.due || '9') ? -1 : 1)); return head + (t.length ? `<div class="stack" style="margin-top:10px">${t.map(taskRow).join('')}</div><div class="btns"><button class="btn" data-new="task">${ico('plus', 's')}Add to-do</button></div>` : empty('Things to book, buy or remember. Shared between your devices.', 'task')) + '<p class="fine">To-dos with a due date can be added to Google Calendar as reminders from each to-do.</p>'; }
+  if (planTab === 'todos') { const t = [...M.tasks].sort((a, b) => (a.done - b.done) || ((a.due || '9') < (b.due || '9') ? -1 : 1)); return head + (t.length ? `<div class="stack" style="margin-top:10px">${t.map(taskRow).join('')}</div><div class="btns"><button class="btn" data-new="task">${ico('plus', 's')}Add to-do</button></div>` : empty('Things to book, buy or remember. Shared between your devices.', 'task')); }
   if (planTab === 'notes') return head + (M.notes.length ? `<div class="stack" style="margin-top:10px">${M.notes.map(x => `<article class="card ev tap" data-open="${esc(x.id)}" tabindex="0"><div class="tone">${ico('doc')}</div><div><b>${esc(x.name)}</b>${x.text ? `<div class="small muted">${esc(x.text.slice(0, 140))}</div>` : ''}<div class="row wrap" style="gap:6px;margin-top:6px">${badges(x)}</div></div></article>`).join('')}</div><div class="btns"><button class="btn" data-new="note">${ico('plus', 's')}Add note</button></div>` : empty('Keep photos of documents, receipts and anything else here.', 'note'));
   const list = M.items.filter(x => planFilter === 'all' || !isPast(x, now, today));
   const groups = []; list.forEach(x => { const g = groups[groups.length - 1]; g && g.day === x.day ? g.items.push(x) : groups.push({ day: x.day, items: [x] }); });
@@ -237,23 +237,19 @@ const hotelStay = () => { const M = model(); return M.stays.find(s => s.o > M.no
 const hotelDest = () => { const s = hotelStay(); return s ? [s.name, s.addr].filter(Boolean).join(', ') : trip.place; };
 V.guide = () => {
   const g = GUIDE, done = new Set(checks[g.id] || []), pct = Math.round(done.size / g.steps.length * 100), p = g.plans[planIdx];
-  return `<h1>${esc(g.title)}</h1><p class="sub">${esc(g.sub)}</p>
+  return `<h1>${esc(g.title)} ${info(esc(g.sub))}</h1>
     <div class="btns" style="margin:0 0 14px"><button class="btn" data-mapnrt>${ico('map', 's')}Narita T1 on the map</button><a class="btn" href="https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent('Narita Airport Terminal 1')}&destination=${encodeURIComponent(hotelDest())}&travelmode=transit" target="_blank" rel="noopener">${ico('train', 's')}Airport → ${hotelStay() ? 'hotel' : esc(trip.place || 'city')}</a></div>
     <div class="card"><div class="row between"><b>${done.size} of ${g.steps.length} done</b>${done.size ? '<button class="btn plain" data-resetsteps>Reset</button>' : ''}</div><div class="prog"><i style="width:${pct}%"></i></div></div>
     <ol class="steps" style="margin-top:12px">${g.steps.map((s, i) => `<li><button class="step tap${done.has(i) ? ' done' : ''}" data-step="${i}" aria-pressed="${done.has(i)}"><span class="n">${done.has(i) ? ico('check', 's') : i + 1}</span><span><span class="w">${esc(s.w)}</span><b>${esc(s.t)}</b><p>${esc(s.p)}</p>${s.tip ? `<em>${esc(s.tip)}</em>` : ''}</span></button></li>`).join('')}</ol>
-    <h2>Floor plans</h2>
+    <h2>Floor plans ${info('Schematic, not to scale. Numbered areas match the steps above.')}</h2>
     <div class="card"><div class="seg" role="group" aria-label="Floor">${g.plans.map((x, i) => `<button data-plan="${i}" aria-pressed="${i === planIdx}">${esc(x.label)}</button>`).join('')}</div>
       <div class="plan" id="plan">${p.svg}</div><div class="zbar"><button class="ib" data-z="in" aria-label="Zoom in">${ico('plus', 's')}</button><button class="ib" data-z="out" aria-label="Zoom out">${ico('minus', 's')}</button><button class="ib" data-z="reset" aria-label="Reset view">${ico('reset', 's')}</button><button class="btn" data-z="full">${ico('expand', 's')}Full screen</button></div>
-      <p class="fine">Schematic, not to scale. Numbered areas match the steps above.</p>
       <div class="btns">${g.links.map(l => `<a class="btn" href="${esc(l.u)}" target="_blank" rel="noopener">${esc(l.l)}${ico('ext', 's')}</a>`).join('')}</div></div>
-    <h2>Onward into Tokyo</h2><div class="stack">${g.onward.map(o => `<article class="card fare"><div class="hd"><b>${esc(o.t)}</b><span>${price(o.lo, o.hi, o.x)}</span></div><div class="small muted">${esc(o.d)}</div></article>`).join('')}</div>
-    <p class="fine">Prices and times are approximate. Tap any price to switch between ${esc(trip.cur)} and ${esc(trip.home)}.</p>`;
+    <h2>Onward into Tokyo ${info('Prices and times are approximate. Tap a price to convert it.')}</h2><div class="stack">${g.onward.map(o => `<article class="card fare"><div class="hd"><b>${esc(o.t)}</b><span>${price(o.lo, o.hi, o.x)}</span></div><div class="small muted">${esc(o.d)}</div></article>`).join('')}</div>`;
 };
 function speakCard(s) {
-  const sel = tokSel[s.i], t = sel != null ? s.toks[sel] : null;
   return `<article class="card ph" data-ph="${s.i}"><div class="hd"><b>${esc(s.m)}</b><button class="ib" data-say="${s.i}" aria-label="Listen">${ico('vol', 's')}</button></div>
-    <div class="toks" lang="ja">${s.toks.map((k, j) => `<button class="tok${k.slot ? ' ph0' : ''}" data-tok="${s.i}.${j}" aria-pressed="${sel === j}"><span class="j">${esc(k.jp)}</span><span class="r">${esc(k.ro)}</span></button>`).join('')}</div>
-    ${t ? `<div class="gloss"><span class="k" lang="ja">${esc(t.jp)}</span><div><b>${esc(t.lit)}</b><span class="small muted">${esc(t.kana)} · ${esc(t.ro)}</span></div>${t.slot ? '' : `<button class="ib" data-sayt="${s.i}.${sel}" aria-label="Listen to this word">${ico('vol', 's')}</button>`}</div>` : ''}
+    <div class="toks" lang="ja">${s.toks.map((k, j) => `<button class="tok${k.slot ? ' ph0' : ''}" data-tok="${s.i}.${j}"><span class="j">${esc(k.jp)}</span><span class="r">${esc(k.ro)}</span></button>`).join('')}</div>
     ${s.n ? `<div class="small muted">${esc(s.n)}</div>` : ''}
     ${s.alts.length ? `<div class="alts"><span class="lbl">How you’ll hear it said fast</span>${s.alts.map((a, j) => `<button class="alt" data-sayalt="${s.i}.${j}"><span class="j" lang="ja">${esc(a.jp)}</span><span class="r">${esc(a.ro)}</span>${ico('vol', 's')}<span class="small muted">${esc(a.note)}</span></button>`).join('')}</div>` : ''}</article>`;
 }
@@ -282,7 +278,7 @@ V.local = () => {
   const tabs = [['speak', 'Speak'], ...(isJa() ? [['learn', 'Learn']] : []), ['help', 'Help & SOS'], ['customs', 'Customs'], ...(isJa() ? [['sizes', 'Sizes']] : []), ['fares', 'Transit']];
   let body = '', sub = '';
   if (localTab === 'speak') {
-    sub = 'Tap any word for its literal meaning and sound. The speaker plays the whole phrase.';
+    sub = 'Tap any word for its meaning and sound. The speaker plays the whole phrase.';
     body = `<label class="search">${ico('search', 's')}<input id="speakq" type="search" placeholder="Search: left, pharmacy, red, thank…" value="${esc(speakQ)}" autocomplete="off"></label>
       <div class="chips" role="group" aria-label="Category"><button data-scat="all" aria-pressed="${speakCat === 'all'}">All</button>${SPEAK_CATS.map(([k, l]) => `<button data-scat="${k}" aria-pressed="${speakCat === k}">${l}</button>`).join('')}</div>
       <div class="stack" id="speaklist" style="margin-top:8px">${speakList()}</div>`;
@@ -290,24 +286,23 @@ V.local = () => {
   if (localTab === 'help') {
     sub = 'Emergency numbers, your food card and each traveller’s details.';
     const now = Date.now(), withAddr = items.filter(x => hasAddr(x) && ['stay', 'plan', 'place'].includes(x.cat)).map(norm).filter(x => x.cat !== 'stay' || x.o > now).sort((a, b) => (a.cat === 'stay' ? 0 : 1) - (b.cat === 'stay' ? 0 : 1) || (a.i || 0) - (b.i || 0));
-    body = `<h2 style="margin-top:6px">Emergency numbers</h2><div class="sos">${SOS.map(s => `<a href="tel:${esc(s.tel)}"><b>${esc(s.n)}</b><span>${esc(s.l)}</span></a>`).join('')}</div>
-      <p class="fine">If a call link doesn’t open, dial the number shown.</p>
+    body = `<h2 style="margin-top:6px">Emergency numbers ${info('If a call link doesn’t open, dial the number shown.')}</h2><div class="sos">${SOS.map(s => `<a href="tel:${esc(s.tel)}"><b>${esc(s.n)}</b><span>${esc(s.l)}</span></a>`).join('')}</div>
       <h2>Food card</h2><div class="stack">${foodCards()}</div>
       <h2>Travellers</h2><div class="stack">${emergencyCards()}</div>
       ${withAddr.length ? `<h2>Show a driver</h2><div class="list">${withAddr.map(x => `<button class="li" data-driver="${esc(x.id)}"><span class="tone">${ico(x.cat === 'stay' ? 'bed' : x.cat === 'place' ? 'pin' : 'ticket', 's')}</span><span><b>${esc(x.name)}</b><span>${esc(x.cat === 'stay' && Number.isFinite(x.i) ? (x.i <= now ? 'Staying now' : dayLabel(x.i, itemTz(x))) + ' · ' : '')}${esc(x.addrLocal ? 'Japanese address saved' : addrOf(x))}</span></span>${ico('car', 's')}</button>`).join('')}</div>` : ''}`;
   }
   if (localTab === 'money') localTab = 'speak';
-  if (localTab === 'learn' && isJa()) { sub = 'Flashcards for the characters you’ll see on signs. Cards you miss come back sooner.'; body = learnHTML(); }
+  if (localTab === 'learn' && isJa()) { sub = 'Flashcards for the characters you’ll see on signs. Cards you miss come back sooner. In the chart, colour shows how well you know each one: tap one to practise it.'; body = learnHTML(); }
   if (localTab === 'customs') { sub = 'Small things that make a difference.'; body = `<div class="stack">${CUSTOMS.map(x => `<article class="card"><span class="chip ${x.lvl === 'rule' ? 'warn' : x.lvl === 'tip' ? '' : 'pri'}" style="margin-bottom:6px">${x.lvl === 'rule' ? 'Rule' : x.lvl === 'tip' ? 'Good to know' : 'Manners'}</span><b style="display:block">${esc(x.t)}</b><div class="small muted" style="margin-top:4px">${esc(x.d)}</div></article>`).join('')}</div>`; }
   if (localTab === 'sizes' && isJa()) { sub = `Japanese and ${trip.home === 'NOK' ? 'Norwegian' : 'European'} sizes side by side. Approximate: brands vary, so try on when you can.`; body = `<div class="stack">${SIZES.map(z => `<article class="card"><b style="display:block">${esc(z.t)}</b><div class="small muted" style="margin:4px 0 ${z.rows.length ? 10 : 0}px">${esc(z.d)}</div>${z.rows.length ? `<table class="sz"><thead><tr>${z.h.map(h => `<th>${esc(trip.home === 'NOK' ? h : h.replace('Norway', 'EU'))}</th>`).join('')}</tr></thead><tbody>${z.rows.map(r => `<tr>${r.map(c => `<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}</article>`).join('')}</div><p class="fine">Ask for a bigger size: もっと大きいサイズはありますか？ (motto ōkii saizu wa arimasu ka?)</p>`; }
-  if (localTab === 'fares') { sub = 'Typical prices for the trips on your plan. Tap a price to switch currency.'; body = `<div class="stack">${FARES.map(o => `<article class="card fare"><div class="hd"><b>${esc(o.t)}</b><span>${price(o.lo, o.hi, o.x)}</span></div><div class="small muted">${esc(o.d)}${o.alt ? ' ' + price(o.alt[0], o.alt[1]) : ''}</div></article>`).join('')}</div><p class="fine">Approximate adult fares. Verify before you travel.</p>`; }
-  return `<h1>${esc(trip.name)} essentials</h1><p class="sub">${esc(sub)}</p><div class="chips" role="group" aria-label="Topic">${tabs.map(([k, l]) => `<button data-ltab="${k}" aria-pressed="${k === localTab}">${l}</button>`).join('')}</div><div style="margin-top:12px">${body}</div>`;
+  if (localTab === 'fares') { sub = 'Typical prices for the trips on your plan. Approximate adult fares: check before you travel. Tap a price to convert it.'; body = `<div class="stack">${FARES.map(o => `<article class="card fare"><div class="hd"><b>${esc(o.t)}</b><span>${price(o.lo, o.hi, o.x)}</span></div><div class="small muted">${esc(o.d)}${o.alt ? ' ' + price(o.alt[0], o.alt[1]) : ''}</div></article>`).join('')}</div>`; }
+  return `<h1>${esc(trip.name)} essentials ${sub ? info(esc(sub)) : ''}</h1><div class="chips" role="group" aria-label="Topic">${tabs.map(([k, l]) => `<button data-ltab="${k}" aria-pressed="${k === localTab}">${l}</button>`).join('')}</div><div style="margin-top:12px">${body}</div>`;
 };
 V.money = () => {
   let sub = '', body = '';
-    sub = `Convert ${trip.cur} to ${trip.home}. Change the rate in Settings to match your card.`;
+    sub = `Convert ${trip.cur} to ${trip.home}. 1 ${trip.cur} = ${fmtRate(rate())} ${trip.home}: ${fxLine()}. You can set your card’s own rate in Settings.`;
     body = `<article class="card conv"><label class="small muted" for="amt">Amount in ${esc(trip.cur)}</label><input id="amt" inputmode="decimal" autocomplete="off" value="${esc(store.get('amt', '1000'))}"><div><span class="small muted">≈ ${esc(trip.home)}</span><div class="out" id="amtout">${esc(conv(store.get('amt', '1000')))}</div></div><div class="small muted">1 ${esc(trip.curSym)} = ${rate()} ${esc(trip.home)}</div></article><div class="qt" id="qt" style="margin-top:12px">${qtable()}</div>`;
-  return `<h1>Money</h1><p class="sub">${esc(sub)}</p>${body}`;
+  return `<h1>Money ${info(esc(sub))}</h1><div data-nojw>${body}</div>`;
 };
 // Learn (flashcards)
 const isJa = () => String(trip.lang || '').startsWith('ja');
@@ -345,17 +340,18 @@ function learnHTML() {
   if (fcCur == null || fcCur >= D.cards.length) fcNext();
   if (!fcOpts.includes(fcCur)) fcSetOpts();
   const c = D.cards[fcCur], kanji = deck === 'kanji';
-  const chips = `<div class="seg" role="group" aria-label="Deck">${Object.entries(DECKS).map(([k, d]) => `<button data-deck="${k}" aria-pressed="${k === deck}">${esc(d.l)}</button>`).join('')}</div>`;
-  const seg = `<div class="seg" role="group" aria-label="Mode" style="margin:10px 0 14px"><button data-fcmode="cards" aria-pressed="${fcMode === 'cards'}">Flashcards</button><button data-fcmode="chart" aria-pressed="${fcMode === 'chart'}">Chart</button></div>`;
+  const chips = `<div class="lhead"><div class="seg fit" role="group" aria-label="Deck">${Object.entries(DECKS).map(([k, d]) => `<button data-deck="${k}" aria-pressed="${k === deck}">${esc(d.l)}</button>`).join('')}</div>
+    <button class="ib" data-fcmode="${fcMode === 'chart' ? 'cards' : 'chart'}" aria-label="${fcMode === 'chart' ? 'Show flashcards' : 'Show chart'}" title="${fcMode === 'chart' ? 'Flashcards' : 'Chart'}">${ico(fcMode === 'chart' ? 'cards' : 'grid')}</button></div>`;
   const prog = `<div class="row between small"><span>${esc(D.sub)}</span><span class="muted">${learned} of ${D.cards.length} learned</span></div><div class="prog"><i style="width:${Math.round(learned / D.cards.length * 100)}%"></i></div>`;
-  if (fcMode === 'chart') return chips + seg + prog + `<div class="fcgrid" lang="ja" style="margin-top:12px">${D.cards.map((x, i) => `<button data-fcpick="${i}" data-b="${Math.max(0, Math.min(4, st[x.k] || 0))}" aria-label="${esc(x.k)} ${esc(x.r)}"><span>${esc(x.k)}</span><small>${esc(kanji ? x.m.split(',')[0] : x.r)}</small></button>`).join('')}</div><p class="fine">Colour shows how well you know each one. Tap to practise it.</p>`;
+  if (fcMode === 'chart') return chips + prog + `<div class="fcgrid" lang="ja" style="margin-top:12px">${D.cards.map((x, i) => `<button data-fcpick="${i}" data-b="${Math.max(0, Math.min(4, st[x.k] || 0))}" aria-label="${esc(x.k)} ${esc(x.r)}"><span>${esc(x.k)}</span><small>${esc(kanji ? x.m.split(',')[0] : x.r)}</small></button>`).join('')}</div>`;
   const done = fcAns != null, ok = done && fcAns === fcCur;
-  return chips + seg + prog + `<div class="fc${done ? (ok ? ' ok' : ' bad') : ''}" style="margin-top:12px">
+  // Same size before and after answering: the answer lines are always there (hidden until answered), all three choices stay, and Next keeps its place
+  return chips + prog + `<div class="fc${done ? (ok ? ' ok' : ' bad') : ''}" style="margin-top:12px">
     <span class="K" lang="ja">${esc(c.k)}</span>
-    ${done ? `${kanji ? `<span class="small muted" lang="ja">${esc(c.kanaAll)}</span><span class="rm">${esc(c.r)}</span><span class="mn">${esc(c.m)}</span>` : `<span class="rm">${esc(c.r)}</span>`}${c.n ? `<span class="hint">${esc(c.n)}</span>` : ''}` : `<span class="hint">${kanji ? 'What does it mean?' : 'How is it read?'}</span>`}
+    <div class="ans">${done ? `${kanji ? `<span class="small muted" lang="ja">${esc(c.kanaAll)}</span><span class="rm">${esc(c.r)}</span><span class="mn">${esc(c.m)}</span>` : `<span class="rm">${esc(c.r)}</span>`}${c.n ? `<span class="hint">${esc(c.n)}</span>` : ''}` : `<span class="hint">${kanji ? 'What does it mean?' : 'How is it read?'}</span>`}</div>
   </div>
-  <div class="fcopts" role="group" aria-label="Choices">${fcOpts.filter(i => !done || i === fcCur || i === fcAns).map(i => `<button class="fco${done ? (i === fcCur ? ' ok' : ' bad') : ''}" data-fcans="${i}"${done ? ' disabled' : ''}>${done ? ico(i === fcCur ? 'check' : 'x', 's') : ''}${esc(fcAnswer(D.cards[i]))}</button>`).join('')}</div>
-  ${done ? `<div class="grade"><button class="btn fill" data-fcnext>Next ${ico('chev', 's')}</button><button class="ib" data-fcsay aria-label="Listen">${ico('vol', 's')}</button></div>` : ''}`;
+  <div class="fcopts" role="group" aria-label="Choices">${fcOpts.map(i => `<button class="fco${done ? (i === fcCur ? ' ok' : i === fcAns ? ' bad' : ' off') : ''}" data-fcans="${i}"${done ? ' disabled' : ''}>${done && (i === fcCur || i === fcAns) ? ico(i === fcCur ? 'check' : 'x', 's') : ''}${esc(fcAnswer(D.cards[i]))}</button>`).join('')}</div>
+  <div class="grade"${done ? '' : ' style="visibility:hidden"'}><button class="btn fill" data-fcnext${done ? '' : ' tabindex="-1"'}>Next ${ico('chev', 's')}</button><button class="ib" data-fcsay aria-label="Listen"${done ? '' : ' tabindex="-1"'}>${ico('vol', 's')}</button></div>`;
 }
 
 const num = v => parseFloat(String(v).replace(/[\s,]/g, '').replace(/[^\d.]/g, ''));
@@ -375,7 +371,7 @@ function catList(cat, M) {
 V.settings = M => {
   const cloudTxt = cloud.state === 'synced' ? ['ok', 'Saved to the cloud and synced between devices'] : cloud.state === 'empty' ? ['warn', 'Not saved to the cloud yet'] : cloud.state === 'loading' ? ['', 'Connecting…'] : cloud.state === 'readonly' ? ['warn', 'View only: ask the owner for edit access'] : ['', 'Saved on this device only'];
   const th = store.get('theme', 'auto');
-  return `<div class="set"><h1>Settings</h1><p class="sub">Your trip, who’s travelling and everything in it.</p>
+  return `<div class="set"><h1>Settings</h1>
   <div class="row wrap"><span class="chip ${cloudTxt[0]}">${ico('cloud', 'xs')}${esc(cloudTxt[1])}</span>${cloud.state === 'empty' || cloud.state === 'local' && db ? '<button class="btn" data-pushall>Save everything to the cloud</button>' : ''}</div>
   ${tripsHTML()}
   ${googleHTML()}
@@ -384,23 +380,23 @@ V.settings = M => {
     <label>Destination time zone${tzSel('tz', trip.tz)}</label>
     <div class="two"><label>Local currency<input data-trip="cur" value="${esc(trip.cur)}" maxlength="3"></label><label>Symbol<input data-trip="curSym" value="${esc(trip.curSym)}" maxlength="3"></label></div>
     <div class="two"><label>Home currency<input data-trip="home" value="${esc(trip.home)}" maxlength="3"></label><label>Symbol<input data-trip="homeSym" value="${esc(trip.homeSym)}" maxlength="4"></label></div>
-    <label>Rate: 1 ${esc(trip.curSym)} in ${esc(trip.home)}<input data-trip="rate" inputmode="decimal" value="${esc(trip.rate)}"></label>
+    ${trip.cur !== trip.home ? `<label>Rate: 1 ${esc(trip.cur)} in ${esc(trip.home)}<input data-trip="rate" inputmode="decimal" value="${esc(trip.rateManual ? trip.rate : fmtRate(rate()))}"${trip.rateManual ? '' : ' disabled'}></label>
+    <div class="row" style="gap:4px;margin-top:-4px"><label class="chk"><input type="checkbox" data-ratelive${trip.rateManual ? '' : ' checked'}>Update the rate daily</label>${info(`${esc(fxLine())}. Uses the European Central Bank’s reference rate from <a href="https://frankfurter.dev" target="_blank" rel="noopener">Frankfurter</a>. Turn this off to type the rate your card gives you.`, 'About the rate')}</div>` : ''}
     <div class="two"><label>Home city<input data-trip="homeCity" value="${esc(trip.homeCity)}"></label><label>Booking reference<input data-trip="ref" value="${esc(trip.ref || '')}"></label></div>
     <label>Home time zone${tzSel('homeTz', trip.homeTz)}</label>
     <label>Trip colour<input class="hue" type="range" min="0" max="359" data-trip="hue" value="${esc(trip.hue)}"></label>
   </div>
   <h2>Look</h2><div class="seg" role="group" aria-label="Theme"><button data-theme-set="auto" aria-pressed="${th === 'auto'}">Auto</button><button data-theme-set="light" aria-pressed="${th === 'light'}">Light</button><button data-theme-set="dark" aria-pressed="${th === 'dark'}">Dark</button></div>
-  <h2>Travellers</h2><div class="card"><div class="list">${people.map(p => `<button class="li" data-person="${esc(p.id)}"><span class="tone">${ico('user', 's')}</span><span><b>${esc(p.name || p.short)}</b><span>${esc([p.role === 'child' ? 'Child' : p.role === 'infant' ? 'Infant' : 'Adult', (p.diet || []).length + (p.allergy || []).length ? 'food card' : '', p.insurer ? 'insurance' : '', p.passportExp ? 'passport ' + p.passportExp : ''].filter(Boolean).join(' · '))}</span></span>${ico('edit', 's')}</button>`).join('')}</div>
-    <div class="btns"><button class="btn" data-person="new">${ico('plus', 's')}Add traveller</button></div>
-    <p class="fine">Details power the food card, the Help page and passport reminders. ${db ? 'Anyone you share Waypoint with can see them.' : 'They stay on this device and in trip files you save.'}</p></div>
+  <h2>Travellers ${info(`Details power the food card, the Help page and passport reminders. ${db ? 'Anyone you share Waypoint with can see them.' : 'They stay on this device and in trip files you save.'}`)}</h2><div class="card"><div class="list">${people.map(p => `<button class="li" data-person="${esc(p.id)}"><span class="tone">${ico('user', 's')}</span><span><b>${esc(p.name || p.short)}</b><span>${esc([p.role === 'child' ? 'Child' : p.role === 'infant' ? 'Infant' : 'Adult', (p.diet || []).length + (p.allergy || []).length ? 'food card' : '', p.insurer ? 'insurance' : '', p.passportExp ? 'passport ' + p.passportExp : ''].filter(Boolean).join(' · '))}</span></span>${ico('edit', 's')}</button>`).join('')}</div>
+    <div class="btns"><button class="btn" data-person="new">${ico('plus', 's')}Add traveller</button></div></div>
   <h2>What’s in this trip</h2><div class="stack">${Object.keys(CATS).map(c => catList(c, M)).join('')}</div>
   <h2>Assistant</h2>${aiSettingsHTML()}
   ${inClaude ? '' : '<!--'}<h2>Connections</h2><div class="stack">
     <article class="card"><div class="row"><div class="tone">${ico('cal')}</div><div><b>Google Calendar</b><div class="small muted">${cal.state === 'live' ? 'Two-way: reads your trip dates; add, update or remove events from any entry.' : cal.state === 'off' ? (inClaude ? 'Not available in this view.' : 'Not in the web version yet. Calendar sync works when Waypoint runs inside Claude.') : esc(cal.msg || 'Waiting for access.')}</div></div></div>${mcp ? `<div class="btns"><button class="btn" data-sync>${ico('sync', 's')}Refresh now</button></div>` : ''}</article>
     <article class="card"><div class="row"><div class="tone">${ico('check')}</div><div><b>Google Tasks</b><div class="small muted">There’s no Google Tasks connector for Claude yet. To-dos live in Waypoint and sync between your devices, and any to-do with a due date can go to Google Calendar as a reminder.</div></div></div></article>
   </div>${inClaude ? '' : '-->'}
-  <h2>Data</h2><div class="card"><div class="btns" style="margin-top:0"><button class="btn" data-export>${ico('down', 's')}Save a backup</button>${fileBtn()}</div><p class="fine">A backup holds every trip on this device with its travellers and entries, plus your guide checklist, flashcard progress and look. Use it to move to another phone. Photos and assistant keys stay on this device.</p>
-    <div class="btns"><button class="btn danger" data-restore>Clear the trip</button></div><p class="fine">Removes all entries and resets trip settings. Travellers are kept.</p></div>
+  <h2>Data ${info('A backup holds every trip on this device with its travellers and entries, plus your guide checklist, flashcard progress and look. Use it to move to another phone. Photos and assistant keys stay on this device. Clearing the trip removes all its entries and resets its settings; travellers are kept.')}</h2><div class="card"><div class="btns" style="margin-top:0"><button class="btn" data-export>${ico('down', 's')}Save a backup</button>${fileBtn()}</div>
+    <div class="btns"><button class="btn danger" data-restore>Clear the trip</button></div></div>
   </div>`;
 };
 
@@ -1011,6 +1007,7 @@ const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png
   <p class="fine">Everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p>
   <p class="fine"><a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a></p></section>`;
 function render(keepScroll) {
+  popClose(); fxRefresh();
   const isBlank = blank(); document.documentElement.classList.toggle('blank', isBlank);
   if (isBlank) {
     if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; gLogo = null; gAttr = ''; }
@@ -1074,9 +1071,8 @@ document.addEventListener('click', async e => {
   else if (d.say != null) speak(phraseText(SPEAK[+d.say]));
   else if (d.sayalt != null) { const [i, j] = d.sayalt.split('.').map(Number); speak(SPEAK[i].alts[j].kana.split(' / ')[0]); }
   else if (d.sayt != null) { const [i, j] = d.sayt.split('.').map(Number); speak(SPEAK[i].toks[j].kana); }
-  else if (d.tok != null) { const [i, j] = d.tok.split('.').map(Number); tokSel[i] = tokSel[i] === j ? undefined : j; const card = t.closest('[data-ph]'); card.outerHTML = speakCard(SPEAK[i]); if (tokSel[i] != null && !SPEAK[i].toks[j].slot) speak(SPEAK[i].toks[j].kana); }
+  else if (d.tok != null) { const [i, j] = d.tok.split('.').map(Number); if (popAnchor === t) popClose(); else tokPop(t, i, j); }
   else if (d.scat) { speakCat = d.scat; speakQ = ''; store.set('speakCat', speakCat); render(true); }
-  else if (d.price != null) { curMode = curMode === 'home' ? 'local' : 'home'; store.set('cur', curMode); if ($('#sheet').open) { const id = $('#sheet-b [data-edit]')?.dataset.edit; render(true); if (id) openDetail(id); } else render(true); toast(curMode === 'home' ? `Showing ${trip.home}` : `Showing ${trip.cur}`); }
   else if (d.step != null) { const s = new Set(checks[GUIDE.id] || []), i = +d.step; s.has(i) ? s.delete(i) : s.add(i); checks[GUIDE.id] = [...s].sort((a, b) => a - b); store.set('checks', checks); if (db) db.doc('checks/' + GUIDE.id).set({ done: checks[GUIDE.id], at: Date.now() }).catch(() => {}); render(true); }
   else if (d.resetsteps != null) { checks[GUIDE.id] = []; store.set('checks', checks); if (db) db.doc('checks/' + GUIDE.id).set({ done: [], at: Date.now() }).catch(() => {}); render(true); }
   else if (d.plan != null) { planIdx = +d.plan; render(true); }
@@ -1168,7 +1164,8 @@ document.addEventListener('change', e => {
   if (t.name === 'aiprov') { AI.prov = t.value; store.set('ai:prov', t.value); if (t.value === 'openrouter' && AI.or.key && !AI.or.models.length) orModels(); render(true); }
   if (t.matches('[data-ormodel]')) { AI.or.model = t.value; store.set('ai:or:model', t.value); }
   if (t.matches('[data-byok]')) { AI.byok[t.dataset.byok] = t.value.trim(); store.set('ai:byok', AI.byok); if (t.dataset.byok === 'kind') render(true); }
-  if (t.matches('[data-trip]')) { const k = t.dataset.trip; let v = t.value; if (k === 'rate') v = parseFloat(v.replace(',', '.')) || trip.rate; if (k === 'hue') v = +v; if (['cur', 'home'].includes(k)) v = v.toUpperCase(); trip[k] = v; saveTrip(); applyHue(); }
+  if (t.matches('[data-ratelive]')) { trip.rateManual = !t.checked; if (trip.rateManual) trip.rate = +fmtRate(rate()) || trip.rate; saveTrip(); render(true); if (!trip.rateManual) fxRefresh(true); return; }
+  if (t.matches('[data-trip]')) { const k = t.dataset.trip; let v = t.value; if (k === 'rate') v = parseFloat(v.replace(',', '.')) || trip.rate; if (k === 'hue') v = +v; if (['cur', 'home'].includes(k)) v = v.toUpperCase(); trip[k] = v; saveTrip(); applyHue(); if (['cur', 'home'].includes(k)) fxRefresh(); }
 });
 document.addEventListener('input', e => {
   const t = e.target;
@@ -1213,3 +1210,4 @@ initDb();
 if ('speechSynthesis' in window) speechSynthesis.getVoices();
 applyTheme();
 route();
+fxRefresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fxRefresh(); });

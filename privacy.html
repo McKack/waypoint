@@ -39,7 +39,8 @@ footer{margin-top:40px;font-size:14px;opacity:.8}
 <ul>
 <li><b>Maps:</b> map images from OpenStreetMap, from the Geospatial Information Authority of Japan (for trips in Japan) and, if you add your own Google map key, from Google Maps Platform. Map images show the area you are looking at.</li>
 <li><b>Search and addresses:</b> place names and addresses you search for, or that are in your trip, are sent to Photon (komoot), OpenStreetMap Nominatim and, for Japanese addresses, the Geospatial Information Authority of Japan.</li>
-<li><b>Exchange rates:</b> the two currencies of a trip are sent to Frankfurter (api.frankfurter.dev).</li>
+<li><b>Exchange rates:</b> the two currencies of a trip are sent to Frankfurter (api.frankfurter.dev), at most once a day, unless you set your own rate.</li>
+<li><b>Japanese words:</b> when you tap a Japanese word that isn’t in the built-in phrasebook, that word is sent to the Jotoba dictionary (jotoba.de) to look up its reading and meaning. Results are kept on your device.</li>
 <li><b>Assistant (optional):</b> the built-in assistant runs on your device by default, after downloading the model from Hugging Face and jsDelivr. If you choose a cloud provider instead (OpenRouter, or a provider whose key you add), your questions and the trip details needed to answer them are sent to that provider under its own terms. Assistant keys and chats stay on your device and are never synced.</li>
 <li><b>Hosting:</b> the app is served by GitHub Pages, which may log IP addresses for security.</li>
 </ul>

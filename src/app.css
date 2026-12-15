@@ -68,8 +68,30 @@ a.card,button.card{display:block;width:100%;text-align:start;border:0;text-decor
 .code small{font:500 13px system-ui,sans-serif;color:var(--ink2);letter-spacing:0}
 .codes{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 a.lnk{color:var(--pri);font-weight:600;text-decoration:none;display:inline-flex;align-items:center;gap:6px;min-height:44px}
-.price{display:inline-flex;align-items:center;gap:4px;border:0;background:color-mix(in oklch,var(--pc) 45%,transparent);color:inherit;font-weight:700;font-variant-numeric:tabular-nums;padding:2px 8px;border-radius:8px;min-height:30px}
-.price .ic{color:var(--pri);opacity:.8}
+/* Tappable words and prices: a quiet dotted underline; the popover does the rest, so nothing on the page changes size */
+.price,.jw{cursor:pointer;text-decoration:underline dotted color-mix(in oklch,var(--pri) 55%,transparent);text-decoration-thickness:1.5px;text-underline-offset:.22em;border-radius:5px;transition:background .15s;-webkit-tap-highlight-color:transparent}
+.price{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+.jw{text-decoration-color:color-mix(in oklch,var(--pri) 30%,transparent)}
+.price:hover,.jw:hover,.price.on,.jw.on,.tok.on{background:color-mix(in oklch,var(--pc) 70%,transparent);text-decoration-color:transparent}
+.info{display:inline-grid;place-items:center;width:28px;height:28px;padding:0;margin:-4px 0 -4px 2px;border:0;border-radius:50%;background:none;color:var(--ink2);vertical-align:middle;cursor:pointer;flex:none}
+.info:hover,.info.on{background:var(--sf2);color:var(--pri)}
+h1 .info{width:32px;height:32px;margin-left:4px}h1 .info .ic{width:20px;height:20px}
+.pop{position:fixed;inset:auto;margin:0;z-index:1000;width:max-content;max-width:min(320px,calc(100vw - 20px));padding:14px 16px;border:0;border-radius:18px;background:var(--sf);color:var(--ink);box-shadow:0 0 0 1px color-mix(in oklch,var(--line) 70%,transparent),0 12px 32px oklch(0 0 0/.22);font-size:15px;line-height:1.45;overflow:visible}
+.pop.shim{display:block}
+.pop::before{content:"";position:absolute;left:var(--ax,50%);width:12px;height:12px;background:inherit;transform:translateX(-50%) rotate(45deg);box-shadow:-1px -1px 0 color-mix(in oklch,var(--line) 70%,transparent)}
+.pop[data-side=below]::before{top:-6px}.pop[data-side=above]::before{bottom:-6px;transform:translateX(-50%) rotate(225deg)}
+.pop .fine{margin:6px 0 0}.pop a{color:var(--pri)}
+.pop .pbig{font-size:26px;font-weight:760;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.pop .pi{max-width:290px}
+.pop .ph{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.pop .pj{font-size:30px;font-weight:700;line-height:1.15}
+.pop .ph .ib{width:38px;height:38px}
+.pop .pr{color:var(--pri);font-weight:650;margin-top:2px}
+.pop .pm{font-weight:600;margin-top:4px}
+.pop .pk{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;padding-top:10px;border-top:1px solid var(--line)}
+.pop .pk button{min-width:40px;height:40px;border:0;border-radius:10px;background:var(--sf2);color:var(--ink);font-size:20px;font-weight:650;cursor:pointer}
+.pop .pk button[aria-pressed=true]{background:var(--pc);color:var(--on-pc)}
+.pop .linkbtn{margin-bottom:4px}
 .empty{padding:18px;border-radius:20px;border:1.5px dashed var(--line);color:var(--ink2);font-size:15px;text-align:center}
 
 nav.bar{position:fixed;z-index:30;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(480px,calc(100% - 20px));display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:6px;border-radius:34px}
@@ -96,6 +118,7 @@ dialog.sheet .dh{position:sticky;top:-10px;background:var(--sf);z-index:2;paddin
 .fm label{display:grid;gap:6px;font-size:14px;font-weight:600;color:var(--ink2)}
 .fm input,.fm select,.fm textarea{width:100%;font-size:16px;font-weight:500;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:var(--sf2);color:var(--ink)}
 .fm input:focus,.fm select:focus,.fm textarea:focus{outline:none;border-color:var(--pri)}
+.fm label.chk{display:flex;align-items:center;gap:10px;color:var(--ink)}.fm .chk input{width:20px;height:20px;padding:0;flex:none;accent-color:var(--pri)}
 .fm textarea{min-height:84px;resize:vertical}
 .fm .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .fm fieldset{border:0;padding:0;margin:0;display:grid;gap:8px}
