@@ -1,0 +1,64 @@
+name: Android APK
+
+# Builds the Android app (Capacitor + widgets) on every push to the default branch and puts it on the
+# "android" release, so the latest APK is always at
+# https://github.com/McKack/waypoint/releases/download/android/waypoint.apk
+# Signing key: repository secrets WP_KEYSTORE_B64 (base64 of the .jks) and WP_KEYSTORE_PASS. Always the same key,
+# or phones refuse to install the update over the old app.
+on:
+  push:
+    branches: [claude/elegant-fermi-8pb6g2]
+    paths-ignore: ['**.md', 'privacy.html', 'terms.html', 'scripts/**']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for the signing key
+        id: key
+        env: { K: "${{ secrets.WP_KEYSTORE_B64 }}" }
+        run: |
+          if [ -n "$K" ]; then echo "ok=1" >> "$GITHUB_OUTPUT"; else echo "::notice::No signing key yet: add the WP_KEYSTORE_B64 and WP_KEYSTORE_PASS secrets to build the APK."; fi
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.ok
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.ok
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.ok
+        with: { distribution: temurin, java-version: 21 }
+      - if: steps.key.outputs.ok
+        run: npm ci
+      - if: steps.key.outputs.ok
+        run: python3 build.py --check
+      - if: steps.key.outputs.ok
+        run: npx cap sync android
+      - name: Build signed APK
+        if: steps.key.outputs.ok
+        env:
+          WP_KEYSTORE_B64: ${{ secrets.WP_KEYSTORE_B64 }}
+          WP_KEYSTORE_PASS: ${{ secrets.WP_KEYSTORE_PASS }}
+          WP_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          printf '%s' "$WP_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          export WP_KEYSTORE="$RUNNER_TEMP/release.jks"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          cd android && ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/waypoint.apk"
+          rm -f "$RUNNER_TEMP/release.jks"
+      - name: Publish to the "android" release
+        if: steps.key.outputs.ok
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android --yes --cleanup-tag || true
+          gh release create android "$RUNNER_TEMP/waypoint.apk" --target "$GITHUB_SHA" --title "Waypoint for Android (build ${{ github.run_number }})" \
+            --notes "Latest Android build from commit ${GITHUB_SHA::7}. Install waypoint.apk on your phone (allow installs from your browser when asked). It updates over the previous version and keeps your data."

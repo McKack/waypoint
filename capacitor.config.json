@@ -1,0 +1,12 @@
+{
+  "appId": "io.github.mckack.waypoint",
+  "appName": "Waypoint",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "mckack.github.io"
+  },
+  "android": {
+    "allowMixedContent": false
+  }
+}

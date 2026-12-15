@@ -590,6 +590,7 @@ async function exportTrip() {
   const data = backupData(), library = data.library;
   const n = Object.keys(library).length;
   const name = `${n ? 'waypoint-backup' : String(trip.name || 'trip').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'trip'}-${ymd(Date.now(), trip.tz)}.waypoint.json`;
+  if (NATIVE) { try { await nSaveFile(name, JSON.stringify(data, null, 1)); } catch { toast('Couldn’t save the backup'); } return; }
   const file = new File([JSON.stringify(data, null, 1)], name, { type: 'application/json' });
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
@@ -919,7 +920,7 @@ function installHTML() {
     : deferredPrompt ? 'Install Waypoint to open it full screen from your home screen, even offline.' : iOS ? 'In Safari, tap Share, then “Add to Home Screen”.' : 'Use your browser menu and choose “Install app” or “Add to Home screen”.';
   return `<h2>Keep it on your home screen</h2><article class="card"><div class="row"><div class="tone">${ico('down')}</div><div class="small">${body}</div></div>${deferredPrompt && !framed ? '<div class="btns"><button class="btn fill" data-install>Install app</button></div>' : ''}</article>`;
 }
-if (!framed && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if (!framed && !window.Capacitor && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ============ THEME ============
 const viewerTheme = document.documentElement.dataset.theme || '';
@@ -1008,7 +1009,7 @@ const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png
   <p class="fine">Everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p>
   <p class="fine"><a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a></p></section>`;
 function render(keepScroll) {
-  popClose(); fxRefresh();
+  popClose(); fxRefresh(); widgetSync();
   const isBlank = blank(); document.documentElement.classList.toggle('blank', isBlank);
   if (isBlank) {
     if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; gLogo = null; gAttr = ''; }
@@ -1051,6 +1052,7 @@ setInterval(() => { if (document.hidden) return; $('#clock').textContent = `${tr
 
 // ============ EVENTS ============
 function speak(text) {
+  if (NATIVE) return nSpeak(text);
   if (!('speechSynthesis' in window)) return toast('Speech isn’t available in this browser');
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }

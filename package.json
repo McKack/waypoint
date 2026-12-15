@@ -1,0 +1,20 @@
+{
+  "name": "waypoint",
+  "private": true,
+  "description": "Waypoint travel app: Android build with Capacitor. The web app itself has no npm dependencies (python3 build.py).",
+  "scripts": {
+    "build": "python3 build.py --check",
+    "sync": "python3 build.py && npx cap sync android",
+    "apk": "python3 build.py && npx cap sync android && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/share": "^9.0.2",
+    "@capacitor-community/text-to-speech": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0"
+  }
+}

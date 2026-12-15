@@ -29,11 +29,13 @@ function untomb(b) {
 }
 
 // ---- sign-in
-function gPreload() { if (gClient() && !(window.google && google.accounts && google.accounts.oauth2)) loadScript(GIS).catch(() => {}); }
+function gPreload() { if (!NATIVE && gClient() && !(window.google && google.accounts && google.accounts.oauth2)) loadScript(GIS).catch(() => {}); }
 async function gToken(interactive) {
   const t = store.get('g:tok', null);
   if (t && t.exp > Date.now() + 6e4) { G.token = t.token; G.granted = t.granted || {}; return t.token; }
-  G.token = null; if (!interactive) return null;
+  G.token = null;
+  if (NATIVE) return nGoogleToken(interactive);
+  if (!interactive) return null;
   const id = gClient(); if (!id) throw Object.assign(new Error('No client ID'), { code: 'noclient' });
   await loadScript(GIS);
   return new Promise((res, rej) => {
@@ -58,7 +60,8 @@ async function gConnect() {
 }
 function gDisconnect() {
   const t = store.get('g:tok', null);
-  if (t && window.google && google.accounts) try { google.accounts.oauth2.revoke(t.token, () => {}); } catch {}
+  if (t && window.google && google.accounts && google.accounts.oauth2) try { google.accounts.oauth2.revoke(t.token, () => {}); } catch {}
+  else if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t.token), { method: 'POST' }).catch(() => {});
   store.set('g:tok', null); store.set('g:on', false); G.token = null; G.state = 'off'; G.msg = ''; clearTimeout(gT); closeSheet(); gRefresh(); toast('Disconnected from Google. Your trips stay on this device and in Drive.');
 }
 function gFail(e) {

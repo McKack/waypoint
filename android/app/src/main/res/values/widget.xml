@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_open_app">Open Waypoint to set up</string>
+    <string name="widget_clock_desc">Time at your destination and at home</string>
+    <string name="widget_rate_desc">Quick currency conversions at today’s rate</string>
+    <color name="w_bg">#F4F1FB</color>
+    <color name="w_ink">#1B1930</color>
+    <color name="w_ink2">#5E5A78</color>
+    <color name="w_pri">#4B4FC9</color>
+    <color name="w_line">#1F4B4FC9</color>
+</resources>
