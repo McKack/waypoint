@@ -1012,14 +1012,14 @@ const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png
 function render(keepScroll) {
   const isBlank = blank(); document.documentElement.classList.toggle('blank', isBlank);
   if (isBlank) {
-    if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; }
+    if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; gLogo = null; gAttr = ''; }
     document.documentElement.classList.remove('mapmode'); $('#fab').hidden = true;
     if (!$('#main .welcome')) $('#main').innerHTML = welcomeHTML(); dirty = false; return;
   }
   const M = model(), y = scrollY;
   const head = () => { $('#tripchip').textContent = trip.name; $('#clock').textContent = `${trip.place || trip.name} ${hm(Date.now(), trip.tz)}`; };
   if (view === 'map' && keepScroll && $('#mpanel')) { head(); mapRefresh(); renderPanel(); if (mOpen) mShow(); dirty = false; return; }
-  if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; }
+  if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; gLogo = null; gAttr = ''; }
   document.documentElement.classList.toggle('mapmode', view === 'map');
   $('#main').innerHTML = V[view](M);
   document.querySelectorAll('nav.bar a').forEach(a => a.dataset.v === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
@@ -1149,7 +1149,7 @@ document.addEventListener('click', async e => {
   else if (d.tripsheet) tripSheet(d.tripsheet);
   else if (d.opentrip) openTrip(d.opentrip);
   else if (d.plantrip != null) planTripSheet();
-  else if (d.mstyle != null) setMapStyle(mapStyle() === 'jp' ? 'std' : 'jp');
+  else if (d.mstyle != null) setMapStyle(nextMapStyle());
   else if (d.deltrip) confirmBox(`Remove “${(tripById(d.deltrip) || {}).name || 'this trip'}” from this device?`, 'Remove', `data-deltripok="${esc(d.deltrip)}"`);
   else if (d.deltripok) { tombAdd('trip:' + d.deltripok); const l = lib(); delete l[d.deltripok]; setLib(l); closeSheet(); render(true); toast('Trip removed'); }
   else if (d.importok != null) applyImport();
@@ -1191,6 +1191,7 @@ document.addEventListener('submit', async e => {
   if (f.id === 'addrform') saveAddress(f);
   if (f.id === 'plform') savePlace(f);
   if (f.id === 'tripnew') createTrip(f);
+  if (f.id === 'gmapform') { const k = String(new FormData(f).get('key') || '').trim(); store.set('g:mapkey', k); store.set('g:tiles', null); gTiles = null; if (k) { store.set('mapStyle', 'google'); toast('Map key saved. Testing it…'); try { await gTileSession(); toast('Google map ready: it’s on the Map tab'); } catch (er) { store.set('mapStyle', 'std'); toast(er && [400, 403].includes(er.status) ? 'Google refused the key. Check billing and that the key allows this site.' : 'Couldn’t reach Google to test the key.'); } } else { store.set('mapStyle', 'std'); toast('Map key removed'); } render(true); }
   if (f.id === 'gclientform') { store.set('g:client', String(new FormData(f).get('client') || '').trim()); if (gClient()) gConnect(); else closeSheet(); }
   if (f.id === 'msform') { if (mList[0]) selectPlace(mList[0]); }
   if (f.id === 'ai-form') { const i = $('#ai-in'); const v = i.value; i.value = ''; aiSend(v); }

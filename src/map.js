@@ -20,13 +20,50 @@ async function leaflet() {
 const GSI_TILES = 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png';
 const GSI_ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a> (出典：国土地理院) · ';
 const inJapan = () => trip.tz === 'Asia/Tokyo' || /^ja/.test(trip.lang || '');
-const mapStyle = () => inJapan() && store.get('mapStyle', 'std') === 'jp' ? 'jp' : 'std';
+// 'google': Google's own map through the Map Tiles API (needs the owner's map key with billing on; free up to 100,000
+// tiles a month). Policy: show the Google Maps logo and the viewport copyright; never cache or prefetch the tiles
+// (sw.js only caches this site's own files).
+const GOOGLE_MAPS_KEY = '';
+const gMapKey = () => String(store.get('g:mapkey', '') || GOOGLE_MAPS_KEY).trim();
+const STYLE_NAME = { std: 'Standard map', jp: 'Japanese map (GSI): labels as on the signs', google: 'Google map' };
+const mapStyles = () => ['std', ...(inJapan() ? ['jp'] : []), ...(gMapKey() ? ['google'] : [])];
+const mapStyle = () => { const s = store.get('mapStyle', 'std'); return mapStyles().includes(s) ? s : 'std'; };
+let gTiles = null;
+async function gTileSession() {
+  const key = gMapKey(); if (!key) throw new Error('no key');
+  const region = (String(trip.lang || '').split('-')[1] || 'US').toUpperCase(), c = store.get('g:tiles', null);
+  if (c && c.key === key && c.region === region && c.expiry * 1000 > Date.now() + 36e5) return gTiles = c;
+  const r = await fetch('https://tile.googleapis.com/v1/createSession?key=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mapType: 'roadmap', language: 'en-US', region, scale: 'scaleFactor2x', highDpi: true }) });
+  if (!r.ok) throw Object.assign(new Error('tiles ' + r.status), { status: r.status });
+  const j = await r.json(); if (!j.session) throw new Error('no session');
+  gTiles = { key, region, session: j.session, expiry: +j.expiry || Date.now() / 1000 + 864e3 }; store.set('g:tiles', gTiles); return gTiles;
+}
+let gAttr = '', gLogo = null, gcT = 0;
+function gCopyright() {
+  clearTimeout(gcT); if (!bigMap || mapStyle() !== 'google' || !gTiles) return;
+  gcT = setTimeout(async () => {
+    if (!bigMap) return;
+    const b = bigMap.getBounds(), lat = v => Math.max(-89.9, Math.min(89.9, v)), wide = b.getEast() - b.getWest() >= 359, lng = v => ((v + 180) % 360 + 360) % 360 - 180;
+    const q = new URLSearchParams({ session: gTiles.session, key: gTiles.key, zoom: String(Math.round(bigMap.getZoom())), north: lat(b.getNorth()).toFixed(5), south: lat(b.getSouth()).toFixed(5), east: (wide ? 179.9 : lng(b.getEast())).toFixed(5), west: (wide ? -179.9 : lng(b.getWest())).toFixed(5) });
+    try { const j = await (await fetch('https://tile.googleapis.com/tile/v1/viewport?' + q)).json(); setGAttr(j && j.copyright ? String(j.copyright) : 'Map data ©Google'); } catch {}
+  }, 400);
+}
+function setGAttr(txt) { if (!bigMap) return; const a = bigMap.attributionControl; if (gAttr) a.removeAttribution(gAttr); gAttr = txt ? esc(txt) : ''; if (gAttr) a.addAttribution(gAttr); }
+function gBrand(on) {
+  if (!bigMap) return;
+  if (on && !gLogo) { gLogo = L.control({ position: 'bottomleft' }); gLogo.onAdd = () => { const d = L.DomUtil.create('div', 'gmlogo'); d.innerHTML = '<img src="icons/google-maps.svg" alt="Google Maps" height="18">'; return d; }; gLogo.addTo(bigMap); }
+  if (!on && gLogo) { gLogo.remove(); gLogo = null; }
+  if (!on) setGAttr('');
+  $('#bigmap')?.classList.toggle('gm', on);
+  if (on) gCopyright();
+}
 function wpTiles(style = mapStyle()) {
   const T = L.TileLayer.extend({
     createTile(c, done) {
       const img = document.createElement('img'); img.alt = ''; img.setAttribute('role', 'presentation');
       const t = u => L.Util.template(u, { z: c.z, x: c.x, y: c.y }), local = c.z >= 10 && c.z <= 17 ? [`tiles/${c.z}/${c.x}/${c.y}.webp`] : [];
-      const srcs = style === 'jp' && c.z >= 5 && c.z <= 18 ? [t(GSI_TILES), ...local, t(OSM_TILES)] : [...local, t(OSM_TILES)];
+      const gUrl = gTiles && `https://tile.googleapis.com/v1/2dtiles/${c.z}/${c.x}/${c.y}?session=${encodeURIComponent(gTiles.session)}&key=${encodeURIComponent(gTiles.key)}`;
+      const srcs = style === 'google' && gUrl ? [gUrl, ...local, t(OSM_TILES)] : style === 'jp' && c.z >= 5 && c.z <= 18 ? [t(GSI_TILES), ...local, t(OSM_TILES)] : [...local, t(OSM_TILES)];
       let i = 0;
       img.onload = () => done(null, img);
       img.onerror = () => { i++; img.src = i < srcs.length ? srcs[i] : (img.onerror = null, BLANK); };
@@ -34,15 +71,21 @@ function wpTiles(style = mapStyle()) {
       return img;
     }
   });
-  return new T('', { maxZoom: 19, maxNativeZoom: 18, attribution: (style === 'jp' ? GSI_ATTR : '') + TILE_ATTR });
+  return new T('', { maxZoom: 19, maxNativeZoom: style === 'google' ? 19 : 18, attribution: style === 'google' ? '' : (style === 'jp' ? GSI_ATTR : '') + TILE_ATTR });
 }
 let tileLayer = null;
-function setMapStyle(st) {
+async function setMapStyle(st, quiet) {
+  if (st === 'google') {
+    try { await gTileSession(); }
+    catch (e) { toast(e && [400, 403].includes(e.status) ? 'Google map refused the key. Check that billing is on and the key allows this site.' : 'The Google map didn’t load. Try again later.'); if (!quiet) return; st = 'std'; }
+  }
   store.set('mapStyle', st); if (!bigMap) return;
-  if (tileLayer) bigMap.removeLayer(tileLayer); tileLayer = wpTiles().addTo(bigMap); tileLayer.bringToBack();
-  const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st === 'jp'));
-  toast(st === 'jp' ? 'Japanese map (GSI): labels as on the signs' : 'Standard map');
+  if (tileLayer) bigMap.removeLayer(tileLayer); tileLayer = wpTiles(st).addTo(bigMap); tileLayer.bringToBack();
+  gBrand(st === 'google');
+  const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st !== 'std'));
+  if (!quiet) toast(STYLE_NAME[st]);
 }
+const nextMapStyle = () => { const l = mapStyles(); return l[(l.indexOf(mapStyle()) + 1) % l.length]; };
 
 // ---- geometry and place helpers
 const hasLL = x => x && x.lat != null && x.lng != null && x.lat !== '' && Number.isFinite(+x.lat) && Number.isFinite(+x.lng);
@@ -86,7 +129,7 @@ V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="applicati
     <div class="mchips" role="group" aria-label="Show on the map">${filterChips()}</div>
     <div id="mres" class="mres glass" hidden></div>
   </div>
-  <div class="mside"><button class="ib glass" data-mfit aria-label="Show the whole trip">${ico('expand', 's')}</button><button class="ib glass" data-mlocate aria-label="Show my location">${ico('locate', 's')}</button>${inJapan() ? `<button class="ib glass" data-mstyle aria-pressed="${mapStyle() === 'jp'}" aria-label="Japanese map with labels as on the signs">${ico('layers', 's')}</button>` : ''}</div>
+  <div class="mside"><button class="ib glass" data-mfit aria-label="Show the whole trip">${ico('expand', 's')}</button><button class="ib glass" data-mlocate aria-label="Show my location">${ico('locate', 's')}</button>${mapStyles().length > 1 ? `<button class="ib glass" data-mstyle aria-pressed="${mapStyle() !== 'std'}" aria-label="Change the map style">${ico('layers', 's')}</button>` : ''}</div>
   <section class="mpanel anim" id="mpanel" aria-label="Trip panel"><div class="mgrab" data-mgrab role="button" tabindex="0" aria-label="Resize panel"></div><div class="mpbody" id="mpbody"></div></section>
 </div>`;
 
@@ -190,7 +233,11 @@ async function initBigMap() {
   try { await leaflet(); } catch { el.innerHTML = '<p class="sub" style="padding:140px 16px">The map couldn’t load.</p>'; return; }
   if (!el.isConnected || bigMap) return;
   bigMap = L.map(el, { zoomControl: false, minZoom: 3, worldCopyJump: true });
-  tileLayer = wpTiles().addTo(bigMap); bigMap.attributionControl.setPrefix(false);
+  bigMap.attributionControl.setPrefix(false);
+  const mp = bigMap;
+  if (mapStyle() === 'google') { try { await gTileSession(); } catch { store.set('mapStyle', 'std'); toast('The Google map didn’t load, so the standard map is shown.'); } }
+  if (bigMap !== mp) return;
+  tileLayer = wpTiles().addTo(bigMap); gBrand(mapStyle() === 'google');
   el.classList.toggle('dk', isDark());
   mLayer = L.layerGroup().addTo(bigMap); userLayer = L.layerGroup().addTo(bigMap);
   const sv = store.get('map:' + trip.id, null), go = mGo && items.find(x => x.id === mGo);
@@ -202,6 +249,7 @@ async function initBigMap() {
   mFly = null;
   bigMap.on('dragstart', () => { mMoved = true; });
   bigMap.on('zoomend', onZoom);
+  bigMap.on('moveend', gCopyright);
   bigMap.on('moveend', () => { if (!bigMap || !mMoved) return; const c = bigMap.getCenter(); store.set('map:' + trip.id, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: bigMap.getZoom() }); });
   bigMap.on('click', e => { if (mOpen) { mOpen = false; mShow(); $('#mq')?.blur(); return; } if (mFor) dropPin(e.latlng); });
   bigMap.on('contextmenu', e => dropPin(e.latlng));

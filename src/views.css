@@ -290,3 +290,6 @@ html.blank header.top,html.blank nav.bar,html.blank #fab{display:none}
   .mpbody{padding-bottom:24px}
   html.blank body{padding-left:0}
 }
+.gmlogo{margin:0 0 6px 10px!important;line-height:0}
+.gmlogo img{height:18px;width:auto}
+.bigmap.dk.gm .leaflet-tile-pane{filter:none}

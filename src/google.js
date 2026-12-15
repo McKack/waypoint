@@ -275,6 +275,9 @@ function googleHTML() {
   return `<h2>Google</h2><article class="card"><div class="row"><div class="tone">${ico('cloud')}</div><div><b>${on ? 'Google sync' : 'Save to Google'}</b><div class="small muted">${esc(status)}</div></div></div>
     ${on ? `<div class="stack" style="margin-top:12px;gap:8px">${opt('cal', 'Flights, stays and plans in the Waypoint calendar', 'cal')}${opt('tasks', 'To-dos in the Waypoint task list', 'tasks')}</div>` : ''}
     <div class="btns">${on ? `<button class="btn fill" data-gsync${s === 'syncing' ? ' disabled' : ''}>${ico('sync', 's')}Sync now</button><button class="btn" data-gdisc>Disconnect</button>` : `<button class="btn fill" data-gconnect>${ico('cloud', 's')}Connect Google</button>`}${gClient() ? `<button class="btn plain" data-gsetup>Client ID</button>` : ''}</div>
+    <form class="fm" id="gmapform" style="margin-top:14px"><label>Google map key <span class="small muted" style="font-weight:500">(optional)</span><input name="key" value="${esc(store.get('g:mapkey', ''))}" placeholder="AIza…" autocomplete="off" spellcheck="false"></label>
+    <div class="btns" style="margin-top:0"><button class="btn" type="submit">${ico('map', 's')}Save map key</button></div></form>
+    <p class="fine">With a map key, the map’s layers button adds Google’s own map. It needs billing on your Google Cloud project, but personal use stays within Google’s free monthly amount.</p>
     <p class="fine">Trips are saved in a hidden app folder in your Drive that only Waypoint can open. Photos and assistant keys stay on this device.</p></article>`;
 }
 function gSyncLine() {
