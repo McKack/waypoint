@@ -293,3 +293,17 @@ html.blank header.top,html.blank nav.bar,html.blank #fab{display:none}
 .gmlogo{margin:0 0 6px 10px!important;line-height:0}
 .gmlogo img{height:18px;width:auto}
 .bigmap.dk.gm .leaflet-tile-pane{filter:none}
+
+/* Hiding the trip panel */
+.mside [data-mhide] .ic{rotate:90deg;transition:rotate .25s}
+html.mhide .mside [data-mhide] .ic{rotate:-90deg}
+.mpanel[data-snap=hidden] .mpbody{opacity:0;pointer-events:none}
+.mpanel[data-snap=hidden] .mgrab{height:30px;display:flex;justify-content:center;align-items:center;gap:10px}
+.mpanel[data-snap=hidden] .mgrab::after{content:'Show trip';font-size:13px;font-weight:650;color:var(--ink2)}
+@media (min-width:900px){
+  .mside [data-mhide] .ic{rotate:180deg}
+  html.mhide .mside [data-mhide] .ic{rotate:0deg}
+  html.mapmode.mhide .mpanel{display:none}
+  html.mapmode.mhide .mapv{left:var(--rail)}
+  html.mapmode.mhide .top{background:transparent}
+}

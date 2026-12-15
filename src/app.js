@@ -1020,7 +1020,7 @@ function render(keepScroll) {
   const head = () => { $('#tripchip').textContent = trip.name; $('#clock').textContent = `${trip.place || trip.name} ${hm(Date.now(), trip.tz)}`; };
   if (view === 'map' && keepScroll && $('#mpanel')) { head(); mapRefresh(); renderPanel(); if (mOpen) mShow(); dirty = false; return; }
   if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; gLogo = null; gAttr = ''; }
-  document.documentElement.classList.toggle('mapmode', view === 'map');
+  document.documentElement.classList.toggle('mapmode', view === 'map'); if (view !== 'map') document.documentElement.classList.remove('mhide');
   $('#main').innerHTML = V[view](M);
   document.querySelectorAll('nav.bar a').forEach(a => a.dataset.v === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#ttl').textContent = TITLES[view];
@@ -1056,12 +1056,13 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-hs],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-gsetup],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-aidl],[data-airm],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
+const ACT = '[data-hs],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-gsetup],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-aidl],[data-airm],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
   const d = t.dataset;
   if (d.hs != null) return hsStep(t);
+  if (d.mhide != null) return togglePanel();
   if (d.gconnect != null) return gConnect();
   if (d.gsync != null) return gSync(true);
   if (d.gsetup != null) { loadScript(GIS).catch(() => {}); return openSheet('Google client ID', gSetupHTML()); }

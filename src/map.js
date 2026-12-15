@@ -129,7 +129,7 @@ V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="applicati
     <div class="mchips" role="group" aria-label="Show on the map">${filterChips()}</div>
     <div id="mres" class="mres glass" hidden></div>
   </div>
-  <div class="mside"><button class="ib glass" data-mfit aria-label="Show the whole trip">${ico('expand', 's')}</button><button class="ib glass" data-mlocate aria-label="Show my location">${ico('locate', 's')}</button>${mapStyles().length > 1 ? `<button class="ib glass" data-mstyle aria-pressed="${mapStyle() !== 'std'}" aria-label="Change the map style">${ico('layers', 's')}</button>` : ''}</div>
+  <div class="mside"><button class="ib glass" data-mfit aria-label="Show the whole trip">${ico('expand', 's')}</button><button class="ib glass" data-mlocate aria-label="Show my location">${ico('locate', 's')}</button><button class="ib glass" data-mhide aria-label="Hide the trip panel">${ico('chev', 's')}</button>${mapStyles().length > 1 ? `<button class="ib glass" data-mstyle aria-pressed="${mapStyle() !== 'std'}" aria-label="Change the map style">${ico('layers', 's')}</button>` : ''}</div>
   <section class="mpanel anim" id="mpanel" aria-label="Trip panel"><div class="mgrab" data-mgrab role="button" tabindex="0" aria-label="Resize panel"></div><div class="mpbody" id="mpbody"></div></section>
 </div>`;
 
@@ -145,16 +145,28 @@ function renderPanel() {
   b.scrollTop = key === panelKey ? st : 0; panelKey = key;
 }
 const deskMQ = matchMedia('(min-width: 900px)'), desk = () => deskMQ.matches;
-deskMQ.addEventListener('change', () => { if (bigMap) { setSnap(mSnap, false); setTimeout(() => bigMap && bigMap.invalidateSize(), 50); } });
+deskMQ.addEventListener('change', () => { if (bigMap) { setSnap(mSnap, false); applySide(); } });
+// Hiding the panel: on phones a 'hidden' snap leaves only the handle; on desktop the sidebar collapses (store mSideHide).
+const panelHidden = () => desk() ? store.get('mSideHide', false) : mSnap === 'hidden';
+function applySide() {
+  const h = view === 'map' && panelHidden(); document.documentElement.classList.toggle('mhide', h);
+  const b = $('[data-mhide]'); if (b) b.setAttribute('aria-label', h ? 'Show the trip panel' : 'Hide the trip panel');
+  if (bigMap) setTimeout(() => bigMap && bigMap.invalidateSize(), 60);
+}
+function togglePanel(show = panelHidden()) {
+  if (desk()) { store.set('mSideHide', !show); applySide(); }
+  else setSnap(show ? (mSnap === 'hidden' ? 'peek' : mSnap) : 'hidden');
+}
 function snapPx(s) {
   const H = innerHeight, nav = $('nav.bar'), navH = nav ? H - nav.getBoundingClientRect().top : 90, top = ($('#top')?.getBoundingClientRect().bottom || 60);
-  return Math.round(s === 'full' ? H - top : s === 'half' ? Math.max(H * .56, navH + 300) : Math.min(navH + 190, H * .46));
+  return Math.round(s === 'full' ? H - top : s === 'half' ? Math.max(H * .56, navH + 300) : s === 'hidden' ? navH + 30 : Math.min(navH + 190, H * .46));
 }
 function setSnap(s, anim = true) {
   mSnap = s; store.set('mSnap', s);
   const p = $('#mpanel'); if (!p) return;
   const h = snapPx(s); p.classList.toggle('anim', anim); p.style.height = h + 'px'; p.dataset.snap = s;
   document.documentElement.style.setProperty('--ph', h + 'px');
+  applySide();
   const nav = $('nav.bar'); if (nav) document.documentElement.style.setProperty('--navh', (innerHeight - nav.getBoundingClientRect().top + 8) + 'px');
 }
 function attachPanelDrag() {
@@ -163,19 +175,19 @@ function attachPanelDrag() {
   g.addEventListener('pointerdown', e => { y0 = e.clientY; h0 = p.getBoundingClientRect().height; t0 = performance.now(); moved = false; p.classList.remove('anim'); g.setPointerCapture(e.pointerId); });
   g.addEventListener('pointermove', e => {
     if (y0 == null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 5) moved = true; if (!moved) return;
-    const h = Math.max(snapPx('peek') * .7, Math.min(snapPx('full'), h0 - dy)); p.style.height = h + 'px'; document.documentElement.style.setProperty('--ph', h + 'px');
+    const h = Math.max(snapPx('hidden') * .9, Math.min(snapPx('full'), h0 - dy)); p.style.height = h + 'px'; document.documentElement.style.setProperty('--ph', h + 'px');
   });
   const end = e => {
     if (y0 == null) return; const dy = e.clientY - y0, v = dy / Math.max(1, performance.now() - t0); y0 = null;
-    if (!moved) return setSnap(mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek');
-    const h = p.getBoundingClientRect().height, order = ['peek', 'half', 'full'], hs = order.map(snapPx);
+    if (!moved) return setSnap(mSnap === 'hidden' ? 'peek' : mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek');
+    const h = p.getBoundingClientRect().height, order = ['hidden', 'peek', 'half', 'full'], hs = order.map(snapPx);
     let s = order[hs.reduce((bi, x, i) => Math.abs(x - h) < Math.abs(hs[bi] - h) ? i : bi, 0)];
     if (v < -.45) s = order.find((o, i) => hs[i] > h + 10) || 'full';
-    else if (v > .45) s = [...order].reverse().find((o, i) => hs[2 - i] < h - 10) || 'peek';
+    else if (v > .45) s = [...order].reverse().find((o, i) => hs[order.length - 1 - i] < h - 10) || 'hidden';
     setSnap(s);
   };
   g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
-  g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSnap(mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek'); } });
+  g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSnap(mSnap === 'hidden' ? 'peek' : mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek'); } });
 }
 addEventListener('resize', () => { if (view === 'map' && $('#mpanel')) setSnap(mSnap, false); });
 
@@ -229,7 +241,7 @@ function mSearch(q) {
 // ---- map
 async function initBigMap() {
   const el = $('#bigmap'); if (!el) return;
-  setSnap((mSel || mFor || !items.length) && mSnap === 'peek' ? 'half' : mSnap, false); attachPanelDrag(); renderPanel();
+  setSnap((mSel || mFor || !items.length) && ['peek', 'hidden'].includes(mSnap) ? 'half' : mSnap, false); attachPanelDrag(); renderPanel();
   try { await leaflet(); } catch { el.innerHTML = '<p class="sub" style="padding:140px 16px">The map couldn’t load.</p>'; return; }
   if (!el.isConnected || bigMap) return;
   bigMap = L.map(el, { zoomControl: false, minZoom: 3, worldCopyJump: true });
@@ -351,7 +363,8 @@ async function autoLocate() {
 // ---- the selected place
 function selectPlace(pl, fly = true) {
   mSel = pl; mOpen = false; mShow(); $('#mq')?.blur();
-  if (mSnap === 'peek') { mSnapBack = 'peek'; setSnap('half'); }
+  if (mSnap === 'peek' || mSnap === 'hidden') { mSnapBack = mSnap; setSnap('half'); }
+  if (desk() && store.get('mSideHide', false)) togglePanel(true);
   if (bigMap && fly) { mMoved = true; bigMap.flyTo([pl.lat, pl.lng], Math.max(bigMap.getZoom(), 16), { duration: .6 }); }
   if (!pl.details && pl.osm && (!pl.addrLocal || !pl.addr)) pl.details = placeDetails(pl);
   else if (!pl.details && pl.gsi && !pl.addr) pl.details = (async () => { // English address for a GSI hit
@@ -436,7 +449,7 @@ async function setLocation() {
 }
 function findSpot(id) {
   const x = items.find(i => i.id === id); if (!x) return;
-  mFor = id; mSel = null; if (mSnap === 'full') setSnap('half');
+  mFor = id; mSel = null; if (['full', 'hidden'].includes(mSnap)) setSnap('half'); if (desk() && store.get('mSideHide', false)) togglePanel(true);
   const i = $('#mq'); if (i) i.value = x.name || '';
   renderPanel(); mapRefresh(); mSearch(x.name || '');
   toast('Pick a result, or tap the map to drop a pin');
