@@ -23,23 +23,20 @@ public class ClockWidget extends AppWidgetProvider {
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_clock);
             v.setTextViewText(R.id.city1, dest.isEmpty() ? c.getString(R.string.widget_open_app) : dest);
             v.setString(R.id.time1, "setTimeZone", destTz);
-            v.setString(R.id.date1, "setTimeZone", destTz);
-            v.setTextViewText(R.id.city2, home);
+            v.setTextViewText(R.id.city2, home + " · " + shortDiff(homeTz, destTz));
             v.setString(R.id.time2, "setTimeZone", homeTz);
-            v.setTextViewText(R.id.diff, diff(destTz, homeTz));
             v.setOnClickPendingIntent(R.id.root, openApp(c, 1));
             m.updateAppWidget(id, v);
         }
     }
 
-    /** "8 h ahead", "2½ h behind" or "same time" for the destination compared with home */
-    static String diff(String a, String b) {
+    /** "+8 h", "−2½ h" or "same time": home compared with the destination */
+    static String shortDiff(String a, String b) {
         long now = System.currentTimeMillis();
         int mins = (TimeZone.getTimeZone(a).getOffset(now) - TimeZone.getTimeZone(b).getOffset(now)) / 60000;
-        if (mins == 0) return "Same time";
+        if (mins == 0) return "same time";
         int h = Math.abs(mins) / 60, r = Math.abs(mins) % 60;
-        String t = h + (r == 30 ? "½" : r != 0 ? ":" + String.format("%02d", r) : "") + " h";
-        return t + (mins > 0 ? " ahead" : " behind");
+        return (mins > 0 ? "+" : "−") + h + (r == 30 ? "½" : r != 0 ? ":" + String.format("%02d", r) : "") + " h";
     }
 
     static PendingIntent openApp(Context c, int req) {

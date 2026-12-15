@@ -2,7 +2,10 @@ package io.github.mckack.waypoint;
 
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
 import android.widget.RemoteViews;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -13,7 +16,8 @@ import java.util.Locale;
 import org.json.JSONObject;
 
 /**
- * Three ready-made conversions in the trip currency, at the daily ECB rate (Frankfurter, free, no key).
+ * One conversion between the trip currency and the home currency, at the daily ECB rate (Frankfurter, free, no key).
+ * Tap the left amount to step through round amounts; the middle button swaps the two sides.
  * The app sends the rate whenever it opens; the widget also fetches it itself at most once a day.
  */
 public class RateWidget extends AppWidgetProvider {
@@ -43,33 +47,77 @@ public class RateWidget extends AppWidgetProvider {
         }).start();
     }
 
+    static final String SWAP = "io.github.mckack.waypoint.RATE_SWAP", STEP = "io.github.mckack.waypoint.RATE_STEP";
+    /** Round amounts to step through: 1, 2, 5, 10, 20, 50 and 100 times a base that suits the currency (¥1,000 or 10 kr) */
+    static final int[] STEPS = { 1, 2, 5, 10, 20, 50, 100 };
+
+    @Override
+    public void onReceive(Context c, Intent i) {
+        String a = i.getAction();
+        int id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
+        if (id != -1 && (SWAP.equals(a) || STEP.equals(a))) {
+            SharedPreferences p = WidgetData.prefs(c);
+            if (SWAP.equals(a)) p.edit().putBoolean("swap_" + id, !p.getBoolean("swap_" + id, false)).putInt("step_" + id, 0).apply();
+            else p.edit().putInt("step_" + id, (p.getInt("step_" + id, 0) + 1) % STEPS.length).apply();
+            draw(c, AppWidgetManager.getInstance(c), new int[] { id });
+            return;
+        }
+        super.onReceive(c, i);
+    }
+
+    @Override
+    public void onDeleted(Context c, int[] ids) {
+        SharedPreferences.Editor e = WidgetData.prefs(c).edit();
+        for (int id : ids) e.remove("swap_" + id).remove("step_" + id);
+        e.apply();
+    }
+
     static void draw(Context c, AppWidgetManager m, int[] ids) {
         if (ids == null || ids.length == 0) return;
         JSONObject d = WidgetData.get(c);
         double rate = d.optDouble("rate", 0);
-        String sym = d.optString("curSym", d.optString("cur", "")), hs = d.optString("homeSym", d.optString("homeCur", ""));
         String cur = d.optString("cur", ""), home = d.optString("homeCur", "");
-        // Round amounts that make sense for the currency: ¥1,000 / ¥5,000 / ¥10,000, or 10 / 50 / 100
-        double base = rate <= 0 ? 1 : Math.pow(10, Math.max(0, Math.round(Math.log10(1 / rate)) + 2));
-        double[] amts = { base, base * 5, base * 10 };
-        NumberFormat nf = NumberFormat.getNumberInstance(Locale.UK);
-        int[][] rows = { { R.id.a1, R.id.b1 }, { R.id.a2, R.id.b2 }, { R.id.a3, R.id.b3 } };
+        String sym = d.optString("curSym", cur), hs = d.optString("homeSym", home);
+        boolean ok = rate > 0 && cur.length() == 3 && home.length() == 3 && !cur.equals(home);
+        SharedPreferences p = WidgetData.prefs(c);
         for (int id : ids) {
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_rate);
-            boolean ok = rate > 0 && !cur.isEmpty() && !cur.equals(home);
-            v.setTextViewText(R.id.title, ok ? cur + " → " + home : c.getString(R.string.widget_open_app));
-            for (int i = 0; i < 3; i++) {
-                v.setTextViewText(rows[i][0], ok ? sym + nf.format(Math.round(amts[i])) : "");
-                double x = amts[i] * rate;
-                nf.setMaximumFractionDigits(x < 10 ? 2 : 0);
-                v.setTextViewText(rows[i][1], ok ? nf.format(x) + " " + hs : "");
-                nf.setMaximumFractionDigits(0);
+            if (!ok) {
+                v.setTextViewText(R.id.amt1, c.getString(R.string.widget_open_app)); v.setTextViewText(R.id.code1, "");
+                v.setTextViewText(R.id.amt2, ""); v.setTextViewText(R.id.code2, "");
+                v.setOnClickPendingIntent(R.id.root, ClockWidget.openApp(c, 2));
+                m.updateAppWidget(id, v); continue;
             }
+            boolean sw = p.getBoolean("swap_" + id, false);
+            int step = p.getInt("step_" + id, 0) % STEPS.length;
+            // left = the currency you count in (trip currency unless swapped); r = how much of the right one 1 of the left buys
+            double r = sw ? 1 / rate : rate;
+            double base = Math.pow(10, Math.max(0, Math.round(Math.log10(1 / r)) + 2));
+            double amt = base * STEPS[step];
+            v.setTextViewText(R.id.amt1, money(sw ? hs : sym, amt));
+            v.setTextViewText(R.id.code1, (sw ? home : cur));
+            v.setTextViewText(R.id.amt2, money(sw ? sym : hs, amt * r));
             String date = d.optString("rateDate", "");
-            v.setTextViewText(R.id.foot, ok ? "1 " + cur + " = " + fmt(rate) + " " + home + (date.isEmpty() ? "" : " · " + date) : "");
-            v.setOnClickPendingIntent(R.id.root, ClockWidget.openApp(c, 2));
+            v.setTextViewText(R.id.code2, (sw ? cur : home) + (date.length() >= 10 ? " · " + date.substring(8, 10) + "/" + date.substring(5, 7) : ""));
+            v.setOnClickPendingIntent(R.id.left, act(c, STEP, id));
+            v.setOnClickPendingIntent(R.id.swap, act(c, SWAP, id));
+            v.setOnClickPendingIntent(R.id.right, ClockWidget.openApp(c, 2));
             m.updateAppWidget(id, v);
         }
+    }
+
+    static PendingIntent act(Context c, String action, int id) {
+        Intent i = new Intent(c, RateWidget.class).setAction(action).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
+        return PendingIntent.getBroadcast(c, id * 2 + (SWAP.equals(action) ? 1 : 0), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** ¥1,000 / €10 / $5.50, but 69 kr / 120 Kč for symbols made of letters */
+    static String money(String sym, double x) {
+        NumberFormat nf = NumberFormat.getNumberInstance(Locale.UK);
+        nf.setMaximumFractionDigits(x < 10 ? 2 : 0); nf.setMinimumFractionDigits(x < 10 && x != Math.floor(x) ? 2 : 0);
+        String n = nf.format(x < 10 ? x : Math.round(x));
+        if (sym == null || sym.isEmpty()) return n;
+        return sym.length() == 1 && !Character.isLetter(sym.charAt(0)) ? sym + n : n + " " + sym;
     }
 
     static String fmt(double v) {

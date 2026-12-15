@@ -15,6 +15,12 @@ function widgetSync() {
   wT = setTimeout(() => {
     const f = fxLive();
     const d = { dest: trip.place || trip.name || '', destTz: trip.tz || 'UTC', home: trip.homeCity || 'Home', homeTz: trip.homeTz || 'UTC', cur: trip.cur || '', curSym: trip.curSym || '', homeCur: trip.home || '', homeSym: trip.homeSym || '', rate: rate(), rateDate: f ? f.date : '', live: !trip.rateManual, hue: +trip.hue || 268 };
+    // Up next widget: the next few rows of the itinerary; the widget picks the first one still ahead, so it stays right while the app is closed
+    try {
+      const M = model(), now = Date.now(), today = ymd(now, trip.tz);
+      d.next = M.items.filter(x => isUpcoming(x, now, today)).slice(0, 8).map(x => ({ t: itemTitle(x), ms: x.allDay ? 0 : x.ms, day: x.allDay ? x.day : '', tz: x.k === 'fl' ? x.f.F.tz : trip.tz, ic: x.k === 'fl' ? 'fl' : x.k === 'act' ? 'act' : x.k === 'cal' ? 'cal' : 'stay' }));
+      if (M.flights.length) { d.start = +M.start; d.end = +M.end; }
+    } catch { d.next = []; }
     const s = JSON.stringify(d); if (s === wLast) return; wLast = s;
     NP.widgets.set({ data: s }).catch(() => {});
   }, 800);

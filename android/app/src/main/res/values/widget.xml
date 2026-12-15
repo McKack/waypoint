@@ -2,10 +2,13 @@
 <resources>
     <string name="widget_open_app">Open Waypoint to set up</string>
     <string name="widget_clock_desc">Time at your destination and at home</string>
-    <string name="widget_rate_desc">Quick currency conversions at today’s rate</string>
+    <string name="widget_rate_desc">Convert between the trip currency and yours. Tap the amount to change it</string>
+    <string name="widget_next_desc">Your next plan, flight or check-in</string>
+    <string name="widget_nothing">Nothing planned</string>
     <color name="w_bg">#F4F1FB</color>
     <color name="w_ink">#1B1930</color>
     <color name="w_ink2">#5E5A78</color>
     <color name="w_pri">#4B4FC9</color>
     <color name="w_line">#1F4B4FC9</color>
+    <color name="w_tone">#E2E0F8</color>
 </resources>

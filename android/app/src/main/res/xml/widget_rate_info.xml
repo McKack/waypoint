@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- One cell tall (resizes sideways only); 3×1 by default, down to about 2×1 -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:minWidth="180dp" android:minHeight="110dp" android:targetCellWidth="3" android:targetCellHeight="2"
-    android:minResizeWidth="150dp" android:minResizeHeight="100dp" android:resizeMode="horizontal|vertical"
+    android:minWidth="180dp" android:minHeight="40dp" android:targetCellWidth="3" android:targetCellHeight="1"
+    android:minResizeWidth="110dp" android:minResizeHeight="40dp" android:maxResizeHeight="80dp" android:resizeMode="horizontal"
     android:updatePeriodMillis="21600000" android:initialLayout="@layout/widget_rate" android:previewLayout="@layout/widget_rate"
     android:description="@string/widget_rate_desc" android:widgetCategory="home_screen" />

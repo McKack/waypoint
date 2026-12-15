@@ -179,6 +179,9 @@ function travelerWarnings(M) {
   });
   return out.join('');
 }
+// Title of an itinerary row (flight, check-in/out, activity, plan), as the overview and the Up next widget show it
+const itemTitle = x => x.k === 'fl' ? `${x.f.no} · ${x.f.from} → ${x.f.to}` : x.k === 'in' ? `Check in · ${x.s.name}` : x.k === 'out' ? `Check out · ${x.s.name}` : x.k === 'act' ? x.p.name : x.e.title;
+const isUpcoming = (x, now, today) => x.k !== 'gap' && !(x.k === 'fl' && x.f.cx) && (x.allDay ? x.day >= today : x.ms > now);
 const hasFood = () => people.some(p => (p.diet && p.diet.length) || (p.allergy && p.allergy.length) || p.allergyOther);
 function overviewHTML(M) {
   const { now } = M, tz = trip.tz, today = ymd(now, tz);
@@ -186,11 +189,11 @@ function overviewHTML(M) {
   const head = !M.flights.length ? 'No flights added yet' : now < M.start ? `Starts ${inDays(sY, trip.homeTz)}` : now > M.end ? 'Trip complete' : `Day ${n} of ${total}`;
   const p = Math.min(1, Math.max(0, (now - M.start) / ((M.end - M.start) || 1)));
   const diff = tzOff(trip.homeTz, now) - tzOff(tz, now);
-  const next = M.items.find(x => x.k !== 'gap' && !(x.k === 'fl' && x.f.cx) && (x.allDay ? x.day >= today : x.ms > now));
+  const next = M.items.find(x => isUpcoming(x, now, today));
   const stay = M.stays.find(s => s.i <= now && now < s.o) || M.stays.find(s => s.i > now);
   let nextHTML = '';
   if (next) {
-    const t = next.k === 'fl' ? `${next.f.no} · ${next.f.from} → ${next.f.to}` : next.k === 'in' ? `Check in · ${next.s.name}` : next.k === 'out' ? `Check out · ${next.s.name}` : next.k === 'act' ? next.p.name : next.e.title;
+    const t = itemTitle(next);
     const ic = next.k === 'fl' ? 'plane' : next.k === 'act' ? 'ticket' : next.k === 'cal' ? 'cal' : 'bed';
     const ttz = next.k === 'fl' ? next.f.F.tz : tz;
     const when = next.allDay ? `${labelYmd(next.day)} · ${inDays(next.day, tz)}` : `${dayLabel(next.ms, ttz)}, ${hm(next.ms, ttz)} · ${until(next.ms)}`;
