@@ -223,10 +223,98 @@ function attachPanelDrag() {
 }
 addEventListener('resize', () => { if (view === 'map' && $('#mpanel')) setSnap(mSnap, false); });
 
+// ---- search phrases: "near me", "nearby", "open now" and kinds of place ("ramen", "pharmacy", "konbini").
+// Those go to Overpass (OpenStreetMap data, free, keyless) around you or the map centre, with opening hours.
+const QKINDS = [
+  [/\b(coffee|caf[eé]s?)\b/, 'Café', ['[amenity=cafe]']],
+  [/\bramen\b/, 'Ramen', ['[amenity~"^(restaurant|fast_food)$"][cuisine~"ramen"]']],
+  [/\bsushi\b/, 'Sushi', ['[amenity~"^(restaurant|fast_food)$"][cuisine~"sushi"]']],
+  [/\b(izakaya|pubs?|bars?|drinks?)\b/, 'Bar', ['[amenity~"^(bar|pub|biergarten)$"]', '[amenity=restaurant][cuisine~"izakaya"]']],
+  [/\b(restaurants?|food|eat|dinner|lunch|breakfast)\b/, 'Restaurant', ['[amenity~"^(restaurant|fast_food|food_court)$"]']],
+  [/\b(konbini|convenience( stores?)?)\b/, 'Convenience store', ['[shop=convenience]']],
+  [/\b(supermarkets?|grocer(y|ies))\b/, 'Supermarket', ['[shop=supermarket]']],
+  [/\b(pharmac(y|ies)|drug ?stores?|chemists?)\b/, 'Pharmacy', ['[amenity=pharmacy]', '[shop=chemist]']],
+  [/\b(atms?|cash( machine)?)\b/, 'ATM', ['[amenity=atm]', '[amenity=bank][atm=yes]']],
+  [/\b(toilets?|restrooms?|bathrooms?|wc)\b/, 'Toilets', ['[amenity=toilets]']],
+  [/\b(hospitals?|clinics?|doctors?)\b/, 'Medical', ['[amenity~"^(hospital|clinic|doctors)$"]']],
+  [/\b(stations?|trains?|subway|metro)\b/, 'Station', ['[railway=station]']],
+  [/\b(bakery|bakeries|bread)\b/, 'Bakery', ['[shop=bakery]']],
+  [/\b(laundr(y|ies)|laundromat)\b/, 'Laundry', ['[shop~"^(laundry|dry_cleaning)$"]']],
+  [/\b(temples?|shrines?)\b/, 'Temple or shrine', ['[amenity=place_of_worship][religion~"^(buddhist|shinto)$"]']],
+  [/\b(museums?|galler(y|ies))\b/, 'Museum', ['[tourism~"^(museum|gallery)$"]']],
+  [/\b(parks?)\b/, 'Park', ['[leisure=park]']],
+  [/\b(hotels?|hostels?)\b/, 'Hotel', ['[tourism~"^(hotel|hostel|guest_house)$"]']],
+  [/\b(lockers?|coin lockers?)\b/, 'Lockers', ['[amenity~"^(locker|luggage_locker)$"]']],
+  [/\b(onsen|sento|bath ?houses?|hot springs?)\b/, 'Bath', ['[amenity=public_bath]', '[leisure=sauna]']],
+  [/\b(shops?|shopping|stores?|malls?)\b/, 'Shop', ['[shop~"^(mall|department_store|clothes|gift|variety_store)$"]']]
+];
+function parseQ(q) {
+  let t = ' ' + q.toLowerCase() + ' ';
+  const near = /\b(near ?me|nearby|close ?by|around (me|here)|near here)\b/.test(t), open = /\b(open ?now|open right now|currently open|still open|open late)\b|^\s*open\b/.test(t);
+  t = t.replace(/\b(near ?me|nearby|close ?by|around (me|here)|near here|open ?now|open right now|currently open|still open|open late|in the area)\b/g, ' ').replace(/^\s*open\b/, ' ').replace(/\b(a|an|the|some|find|where('?s| is)?|best|good|cheap)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const k = QKINDS.find(([re]) => re.test(t));
+  const rest = k ? t.replace(k[0], ' ').replace(/\s+/g, ' ').trim() : t;
+  return { near, open, kind: k ? k[1] : '', sel: k ? k[2] : null, text: rest };
+}
+// Opening hours ("Mo-Fr 09:00-18:00; Sa 10:00-17:00", "24/7", "11:00-15:00,17:00-23:00", "Su off") at the place's local time.
+// Returns {open, until|from} or null when the hours are missing or too unusual to read.
+const ODAYS = ['su', 'mo', 'tu', 'we', 'th', 'fr', 'sa'];
+function hoursNow(oh, tz) {
+  if (!oh) return null; oh = String(oh).trim();
+  if (/^24\/7$/.test(oh)) return { open: true, until: '' };
+  const now = new Date(), parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: tz, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(x => [x.type, x.value]));
+  const dow = ODAYS.indexOf(parts.weekday.slice(0, 2).toLowerCase()), mins = +parts.hour * 60 + +parts.minute;
+  const days = {}; // day index → spans [[a,b]] in minutes (b may pass 24:00)
+  for (let rule of oh.split(/\s*;\s*/)) {
+    rule = rule.replace(/,?\s*PH( off)?\b/i, '').trim(); if (!rule) continue;
+    const m = /^((?:[A-Za-z]{2}(?:-[A-Za-z]{2})?)(?:\s*,\s*[A-Za-z]{2}(?:-[A-Za-z]{2})?)*)?\s*(.*)$/.exec(rule); if (!m) return null;
+    let ds = [0, 1, 2, 3, 4, 5, 6];
+    if (m[1]) { ds = []; for (const g of m[1].split(/\s*,\s*/)) { const [a, b] = g.toLowerCase().split('-').map(x => ODAYS.indexOf(x)); if (a < 0 || (b != null && b < 0)) return null; for (let i = a; ; i = (i + 1) % 7) { ds.push(i); if (b == null || i === b) break; } } }
+    const tm = m[2].trim();
+    let spans = [];
+    if (/^(off|closed)$/i.test(tm)) spans = [];
+    else { for (const sp of tm.split(/\s*,\s*/)) { const x = /^(\d\d?):(\d\d)\s*-\s*(\d\d?):(\d\d)\+?$/.exec(sp); if (!x) return null; let a = +x[1] * 60 + +x[2], b = +x[3] * 60 + +x[4]; if (b <= a) b += 1440; spans.push([a, b]); } }
+    for (const d of ds) days[d] = spans;
+  }
+  if (!Object.keys(days).length) return null;
+  const hm2 = v => String(Math.floor(v / 60) % 24).padStart(2, '0') + ':' + String(v % 60).padStart(2, '0');
+  for (const [a, b] of days[dow] || []) if (mins >= a && mins < b) return { open: true, until: hm2(b) };
+  for (const [a, b] of days[(dow + 6) % 7] || []) if (b > 1440 && mins < b - 1440) return { open: true, until: hm2(b) };
+  const later = (days[dow] || []).filter(([a]) => a > mins).sort((x, y) => x[0] - y[0])[0];
+  return { open: false, from: later ? hm2(later[0]) : '' };
+}
+const hoursTxt = h => !h ? '' : h.open ? (h.until ? `Open until ${h.until}` : 'Open 24 hours') : h.from ? `Closed · opens ${h.from}` : 'Closed today';
+const rxq = s => s.replace(/[\\"]/g, '\\$&').replace(/[.*+?^${}()|[\]]/g, '\\$&');
+const OVP = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+async function overpass(pq, o, signal) {
+  const r = pq.near ? 1200 : 3000, at = `(around:${r},${o.lat.toFixed(5)},${o.lng.toFixed(5)})`;
+  const sels = pq.sel ? pq.sel.map(x => x + (pq.text ? `["name"~"${rxq(pq.text)}",i]` : '')) : [`["name"~"${rxq(pq.text)}",i]`, `["brand"~"${rxq(pq.text)}",i]`, `["name:en"~"${rxq(pq.text)}",i]`];
+  const ql = `[out:json][timeout:20];(${sels.map(x => `nwr${x}${at};`).join('')});out center tags 80;`;
+  // Public Overpass servers (free, keyless, CORS): the main one first, then mirrors; the last one that answered goes first next time
+  let j = null, hosts = OVP.slice(); const last = store.get('ovp', ''); if (hosts.includes(last)) hosts = [last, ...hosts.filter(h => h !== last)];
+  for (const h of hosts) {
+    if (signal.aborted) throw new DOMException('', 'AbortError');
+    const ac = new AbortController(), stop = () => ac.abort(), tm = setTimeout(stop, 12000); signal.addEventListener('abort', stop);
+    try { const res = await fetch(h, { method: 'POST', body: new URLSearchParams({ data: ql }), signal: ac.signal }); if (res.ok && /json/.test(res.headers.get('content-type') || '')) { j = await res.json(); store.set('ovp', h); break; } }
+    catch (e) { if (signal.aborted) throw e; }
+    finally { clearTimeout(tm); signal.removeEventListener('abort', stop); }
+  }
+  if (!j) throw new Error('overpass');
+  const out = [];
+  for (const e of j.elements || []) {
+    const t = e.tags || {}, lat = e.lat ?? (e.center && e.center.lat), lng = e.lon ?? (e.center && e.center.lon), name = t['name:en'] || t.name || t.brand;
+    if (!name || !Number.isFinite(lat)) continue;
+    const h = hoursNow(t.opening_hours, trip.tz), kind = pq.kind || cap(String(t.amenity || t.shop || t.tourism || t.leisure || '').replace(/_/g, ' '));
+    out.push({ name, local: t.name && t.name !== name ? t.name : '', lat, lng, osm: e.type[0].toUpperCase() + e.id, tags: t, hours: h,
+      sub: kind, addr: [t['addr:street'] || t['addr:block_number'], t['addr:housenumber'], t['addr:city']].filter(Boolean).join(' ') });
+  }
+  return out;
+}
+
 // ---- search
 function mRow(pl, i, o) {
   const it = matchItem(pl), d = o ? distM(o, pl) : null;
-  return `<button class="li mr" data-mpick="${i}"><span class="tone${it && it.fav ? ' fav' : ''}">${ico(it && it.fav ? 'star' : it ? CATS[it.cat].icon : 'pin', 's')}</span><span><b>${esc(pl.name)}</b><span>${esc(pl.sub || pl.area || '')}</span></span>${d != null ? `<span class="small muted">${kmTxt(d)}</span>` : ''}</button>`;
+  return `<button class="li mr" data-mpick="${i}"><span class="tone${it && it.fav ? ' fav' : ''}">${ico(it && it.fav ? 'star' : it ? CATS[it.cat].icon : 'pin', 's')}</span><span><b>${esc(pl.name)}</b><span>${esc([pl.sub || pl.area || '', pl.hours ? hoursTxt(pl.hours) : ''].filter(Boolean).join(' · '))}</span></span>${d != null ? `<span class="small muted">${kmTxt(d)}</span>` : ''}</button>`;
 }
 function mShow() {
   const box = $('#mres'); if (!box) return;
@@ -235,8 +323,9 @@ function mShow() {
   let head = '', foot = '';
   if (mq.trim().length >= 2 && mState) {
     mList = (mState.list || []).map(pl => ({ pl, d: o ? distM(o, pl) : 0 })).sort((a, b) => (b.pl.gsi ? 1 : 0) - (a.pl.gsi ? 1 : 0) || a.d - b.d).map(x => x.pl);
-    head = mState.loading && !mList.length ? '<div class="mhint"><div class="spin"></div>Searching…</div>' : mState.err ? `<div class="mhint">${esc(mState.err)}</div>` : mList.length ? `<div class="mhint">${from}${mState.loading ? ' · searching…' : ''}</div>` : '<div class="mhint">Nothing found. Try another spelling or a nearby landmark.</div>';
-    if (mState.web) foot = `<p class="fine">Search by <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>${mState.gsi ? ' · Addresses: <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>' : ''}</p>`;
+    head = mState.loading && !mList.length ? '<div class="mhint"><div class="spin"></div>Searching…</div>' : mState.err ? `<div class="mhint">${esc(mState.err)}</div>` : mList.length ? `<div class="mhint">${esc(mState.hint || from)}${mState.loading ? ' · searching…' : ''}</div>` : `<div class="mhint">${esc(mState.none || 'Nothing found. Try another spelling or a nearby landmark.')}</div>`;
+    if (mState.ovp) foot = `<p class="fine">Places and opening hours: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> via <a href="https://overpass-api.de" target="_blank" rel="noopener">Overpass</a>. Hours can be out of date.</p>`;
+    else if (mState.web) foot = `<p class="fine">Search by <a href="https://photon.komoot.io" target="_blank" rel="noopener">Photon</a> · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>${mState.gsi ? ' · Addresses: <a href="https://www.gsi.go.jp/" target="_blank" rel="noopener">国土地理院</a>' : ''}</p>`;
   }
   const body = mList.map((pl, i) => mRow(pl, i, o)).join('');
   box.innerHTML = head + (body ? `<div class="list">${body}</div>` : '') + foot;
@@ -249,6 +338,32 @@ function mSearch(q) {
   if (term.length < 2) { mState = null; return mShow(); }
   const local = () => mapped().filter(x => String(x.name || '').toLowerCase().includes(term) || String(x.area || '').toLowerCase().includes(term)).map(placeOf);
   mState = { loading: true, list: local() }; mOpen = true; mShow();
+  const pq = parseQ(q);
+  if (pq.near || pq.open || (pq.sel && !JP.test(q))) {
+    if (pq.near && !(userPos && Date.now() - userPos.at < 15 * 6e4)) locate(true);
+    mT = setTimeout(async () => {
+      const ac = new AbortController(); mAbort = ac;
+      if (pq.near) for (let i = 0; i < 20 && !(userPos && Date.now() - userPos.at < 15 * 6e4); i++) await new Promise(r => setTimeout(r, 150)); // give the location a moment
+      const o = origin(); if (!o || (!pq.sel && !pq.text)) { mState = { list: [], none: pq.text || pq.sel ? 'Search needs the map to load first.' : 'Add what you’re looking for, like “ramen near me” or “pharmacy open now”.' }; return mShow(); }
+      try {
+        let list = await overpass(pq, o, ac.signal); if (ac.signal.aborted || q !== mq) return;
+        const what = pq.kind ? pq.kind.toLowerCase() + (pq.text ? ` “${pq.text}”` : '') : `“${pq.text}”`, where = o.you ? 'near you' : 'near the map centre';
+        let hint = `${cap(what)} ${where}, closest first`, none = `No ${what} found ${where}.`;
+        if (pq.open) {
+          const op = list.filter(p => p.hours && p.hours.open), unk = list.filter(p => !p.hours);
+          if (op.length) { list = op; hint = `Open now, ${where}, closest first`; }
+          else if (unk.length) { list = unk; hint = 'None listed as open now. These have no hours listed:'; }
+          else { list = []; none = `Nothing ${where} is listed as open now.`; }
+        }
+        mState = { list, ovp: true, hint, none };
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        mState = { list: [], err: navigator.onLine === false ? 'You’re offline. Search needs a connection.' : 'The nearby search is busy. Try again in a moment.' };
+      }
+      mShow();
+    }, 450);
+    return;
+  }
   mT = setTimeout(async () => {
     const o = origin(), ac = new AbortController(); mAbort = ac;
     const jq = JP.test(q), p = new URLSearchParams({ q: q.trim(), limit: '15' }); if (!jq) p.set('lang', 'en'); // Japanese query: keep local names
@@ -534,7 +649,7 @@ function placeCardHTML(pl) {
   const when = it && it.cat === 'plan' && it.date ? labelYmd(it.date) + (it.time ? ', ' + it.time : '') : it && it.cat === 'stay' ? (n => Number.isFinite(n.i) ? `${dayLabel(n.i, itemTz(it))} → ${dayLabel(n.o, itemTz(it))}` : '')(norm(it)) : '';
   return `<div class="pchead"><h2>${esc(it ? it.name : pl.name)}</h2><button class="ib" data-pclose aria-label="Close">${ico('x', 's')}</button></div>
   <div class="stack">
-    <div class="row wrap" style="gap:6px">${it ? `<span class="chip pri">${ico(fav ? 'star' : CATS[it.cat].icon, 'xs')}${esc(fav && it.cat === 'place' ? 'Favourite' : cap(CATS[it.cat].one))}</span>` : pl.sub ? `<span class="chip">${esc(pl.sub)}</span>` : ''}${when ? `<span class="chip">${esc(when)}</span>` : ''}${d != null && d > 5 ? `<span class="chip">${kmTxt(d)} ${o.you ? 'from you' : 'from the map centre'}</span>` : ''}</div>
+    <div class="row wrap" style="gap:6px">${it ? `<span class="chip pri">${ico(fav ? 'star' : CATS[it.cat].icon, 'xs')}${esc(fav && it.cat === 'place' ? 'Favourite' : cap(CATS[it.cat].one))}</span>` : pl.sub ? `<span class="chip">${esc(pl.sub)}</span>` : ''}${when ? `<span class="chip">${esc(when)}</span>` : ''}${(h => h ? `<span class="chip ${h.open ? 'ok' : ''}">${esc(hoursTxt(h))}</span>` : '')(pl.tags && hoursNow(pl.tags.opening_hours, trip.tz))}${d != null && d > 5 ? `<span class="chip">${kmTxt(d)} ${o.you ? 'from you' : 'from the map centre'}</span>` : ''}</div>
     ${forIt && (!it || it.id !== forIt.id) ? `<button class="btn fill" data-pset>${ico('pin', 's')}Use as the spot for “${esc(forIt.name)}”</button>` : ''}
     <div id="pl-img">${imgBlock(pl)}</div>
     <div id="pl-addr" class="stack" style="gap:4px">${addrBlock(pl)}</div>
