@@ -179,7 +179,7 @@ function togglePanel(show = panelHidden()) {
 const navSpace = () => { const nav = $('nav.bar'); if (!nav) return 90; return nav.offsetHeight + (parseFloat(getComputedStyle(nav).bottom) || 0); };
 function snapPx(s) {
   const H = innerHeight, navH = navSpace(), top = ($('#top')?.offsetHeight || 60) + 4;
-  return Math.round(s === 'full' ? H - top : s === 'half' ? Math.max(H * .56, navH + 300) : s === 'hidden' ? navH + 30 : Math.min(navH + 190, H * .46));
+  return Math.round(s === 'full' ? H - top : s === 'half' ? Math.max(H * .56, navH + 300) : s === 'hidden' ? navH + 40 : Math.min(navH + 190, H * .46));
 }
 // The panel is always full height and slides with a transform (cheap: no layout while dragging). Its content gets extra
 // bottom padding for the part that's below the screen, so everything can still be scrolled into view at any snap.
@@ -208,27 +208,33 @@ function panelChrome(h) {
 // full, swiping down at the top of the content shrinks it. Otherwise the content scrolls; sideways swipes go to chip rows.
 function attachPanelDrag() {
   const p = $('#mpanel'), g = p && p.querySelector('[data-mgrab]'), body = $('#mpbody'); if (!g) return;
-  let y0 = null, h0 = 0, t0 = 0, moved = false, cur = 0, raf = 0, lim = null;
+  let y0 = null, h0 = 0, moved = false, cur = 0, raf = 0, lim = null, vy = 0, ly = 0, lt = 0;
   const shown = () => innerHeight - p.getBoundingClientRect().top; // how much of the panel is on screen
   const start = y => {
-    y0 = y; h0 = cur = shown(); t0 = performance.now(); moved = false; mDrag = true; p.classList.remove('anim'); $('.mside')?.classList.add('drag');
+    y0 = ly = y; h0 = cur = shown(); lt = performance.now(); vy = 0; moved = false; mDrag = true; p.classList.remove('anim'); $('.mside')?.classList.add('drag');
     lim = [snapPx('hidden') * .9, snapPx('full')];
   };
   // Pointer and touch moves only record the height; one animation frame applies it (panel and side buttons by transform)
   const frame = () => { raf = 0; slide(cur); const sd = $('.mside'); if (sd) sd.style.translate = `0 ${-cur}px`; panelChrome(cur); };
   const move = y => {
-    const dy = y - y0; if (Math.abs(dy) > 5) moved = true; if (!moved) return;
+    const dy = y - y0, now = performance.now(); if (Math.abs(dy) > 5) moved = true;
+    if (now > lt) { vy = .6 * (y - ly) / (now - lt) + .4 * vy; ly = y; lt = now; } // recent speed, px/ms
+    if (!moved) return;
     cur = Math.max(lim[0], Math.min(lim[1], h0 - dy)); if (!raf) raf = requestAnimationFrame(frame);
   };
   const end = (y, tap) => {
-    if (y0 == null) return; const dy = y - y0, v = dy / Math.max(1, performance.now() - t0); y0 = null;
+    if (y0 == null) return; const dy = y - y0, v = performance.now() - lt > 120 ? 0 : vy; y0 = null;
     if (raf) { cancelAnimationFrame(raf); raf = 0; frame(); } $('.mside')?.classList.remove('drag');
     mDrag = false; if (mPanelLater) { mPanelLater = false; setTimeout(renderPanel, 340); }
     if (!moved) { p.classList.add('anim'); return tap ? setSnap(mSnap === 'hidden' ? 'peek' : mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek') : setSnap(mSnap); }
     const h = cur, order = ['hidden', 'peek', 'half', 'full'], hs = order.map(snapPx);
     let s = order[hs.reduce((bi, x, i) => Math.abs(x - h) < Math.abs(hs[bi] - h) ? i : bi, 0)];
-    if (v < -.45) s = order.find((o, i) => hs[i] > h + 10) || 'full';
-    else if (v > .45) s = [...order].reverse().find((o, i) => hs[order.length - 1 - i] < h - 10) || 'hidden';
+    const i0 = order.indexOf(mSnap), i1 = order.indexOf(s);
+    if (v < -.35) s = order.find((o, i) => hs[i] > h + 10) || 'full';
+    else if (v > .35) s = [...order].reverse().find((o, i) => hs[order.length - 1 - i] < h - 10) || 'hidden';
+    // a short but clear swipe still moves one step that way (a swipe up on "Show trip" opens the panel)
+    else if (dy < -36 && i1 <= i0 && i0 < 3) s = order[i0 + 1];
+    else if (dy > 36 && i1 >= i0 && i0 > 0) s = order[i0 - 1];
     setSnap(s);
   };
   g.addEventListener('pointerdown', e => { start(e.clientY); g.setPointerCapture(e.pointerId); });
@@ -236,20 +242,43 @@ function attachPanelDrag() {
   g.addEventListener('pointerup', e => end(e.clientY, true)); g.addEventListener('pointercancel', e => end(e.clientY, false));
   g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSnap(mSnap === 'hidden' ? 'peek' : mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek'); } });
   if (!body) return;
-  // Touch on the content: decide once the finger has moved 8 px whether this is a panel drag, a scroll or a sideways swipe
-  let tx = 0, ty = 0, mode = '';
-  body.addEventListener('touchstart', e => { if (desk() || e.touches.length > 1) return; const t = e.touches[0]; tx = t.clientX; ty = t.clientY; mode = ''; }, { passive: true });
+  // Touch on the content: decide once the finger has moved 8 px whether this is a panel drag, a scroll or a sideways swipe.
+  // In the app with the Google map, the map plugin takes every touch first and hands it back to the page late, which
+  // breaks the WebView's own scrolling; there the content is scrolled here (with a short glide after the finger lifts).
+  let tx = 0, ty = 0, mode = '', st0 = 0, sv = 0, sy = 0, stt = 0, glide = 0;
+  const own = () => document.documentElement.classList.contains('nmap');
+  const stopGlide = () => { if (glide) cancelAnimationFrame(glide); glide = 0; };
+  body.addEventListener('touchstart', e => {
+    stopGlide(); if (desk() || e.touches.length > 1) return; const t = e.touches[0];
+    tx = t.clientX; ty = sy = t.clientY; stt = performance.now(); sv = 0; st0 = body.scrollTop; mode = '';
+  }, { passive: true });
   body.addEventListener('touchmove', e => {
     if (desk() || e.touches.length > 1) return; const t = e.touches[0], dx = t.clientX - tx, dy = t.clientY - ty;
     if (!mode) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       if (Math.abs(dx) > Math.abs(dy)) mode = 'x';
       else if (dy < 0 ? mSnap !== 'full' : body.scrollTop <= 0) { mode = 'drag'; start(ty); moved = true; }
-      else mode = 'scroll';
+      else { mode = 'scroll'; ty = t.clientY; st0 = body.scrollTop; }
     }
-    if (mode === 'drag') { e.preventDefault(); move(t.clientY); }
+    if (mode === 'scroll' && own()) {
+      e.preventDefault(); const now = performance.now();
+      if (now > stt) { sv = .6 * (t.clientY - sy) / (now - stt) + .4 * sv; sy = t.clientY; stt = now; }
+      const want = st0 - (t.clientY - ty);
+      if (want < 0 && t.clientY > sy - 1 && body.scrollTop <= 0) { mode = 'drag'; start(t.clientY); moved = true; } // pulled past the top: move the panel
+      else body.scrollTop = want;
+    }
+    if (mode === 'drag') { if (e.cancelable) e.preventDefault(); move(t.clientY); }
   }, { passive: false });
-  const tend = e => { if (mode === 'drag') { const t = e.changedTouches[0]; end(t ? t.clientY : y0, false); } mode = ''; };
+  const tend = e => {
+    if (mode === 'drag') { const t = e.changedTouches[0]; end(t ? t.clientY : y0, false); }
+    else if (mode === 'scroll' && own() && performance.now() - stt < 100 && Math.abs(sv) > .1) {
+      let v = -sv, last = performance.now();
+      const step = now => { const dt = Math.min(32, now - last); last = now; const b = body.scrollTop; body.scrollTop += v * dt; v *= Math.pow(.995, dt);
+        glide = Math.abs(v) > .03 && body.scrollTop !== b ? requestAnimationFrame(step) : 0; };
+      glide = requestAnimationFrame(step);
+    }
+    mode = '';
+  };
   body.addEventListener('touchend', tend); body.addEventListener('touchcancel', tend);
 }
 addEventListener('resize', () => { if (view === 'map' && $('#mpanel')) setSnap(mSnap, false); });
