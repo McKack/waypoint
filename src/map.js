@@ -146,14 +146,20 @@ V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="applicati
 </div>`;
 
 // ---- panel (overview or a place)
+// Redrawing the content under a finger cancels its touch, so while the panel is being dragged a redraw waits for the
+// end of the drag; a redraw that would give the same HTML is skipped.
+let mDrag = false, mPanelLater = false, mPanelHTML = '';
 function renderPanel() {
   const b = $('#mpbody'); if (!b) return;
+  if (mDrag) { mPanelLater = true; return; }
   const forIt = mFor && items.find(i => i.id === mFor);
   if (mFor && !forIt) mFor = null;
   const key = mFor ? 'for:' + mFor + (mSel ? ':' + mSel.lat + ',' + mSel.lng : '') : mSel ? 'pl:' + mSel.lat + ',' + mSel.lng : 'ov';
   const st = b.scrollTop;
-  b.innerHTML = (forIt ? `<div class="warnbox mfor" style="margin-top:0">${ico('pin', 's')}<span style="flex:1">Choose the spot for “${esc(forIt.name)}”: search above, or tap the map.</span><button class="btn plain" data-mforx>Cancel</button></div>` : '')
+  const html = (forIt ? `<div class="warnbox mfor" style="margin-top:0">${ico('pin', 's')}<span style="flex:1">Choose the spot for “${esc(forIt.name)}”: search above, or tap the map.</span><button class="btn plain" data-mforx>Cancel</button></div>` : '')
     + (mSel ? placeCardHTML(mSel) : forIt ? '' : overviewHTML(model()));
+  if (html === mPanelHTML && key === panelKey && b.childElementCount) return;
+  b.innerHTML = mPanelHTML = html;
   b.scrollTop = key === panelKey ? st : 0; panelKey = key;
 }
 const deskMQ = matchMedia('(min-width: 900px)'), desk = () => deskMQ.matches;
@@ -175,14 +181,21 @@ function snapPx(s) {
   const H = innerHeight, navH = navSpace(), top = ($('#top')?.offsetHeight || 60) + 4;
   return Math.round(s === 'full' ? H - top : s === 'half' ? Math.max(H * .56, navH + 300) : s === 'hidden' ? navH + 30 : Math.min(navH + 190, H * .46));
 }
+// The panel is always full height and slides with a transform (cheap: no layout while dragging). Its content gets extra
+// bottom padding for the part that's below the screen, so everything can still be scrolled into view at any snap.
 function setSnap(s, anim = true) {
   mSnap = s; store.set('mSnap', s);
   const p = $('#mpanel'); if (!p) return;
-  const h = snapPx(s); p.classList.toggle('anim', anim); p.style.height = h + 'px'; p.dataset.snap = s;
+  const h = snapPx(s), F = snapPx('full'), side = $('.mside');
+  p.classList.toggle('anim', anim); p.dataset.snap = s;
+  if (desk()) { p.style.height = ''; p.style.translate = ''; }
+  else { p.style.height = F + 'px'; slide(h); }
+  if (side) side.style.translate = desk() ? '' : `0 ${-h}px`;
   document.documentElement.style.setProperty('--ph', h + 'px'); panelChrome(h);
+  const body = $('#mpbody'); if (body) body.style.paddingBottom = desk() ? '' : (navSpace() + 16 + F - h) + 'px';
   applySide();
-  document.documentElement.style.setProperty('--navh', (navSpace() + 16) + 'px');
 }
+const slide = h => { const p = $('#mpanel'); if (p) p.style.translate = `0 ${Math.max(0, snapPx('full') - h)}px`; };
 // As the panel grows, what floats over the map gets out of its way: the side buttons fade once they'd reach the search bar,
 // and the search bar and filter chips slide up out of sight once the panel would cover them
 function panelChrome(h) {
@@ -195,16 +208,24 @@ function panelChrome(h) {
 // full, swiping down at the top of the content shrinks it. Otherwise the content scrolls; sideways swipes go to chip rows.
 function attachPanelDrag() {
   const p = $('#mpanel'), g = p && p.querySelector('[data-mgrab]'), body = $('#mpbody'); if (!g) return;
-  let y0 = null, h0 = 0, t0 = 0, moved = false;
-  const start = y => { y0 = y; h0 = p.getBoundingClientRect().height; t0 = performance.now(); moved = false; p.classList.remove('anim'); };
+  let y0 = null, h0 = 0, t0 = 0, moved = false, cur = 0, raf = 0, lim = null;
+  const shown = () => innerHeight - p.getBoundingClientRect().top; // how much of the panel is on screen
+  const start = y => {
+    y0 = y; h0 = cur = shown(); t0 = performance.now(); moved = false; mDrag = true; p.classList.remove('anim'); $('.mside')?.classList.add('drag');
+    lim = [snapPx('hidden') * .9, snapPx('full')];
+  };
+  // Pointer and touch moves only record the height; one animation frame applies it (panel and side buttons by transform)
+  const frame = () => { raf = 0; slide(cur); const sd = $('.mside'); if (sd) sd.style.translate = `0 ${-cur}px`; panelChrome(cur); };
   const move = y => {
     const dy = y - y0; if (Math.abs(dy) > 5) moved = true; if (!moved) return;
-    const h = Math.max(snapPx('hidden') * .9, Math.min(snapPx('full'), h0 - dy)); p.style.height = h + 'px'; document.documentElement.style.setProperty('--ph', h + 'px'); panelChrome(h);
+    cur = Math.max(lim[0], Math.min(lim[1], h0 - dy)); if (!raf) raf = requestAnimationFrame(frame);
   };
   const end = (y, tap) => {
     if (y0 == null) return; const dy = y - y0, v = dy / Math.max(1, performance.now() - t0); y0 = null;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; frame(); } $('.mside')?.classList.remove('drag');
+    mDrag = false; if (mPanelLater) { mPanelLater = false; setTimeout(renderPanel, 340); }
     if (!moved) { p.classList.add('anim'); return tap ? setSnap(mSnap === 'hidden' ? 'peek' : mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek') : setSnap(mSnap); }
-    const h = p.getBoundingClientRect().height, order = ['hidden', 'peek', 'half', 'full'], hs = order.map(snapPx);
+    const h = cur, order = ['hidden', 'peek', 'half', 'full'], hs = order.map(snapPx);
     let s = order[hs.reduce((bi, x, i) => Math.abs(x - h) < Math.abs(hs[bi] - h) ? i : bi, 0)];
     if (v < -.45) s = order.find((o, i) => hs[i] > h + 10) || 'full';
     else if (v > .45) s = [...order].reverse().find((o, i) => hs[order.length - 1 - i] < h - 10) || 'hidden';
