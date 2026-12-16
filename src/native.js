@@ -27,6 +27,11 @@ function widgetSync() {
       d.stay = st ? pin(null, items.find(i => i.id === st.id) || st) : null;
       // Clock widget weather (Open-Meteo): roughly where you're staying, rounded to about a kilometre
       const wx = d.stay || d.pins[0]; if (wx) { d.wLat = Math.round(wx.lat * 100) / 100; d.wLng = Math.round(wx.lng * 100) / 100; }
+      // Stay widget: tonight's stay (or the next one), with the address in the local script for taxi drivers
+      const sn = M.stays.find(s => s.i <= now && now < s.o) || M.stays.find(s => s.i > now), si = sn && items.find(i => i.id === sn.id);
+      d.stayCard = si ? { id: si.id, name: si.name || '', local: si.local || '', addr: si.addrLocal || addrOf(si) || '', i: +sn.i || 0, o: +sn.o || 0, tz: itemTz(si) } : null;
+      // Phrase of the day widget (Japan): short phrases without slots; the widget picks one by the date
+      d.phrases = typeof SPEAK !== 'undefined' && isJa() ? SPEAK.filter(p => !p.toks.some(t => t.slot) && !/^(num|color|meds)$/.test(p.c)).map(p => ({ i: p.i, jp: p.toks.map(t => t.jp).join(''), kana: p.toks.map(t => t.kana).join(''), ro: p.toks.map(t => t.ro).join(' '), m: p.m })) : [];
     } catch { d.next = []; }
     const s = JSON.stringify(d); if (s === wLast) return; wLast = s;
     NP.widgets.set({ data: s }).catch(() => {});
@@ -41,12 +46,15 @@ function nOnAppUrl(cb) {
   A.getLaunchUrl().then(r => r && r.url && cb(r.url)).catch(() => {});
 }
 
-// Widgets open an entry with io.github.mckack.waypoint://open?id=… (its details sheet), or a tab with ://open?view=money
+// Widgets open an entry with io.github.mckack.waypoint://open?id=… (its details sheet), a tab with ://open?view=money,
+// a stay's driver card with ://open?driver=…, or say a phrase with ://open?say=<phrase index>
 nOnAppUrl(u => {
   const m = /^io\.github\.mckack\.waypoint:\/\/open\b(.*)$/.exec(u || ''); if (!m) return;
-  const q = new URLSearchParams(m[1].replace(/^[^?]*\?/, '')), id = q.get('id'), v = q.get('view');
+  const q = new URLSearchParams(m[1].replace(/^[^?]*\?/, '')), id = q.get('id'), v = q.get('view'), dr = q.get('driver'), say = q.get('say');
   setTimeout(() => {
-    if (id && items.some(i => i.id === id)) { if (view !== 'map') location.hash = 'map'; setTimeout(() => openDetail(id), view === 'map' ? 0 : 350); }
+    if (dr && items.some(i => i.id === dr)) { const b = document.createElement('button'); b.dataset.driver = dr; b.hidden = true; document.body.append(b); b.click(); b.remove(); }
+    else if (say != null && typeof SPEAK !== 'undefined' && SPEAK[+say]) { location.hash = 'local'; setTimeout(() => { const b = document.createElement('button'); b.dataset.say = say; b.hidden = true; document.body.append(b); b.click(); b.remove(); }, 400); }
+    else if (id && items.some(i => i.id === id)) { if (view !== 'map') location.hash = 'map'; setTimeout(() => openDetail(id), view === 'map' ? 0 : 350); }
     else if (v && TITLES[v]) location.hash = v;
   }, 250);
 });
@@ -104,7 +112,7 @@ class NMap {
     if (this.dead) { this.m.destroy().catch(() => {}); return; }
     await this.m.setOnCameraIdleListener(d => { const b = d.bounds || {}; this.cam = { lat: d.latitude, lng: d.longitude, zoom: d.zoom, b }; this.fire('zoomend'); this.fire('moveend'); });
     await this.m.setOnCameraMoveStartedListener(d => { if (d && d.isGesture !== false) this.fire('dragstart'); });
-    await this.m.setOnMapClickListener(d => this.fire('click', { latlng: { lat: d.latitude, lng: d.longitude } }));
+    await this.m.setOnMapClickListener(d => this.fire(d.longPress ? 'contextmenu' : 'click', { latlng: { lat: d.latitude, lng: d.longitude }, poi: d.poi || null }));
     await this.m.setOnMarkerClickListener(d => { const f = this.mk.get(d.markerId); if (f) f(); });
     this.padNow();
     if (this.pending) { const p = this.pending; this.pending = null; p(); }
@@ -150,11 +158,12 @@ class NMap {
       if (pos) this.user = await this.m.addMarker({ coordinate: { lat: pos.lat, lng: pos.lng }, iconUrl: 'icons/pins/you.png', iconSize: { width: 26, height: 26 }, iconAnchor: { x: 13, y: 13 }, zIndex: 900 }).catch(() => null);
     });
   }
-  // Directions: one route line, [[lat, lng], …] or null to clear
-  setRoute(pts) {
+  // Directions: route segments [{pts: [[lat, lng], …], color, walk}] or null to clear
+  setRoute(segs) {
     this.ready(async () => {
       if (this.route) { await this.m.removePolylines(this.route).catch(() => {}); this.route = null; }
-      if (pts && pts.length > 1) this.route = await this.m.addPolylines([{ path: pts.map(([lat, lng]) => ({ lat, lng })), strokeColor: '#4B4FC9', strokeOpacity: .9, strokeWeight: Math.round(5 * (devicePixelRatio || 1)), geodesic: false, zIndex: 50 }]).catch(() => null);
+      const px = devicePixelRatio || 1, ls = (segs || []).filter(g => g.pts && g.pts.length > 1).map(g => ({ path: g.pts.map(([lat, lng]) => ({ lat, lng })), strokeColor: g.color || '#4B4FC9', strokeOpacity: g.walk ? .7 : .95, strokeWeight: Math.round((g.walk ? 3 : 5) * px), geodesic: false, zIndex: 50 }));
+      if (ls.length) this.route = await this.m.addPolylines(ls).catch(() => null);
     });
   }
   remove() { this.dead = true; document.documentElement.classList.remove('nmap'); if (this.m) this.m.destroy().catch(() => {}); this.m = null; }

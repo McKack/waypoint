@@ -29,6 +29,7 @@ const ENTRY_LINE = x => {
   if (x.cat === 'plan') return `Booking: ${x.name}${x.date ? ', ' + x.date + (x.time ? ' ' + x.time : '') : ', no date'}${x.place ? ', ' + x.place : ''}`;
   if (x.cat === 'task') return `To-do: ${x.name}${x.due ? ', due ' + x.due : ''}${x.done ? ' (done)' : ''}`;
   if (x.cat === 'place') return `Place to visit: ${x.name}${x.area ? ', ' + x.area : ''}`;
+  if (x.cat === 'expense') return `Expense: ${x.name || ''}, ${x.amount ?? '?'} ${x.cur || trip.cur}${x.date ? ', ' + x.date : ''}`;
   return `Note: ${x.name}`;
 };
 function findEntries({ query = '', from = '', to = '' } = {}) {
@@ -163,6 +164,51 @@ async function orModels() {
     if (!AI.or.model && AI.or.models[0]) { AI.or.model = AI.or.models[0].id; store.set('ai:or:model', AI.or.model); }
     render(true);
   } catch { /* offline: keep saved model */ }
+}
+// ---------- reading photos (tickets, receipts) with a model that sees images ----------
+// Inside Claude: the viewer's Claude. OpenRouter: free models that take images (tried in turn, the one that worked first).
+// Own key: the chosen model, which must see images. Returns the parsed JSON object, or {err}.
+const blobB64 = b => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = no; r.readAsDataURL(b); });
+const jsonIn = t => { const m = /\{[\s\S]*\}/.exec(String(t || '')); if (!m) throw new Error('no json'); return JSON.parse(m[0]); };
+async function orVisionModels() {
+  const c = store.get('ai:or:vis', null); if (c && Date.now() - c.at < 864e5) return c.ids;
+  const j = await (await fetch('https://openrouter.ai/api/v1/models')).json();
+  const ids = (j.data || []).filter(m => m.pricing && +m.pricing.prompt === 0 && +m.pricing.completion === 0 && /:free$/.test(m.id)
+    && (m.architecture?.input_modalities || []).includes('image') && (m.architecture?.output_modalities || ['text']).includes('text'))
+    .sort((a, b) => /gemma/.test(b.id) - /gemma/.test(a.id)).map(m => m.id);
+  store.set('ai:or:vis', { at: Date.now(), ids }); return ids;
+}
+async function visionJSON(prompt, blob) {
+  if (claudeSample) {
+    try { return claudeSample.json ? await claudeSample.json(prompt, { images: [blob], modelTier: 'default' }) : jsonIn((await claudeSample(prompt, { images: [blob] })).text); }
+    catch (e) { return { err: e && e.code === 'not_granted' ? 'Photo reading needs your permission in Claude.' : 'Couldn’t read the photo this time.' }; }
+  }
+  const url = await blobB64(blob);
+  const ask = async (base, key, model, headers = {}) => {
+    const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, ...headers },
+      body: JSON.stringify({ model, messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, { type: 'image_url', image_url: { url } }] }], temperature: 0 }) });
+    if (!r.ok) throw new Error(httpMsg(r.status, await r.text().catch(() => '')));
+    const j = await r.json(); return jsonIn(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content);
+  };
+  const p = curProv();
+  if (p === 'byok' && provReady('byok')) {
+    try {
+      if (AI.byok.kind !== 'anthropic') return await ask(AI.byok.base.replace(/\/$/, ''), AI.byok.key, AI.byok.model);
+      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': AI.byok.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: AI.byok.model, max_tokens: 1024, messages: [{ role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: blob.type || 'image/jpeg', data: url.split(',')[1] } }, { type: 'text', text: prompt }] }] }) });
+      if (!r.ok) throw new Error(httpMsg(r.status, await r.text().catch(() => '')));
+      return jsonIn(((await r.json()).content || []).filter(b => b.type === 'text').map(b => b.text).join(''));
+    } catch (e) { return { err: e && e.message && e.message.length > 12 ? e.message : 'Your model couldn’t read the photo. It may not take images.' }; }
+  }
+  if (!AI.or.key) return { err: 'To read photos, sign in to OpenRouter in Settings → Assistant (free).' };
+  let ids = []; try { ids = await orVisionModels(); } catch {}
+  const pref = store.get('ai:or:visok', ''); if (pref && ids.includes(pref)) ids = [pref, ...ids.filter(i => i !== pref)];
+  let last = '';
+  for (const m of ids.slice(0, 3)) {
+    try { const v = await ask('https://openrouter.ai/api/v1', AI.or.key, m, { 'X-Title': 'Waypoint' }); store.set('ai:or:visok', m); return v; }
+    catch (e) { last = e && e.message || ''; }
+  }
+  return { err: ids.length ? (/rate-limiting/.test(last) ? 'The free photo models are busy. Try again in a minute.' : 'Couldn’t read the photo this time.') : 'No free model that reads photos is available right now.' };
 }
 orFinish();
 nOnAppUrl(u => { const m = /^io\.github\.mckack\.waypoint:\/\/openrouter\b.*[?&]code=([^&#]+)/.exec(u || ''); if (m) orFinish(decodeURIComponent(m[1])); });

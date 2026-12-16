@@ -35,6 +35,9 @@ const CATS = {
     ['name', 'Name', 'text'], ['area', 'Area', 'text'], ['addr', 'Address', 'text'], ['addrLocal', 'Address in local script (for drivers)', 'text'], ['near', 'Nearest station', 'text'], ['why', 'Why go', 'textarea'], ['price', 'Typical price (local)', 'num'], ['when', 'Best time', 'text']] },
   task: { l: 'To-dos', one: 'to-do', icon: 'check', fields: [
     ['name', 'What to do', 'text'], ['due', 'Due', 'date'], ['who', 'Who', 'who'], ['note', 'Note', 'textarea']] },
+  expense: { l: 'Expenses', one: 'expense', icon: 'receipt', fields: [
+    ['name', 'What', 'text', 'Lunch'], ['amount', 'Amount', 'num'], ['cur', 'Currency', 'cur'], ['date', 'Date', 'date'],
+    ['kind', 'Type', 'select', [['food', 'Food & drink'], ['transport', 'Transport'], ['stay', 'Stays'], ['fun', 'Tickets & fun'], ['shop', 'Shopping'], ['other', 'Other']]], ['note', 'Note', 'textarea']] },
   note: { l: 'Notes & documents', one: 'note', icon: 'doc', fields: [
     ['name', 'Title', 'text'], ['text', 'Text', 'textarea'], ['codes', 'Numbers & codes', 'codes']] }
 };

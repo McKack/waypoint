@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One row: the phrase in Japanese (autosized) over romaji · meaning, and a play button. Tap the phrase: hear it in the app. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="horizontal" android:gravity="center_vertical" android:paddingStart="14dp" android:paddingEnd="10dp"
+    android:background="@drawable/widget_bg">
+    <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent" android:orientation="vertical" android:gravity="center_vertical">
+        <TextView android:id="@+id/jp" android:layout_width="match_parent" android:layout_height="26dp" android:text="すみません"
+            android:textColor="@color/w_ink" android:textStyle="bold" android:maxLines="1" android:includeFontPadding="false" android:gravity="center_vertical|start"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp" android:autoSizeMaxTextSize="20sp" />
+        <TextView android:id="@+id/sub" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="sumimasen · Excuse me"
+            android:textColor="@color/w_ink2" android:textSize="11sp" android:maxLines="1" android:ellipsize="end" />
+    </LinearLayout>
+    <ImageView android:id="@+id/play" android:layout_width="36dp" android:layout_height="36dp" android:layout_marginStart="8dp"
+        android:padding="8dp" android:src="@drawable/w_play" android:background="@drawable/widget_tone" android:contentDescription="Say it" />
+</LinearLayout>

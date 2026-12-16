@@ -2,10 +2,14 @@
 <resources>
     <string name="widget_open_app">Open Waypoint to set up</string>
     <string name="widget_clock_desc">Time at your destination and at home</string>
-    <string name="widget_rate_desc">Convert between the trip currency and yours. Tap the amount to change it</string>
+    <string name="widget_rate_desc">Convert between the trip currency and yours. Tap the amount to type another</string>
     <string name="widget_next_desc">Your next plan, flight or check-in</string>
     <string name="widget_nothing">Nothing planned</string>
     <string name="widget_map_desc">A map of what’s next and where you’re staying</string>
+    <string name="widget_stay_desc">Where you sleep tonight. Tap for the driver card</string>
+    <string name="widget_no_stay">No stay booked</string>
+    <string name="widget_phrase_desc">A Japanese phrase a day. Tap to hear it</string>
+    <string name="widget_no_phrases">Phrases are for trips to Japan</string>
     <string name="widget_map_empty">Nothing on the map yet</string>
     <color name="w_bg">#F4F1FB</color>
     <color name="w_ink">#1B1930</color>

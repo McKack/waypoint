@@ -19,7 +19,8 @@ import org.json.JSONObject;
 
 /**
  * Destination and home time, with the weather where you're staying. TextClock keeps ticking by itself; the widget
- * redraws when the trip changes and hourly for the weather (Open-Meteo: free, no key, CC BY 4.0, fetched at most every 50 min).
+ * redraws when the trip changes and hourly for the weather (MET Norway, the forecasts behind yr.no: free, no key,
+ * CC BY 4.0; it asks apps to identify themselves in the User-Agent and to fetch at most about hourly).
  */
 public class ClockWidget extends AppWidgetProvider {
     @Override
@@ -41,11 +42,12 @@ public class ClockWidget extends AppWidgetProvider {
             v.setString(R.id.time2, "setTimeZone", homeTz);
             JSONObject wx = weather(c, d);
             if (wx != null) {
-                int code = wx.optInt("code", -1); boolean day = wx.optBoolean("day", true);
+                String code = wx.optString("sym", "");
                 // The condition in words only when there's room: about 4 cells or wider
                 int wdp = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-                v.setImageViewResource(R.id.wxicon, wxIcon(code, day)); v.setViewVisibility(R.id.wxicon, View.VISIBLE);
-                v.setTextViewText(R.id.wx, Math.round(wx.optDouble("t")) + "°" + (wdp >= 250 ? " " + wxWord(code) : ""));
+                v.setImageViewResource(R.id.wxicon, wxIcon(code)); v.setViewVisibility(R.id.wxicon, View.VISIBLE);
+                double t = wx.optDouble("t"); if (fahrenheit()) t = t * 9 / 5 + 32;
+                v.setTextViewText(R.id.wx, Math.round(t) + "°" + (wdp >= 250 ? " " + wxWord(code) : ""));
                 v.setViewVisibility(R.id.wx, View.VISIBLE);
             }
             v.setOnClickPendingIntent(R.id.root, openApp(c, 1));
@@ -65,7 +67,7 @@ public class ClockWidget extends AppWidgetProvider {
     }
 
     private static volatile boolean fetching;
-    /** Current temperature and weather code from Open-Meteo, at most every 50 minutes; redraws the clocks when it arrives */
+    /** Current temperature and weather symbol from MET Norway, at most every 50 minutes; redraws the clocks when it arrives */
     static void fetchWeather(Context c, JSONObject d) {
         if (!d.has("wLat") || !d.has("wLng") || fetching) return;
         double lat = d.optDouble("wLat"), lng = d.optDouble("wLng");
@@ -77,13 +79,15 @@ public class ClockWidget extends AppWidgetProvider {
         Context app = c.getApplicationContext();
         new Thread(() -> {
             try {
-                String f = fahrenheit() ? "&temperature_unit=fahrenheit" : "";
-                HttpURLConnection h = (HttpURLConnection) new URL("https://api.open-meteo.com/v1/forecast?latitude=" + lat + "&longitude=" + lng + "&current=temperature_2m,weather_code,is_day" + f).openConnection();
+                HttpURLConnection h = (HttpURLConnection) new URL("https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=" + lat + "&lon=" + lng).openConnection();
+                h.setRequestProperty("User-Agent", "Waypoint-Android/1.0 github.com/McKack/waypoint");
                 h.setConnectTimeout(10000); h.setReadTimeout(10000);
                 StringBuilder sb = new StringBuilder();
                 try (BufferedReader r = new BufferedReader(new InputStreamReader(h.getInputStream()))) { String l; while ((l = r.readLine()) != null) sb.append(l); }
-                JSONObject cur = new JSONObject(sb.toString()).getJSONObject("current");
-                JSONObject w = new JSONObject().put("t", cur.getDouble("temperature_2m")).put("code", cur.optInt("weather_code", -1)).put("day", cur.optInt("is_day", 1) == 1)
+                JSONObject now = new JSONObject(sb.toString()).getJSONObject("properties").getJSONArray("timeseries").getJSONObject(0).getJSONObject("data");
+                JSONObject n1 = now.optJSONObject("next_1_hours"); if (n1 == null) n1 = now.optJSONObject("next_6_hours");
+                String sym = n1 != null ? n1.getJSONObject("summary").optString("symbol_code", "") : "";
+                JSONObject w = new JSONObject().put("t", now.getJSONObject("instant").getJSONObject("details").getDouble("air_temperature")).put("sym", sym)
                     .put("at", System.currentTimeMillis()).put("lat", lat).put("lng", lng);
                 WidgetData.prefs(app).edit().putString("wx", w.toString()).apply();
                 AppWidgetManager m = AppWidgetManager.getInstance(app);
@@ -96,20 +100,20 @@ public class ClockWidget extends AppWidgetProvider {
 
     static boolean fahrenheit() { String cc = Locale.getDefault().getCountry(); return cc.equals("US") || cc.equals("LR") || cc.equals("MM") || cc.equals("BS") || cc.equals("BZ") || cc.equals("KY") || cc.equals("PW"); }
 
-    /** WMO weather codes, as Open-Meteo gives them */
-    static int wxIcon(int c, boolean day) {
-        if (c <= 1) return day ? R.drawable.wx_clear : R.drawable.wx_night;
-        if (c <= 3) return R.drawable.wx_cloud;
-        if (c == 45 || c == 48) return R.drawable.wx_fog;
-        if ((c >= 71 && c <= 77) || c == 85 || c == 86) return R.drawable.wx_snow;
-        if (c >= 95) return R.drawable.wx_storm;
-        return R.drawable.wx_rain;
+    /** MET Norway symbol codes, e.g. partlycloudy_day, lightrainshowers_night, clearsky_polartwilight */
+    static int wxIcon(String c) {
+        if (c.contains("thunder")) return R.drawable.wx_storm;
+        if (c.contains("snow") || c.contains("sleet")) return R.drawable.wx_snow;
+        if (c.contains("rain")) return R.drawable.wx_rain;
+        if (c.startsWith("fog")) return R.drawable.wx_fog;
+        if (c.startsWith("clearsky")) return c.endsWith("_day") ? R.drawable.wx_clear : R.drawable.wx_night;
+        return R.drawable.wx_cloud;
     }
-    static String wxWord(int c) {
-        if (c == 0) return "Clear"; if (c <= 2) return "Partly cloudy"; if (c == 3) return "Cloudy";
-        if (c == 45 || c == 48) return "Fog"; if (c >= 51 && c <= 57) return "Drizzle"; if (c >= 61 && c <= 67) return "Rain";
-        if (c >= 71 && c <= 77) return "Snow"; if (c >= 80 && c <= 82) return "Showers"; if (c == 85 || c == 86) return "Snow showers";
-        if (c >= 95) return "Storm"; return "";
+    static String wxWord(String c) {
+        if (c.contains("thunder")) return "Thunder"; if (c.contains("sleet")) return "Sleet"; if (c.contains("snow")) return "Snow";
+        if (c.contains("showers")) return "Showers"; if (c.startsWith("heavyrain")) return "Heavy rain"; if (c.startsWith("lightrain")) return "Light rain"; if (c.contains("rain")) return "Rain";
+        if (c.startsWith("fog")) return "Fog"; if (c.startsWith("cloudy")) return "Cloudy"; if (c.startsWith("partlycloudy")) return "Partly cloudy"; if (c.startsWith("fair")) return "Fair";
+        if (c.startsWith("clearsky")) return "Clear"; return "";
     }
 
     /** "+8 h", "−2½ h" or "same time": home compared with the destination */

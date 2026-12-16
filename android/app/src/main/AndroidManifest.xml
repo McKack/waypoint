@@ -43,6 +43,9 @@
         </provider>
         <!-- Google Maps SDK key: from WP_MAPS_KEY at build time (a key restricted to this app's package and signing key) -->
         <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsKey}" />
+        <!-- Type an amount for a currency widget: a small dialog over the home screen -->
+        <activity android:name=".RateInput" android:exported="false" android:theme="@style/AppTheme.Input"
+            android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true" />
         <receiver android:name=".ClockWidget" android:label="Waypoint clock" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />
@@ -58,6 +61,14 @@
         <receiver android:name=".MapWidget" android:label="Waypoint map" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_map_info" />
+        </receiver>
+        <receiver android:name=".StayWidget" android:label="Waypoint stay" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stay_info" />
+        </receiver>
+        <receiver android:name=".PhraseWidget" android:label="Waypoint phrase of the day" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_phrase_info" />
         </receiver>
     </application>
 

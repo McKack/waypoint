@@ -1,6 +1,7 @@
 name: Android APK
 
-# Builds the Android app (Capacitor + widgets) on every push to the default branch and puts it on the
+# Builds the Android app (Capacitor + widgets) when asked (Run workflow, or a pushed commit whose message has [apk])
+# and puts it on the
 # "android" release, so the latest APK is always at
 # https://github.com/McKack/waypoint/releases/download/android/waypoint.apk
 # Signing key: repository secrets WP_KEYSTORE_B64 (base64 of the .jks) and WP_KEYSTORE_PASS. Always the same key,
@@ -20,6 +21,7 @@ concurrency:
 
 jobs:
   apk:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[apk]')
     runs-on: ubuntu-latest
     steps:
       - name: Check for the signing key

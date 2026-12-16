@@ -181,25 +181,45 @@ function setSnap(s, anim = true) {
   applySide();
   const nav = $('nav.bar'); if (nav) document.documentElement.style.setProperty('--navh', (innerHeight - nav.getBoundingClientRect().top + 8) + 'px');
 }
+// The panel drags from its handle, and from anywhere on its content like a bottom sheet: swiping up grows it until it's
+// full, swiping down at the top of the content shrinks it. Otherwise the content scrolls; sideways swipes go to chip rows.
 function attachPanelDrag() {
-  const p = $('#mpanel'), g = p && p.querySelector('[data-mgrab]'); if (!g) return;
+  const p = $('#mpanel'), g = p && p.querySelector('[data-mgrab]'), body = $('#mpbody'); if (!g) return;
   let y0 = null, h0 = 0, t0 = 0, moved = false;
-  g.addEventListener('pointerdown', e => { y0 = e.clientY; h0 = p.getBoundingClientRect().height; t0 = performance.now(); moved = false; p.classList.remove('anim'); g.setPointerCapture(e.pointerId); });
-  g.addEventListener('pointermove', e => {
-    if (y0 == null) return; const dy = e.clientY - y0; if (Math.abs(dy) > 5) moved = true; if (!moved) return;
+  const start = y => { y0 = y; h0 = p.getBoundingClientRect().height; t0 = performance.now(); moved = false; p.classList.remove('anim'); };
+  const move = y => {
+    const dy = y - y0; if (Math.abs(dy) > 5) moved = true; if (!moved) return;
     const h = Math.max(snapPx('hidden') * .9, Math.min(snapPx('full'), h0 - dy)); p.style.height = h + 'px'; document.documentElement.style.setProperty('--ph', h + 'px');
-  });
-  const end = e => {
-    if (y0 == null) return; const dy = e.clientY - y0, v = dy / Math.max(1, performance.now() - t0); y0 = null;
-    if (!moved) return setSnap(mSnap === 'hidden' ? 'peek' : mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek');
+  };
+  const end = (y, tap) => {
+    if (y0 == null) return; const dy = y - y0, v = dy / Math.max(1, performance.now() - t0); y0 = null;
+    if (!moved) { p.classList.add('anim'); return tap ? setSnap(mSnap === 'hidden' ? 'peek' : mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek') : setSnap(mSnap); }
     const h = p.getBoundingClientRect().height, order = ['hidden', 'peek', 'half', 'full'], hs = order.map(snapPx);
     let s = order[hs.reduce((bi, x, i) => Math.abs(x - h) < Math.abs(hs[bi] - h) ? i : bi, 0)];
     if (v < -.45) s = order.find((o, i) => hs[i] > h + 10) || 'full';
     else if (v > .45) s = [...order].reverse().find((o, i) => hs[order.length - 1 - i] < h - 10) || 'hidden';
     setSnap(s);
   };
-  g.addEventListener('pointerup', end); g.addEventListener('pointercancel', end);
+  g.addEventListener('pointerdown', e => { start(e.clientY); g.setPointerCapture(e.pointerId); });
+  g.addEventListener('pointermove', e => { if (y0 != null) move(e.clientY); });
+  g.addEventListener('pointerup', e => end(e.clientY, true)); g.addEventListener('pointercancel', e => end(e.clientY, false));
   g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSnap(mSnap === 'hidden' ? 'peek' : mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek'); } });
+  if (!body) return;
+  // Touch on the content: decide once the finger has moved 8 px whether this is a panel drag, a scroll or a sideways swipe
+  let tx = 0, ty = 0, mode = '';
+  body.addEventListener('touchstart', e => { if (desk() || e.touches.length > 1) return; const t = e.touches[0]; tx = t.clientX; ty = t.clientY; mode = ''; }, { passive: true });
+  body.addEventListener('touchmove', e => {
+    if (desk() || e.touches.length > 1) return; const t = e.touches[0], dx = t.clientX - tx, dy = t.clientY - ty;
+    if (!mode) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dx) > Math.abs(dy)) mode = 'x';
+      else if (dy < 0 ? mSnap !== 'full' : body.scrollTop <= 0) { mode = 'drag'; start(ty); moved = true; }
+      else mode = 'scroll';
+    }
+    if (mode === 'drag') { e.preventDefault(); move(t.clientY); }
+  }, { passive: false });
+  const tend = e => { if (mode === 'drag') { const t = e.changedTouches[0]; end(t ? t.clientY : y0, false); } mode = ''; };
+  body.addEventListener('touchend', tend); body.addEventListener('touchcancel', tend);
 }
 addEventListener('resize', () => { if (view === 'map' && $('#mpanel')) setSnap(mSnap, false); });
 
@@ -283,7 +303,7 @@ async function initBigMap() {
   bigMap.on('zoomend', onZoom);
   bigMap.on('moveend', gCopyright);
   bigMap.on('moveend', () => { if (!bigMap || !mMoved) return; const c = bigMap.getCenter(); store.set('map:' + trip.id, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: bigMap.getZoom() }); });
-  bigMap.on('click', e => { if (mOpen) { mOpen = false; mShow(); $('#mq')?.blur(); return; } if (mFor) dropPin(e.latlng); });
+  bigMap.on('click', e => { if (mOpen) { mOpen = false; mShow(); $('#mq')?.blur(); return; } if (mFor) dropPin(e.latlng); else tapPick(e.latlng, e.poi); });
   bigMap.on('contextmenu', e => dropPin(e.latlng));
   mapRefresh(); drawUser(); mShow();
   setTimeout(() => bigMap && bigMap.invalidateSize(), 60);
@@ -430,11 +450,40 @@ function dropPin(ll) {
   })();
   selectPlace(pl, false);
 }
+// A tap on the map: a Google place icon (app map) is used as it is; elsewhere the nearest named place within
+// about a finger's width (Nominatim, POIs only). Nothing there: close the open place, or drop a pin if none is open.
+let tapSeq = 0;
+async function tapPick(ll, poi) {
+  const seq = ++tapSeq, lat = +ll.lat.toFixed(6), lng = +ll.lng.toFixed(6);
+  if (poi && poi.name) {
+    const pl = { name: poi.name.replace(/\n/g, ' '), lat, lng, sub: 'Place', gpid: poi.placeId };
+    pl.details = (async () => {
+      try { const r = await osm('reverse', { lat, lon: lng, zoom: 18, addressdetails: 1, 'accept-language': 'en' }); if (r && r.osm_type) { pl.osm = r.osm_type[0].toUpperCase() + r.osm_id; pl.addr = osmAddr(r, 'en'); pl.fullAddr = true; } } catch {}
+      if (pl.osm) await placeDetails(pl);
+      pl.done = true; if (mSel === pl) renderPanel();
+    })();
+    return selectPlace(pl, false);
+  }
+  const z = bigMap ? bigMap.getZoom() : 16, reach = Math.max(12, 30 * 156543 * Math.cos(lat * Math.PI / 180) / 2 ** z);
+  let hit = null;
+  if (z >= 13) try {
+    const r = await osm('reverse', { lat, lon: lng, zoom: 18, layer: 'poi,railway,natural,manmade', addressdetails: 1, 'accept-language': 'en' });
+    if (r && r.name && !/^(information|bench|waste_basket|vending_machine|bicycle_parking|parking_entrance)$/.test(r.type) && distM({ lat, lng }, { lat: +r.lat, lng: +r.lon }) <= reach) hit = r;
+  } catch {}
+  if (seq !== tapSeq || view !== 'map') return;
+  if (hit) {
+    const pl = { name: hit.name, lat: +(+hit.lat).toFixed(6), lng: +(+hit.lon).toFixed(6), sub: cap(String(hit.type || hit.category || 'place').replace(/_/g, ' ')),
+      osm: hit.osm_type[0].toUpperCase() + hit.osm_id, addr: osmAddr(hit, 'en'), fullAddr: true };
+    pl.details = placeDetails(pl);
+    return selectPlace(pl, false);
+  }
+  if (mSel) closePlace(); else dropPin({ lat, lng });
+}
 const addrBlock = pl => `${pl.local ? `<div lang="${esc(trip.lang)}" style="font-size:19px;font-weight:650">${esc(pl.local)}</div>` : ''}
     ${pl.addr ? `<div>${esc(pl.addr)}</div>` : ''}${pl.addrLocal ? `<div lang="${esc(trip.lang)}" class="small muted">${esc(pl.addrLocal)}</div>` : ''}
     ${pl.details && !pl.done ? '<div class="row small muted" style="gap:8px"><div class="spin"></div>Getting the address…</div>' : ''}`;
 const dirUrl = (pl, from, mode) => `https://www.google.com/maps/dir/?api=1${from ? `&origin=${from.lat},${from.lng}` : ''}&destination=${pl.lat},${pl.lng}&travelmode=${mode === 'foot' ? 'walking' : mode === 'car' ? 'driving' : 'transit'}`;
-const gmapsUrl = pl => `https://www.google.com/maps/search/?api=1&query=${pl.lat},${pl.lng}`;
+const gmapsUrl = pl => pl.gpid ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pl.name)}&query_place_id=${encodeURIComponent(pl.gpid)}` : `https://www.google.com/maps/search/?api=1&query=${pl.lat},${pl.lng}`;
 function placeCardHTML(pl) {
   const o = origin(), d = o ? distM(o, pl) : null, it = matchItem(pl), fav = !!(it && it.fav), forIt = mFor && items.find(i => i.id === mFor);
   const when = it && it.cat === 'plan' && it.date ? labelYmd(it.date) + (it.time ? ', ' + it.time : '') : it && it.cat === 'stay' ? (n => Number.isFinite(n.i) ? `${dayLabel(n.i, itemTz(it))} → ${dayLabel(n.o, itemTz(it))}` : '')(norm(it)) : '';
@@ -455,23 +504,59 @@ function placeCardHTML(pl) {
     <div class="btns" style="margin-top:0">${it ? `${tripList().length > 1 ? `<button class="btn plain" data-padd>${ico('plus', 's')}Add to another trip</button>` : ''}${it.geo !== 'auto' && it.geo !== 'approx' ? `<button class="btn plain" data-pmove>${ico('pin', 's')}Move the pin</button>` : ''}` : ''}<a class="btn plain" href="${esc(gmapsUrl(pl))}" target="_blank" rel="noopener">${ico('ext', 's')}Google Maps</a>${pl.osm ? `<a class="btn plain" href="https://www.openstreetmap.org/${osmPath(pl.osm)}" target="_blank" rel="noopener">${ico('ext', 's')}OpenStreetMap</a>` : ''}</div>
   </div>`;
 }
-// ---- directions, drawn on the map: walking and driving routes from OSRM on the FOSSGIS servers (free, no key, OSM data).
-// There's no free transit routing, so Transit hands over to Google Maps.
+// ---- directions, drawn on the map. Walking and driving: OSRM on the FOSSGIS servers (free, no key, OSM data).
+// Public transport: Transitous (transitous.org, MOTIS; free, no key, community-run for non-commercial open-source apps).
 let mRoute = null;
 const ROUTERS = { foot: 'routed-foot', car: 'routed-car' };
+const durTxt = s => { const m = Math.max(1, Math.round(s / 60)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
+// Google's encoded polyline format (Transitous uses precision 6)
+function decodePoly(str, prec = 6) {
+  const f = 10 ** prec, out = []; let i = 0, lat = 0, lng = 0;
+  while (i < str.length) {
+    for (const k of [0, 1]) { let r = 0, sh = 0, b; do { b = str.charCodeAt(i++) - 63; r |= (b & 31) << sh; sh += 5; } while (b >= 32); const d = r & 1 ? ~(r >> 1) : r >> 1; if (k) lng += d; else lat += d; }
+    out.push([lat / f, lng / f]);
+  }
+  return out;
+}
+const legName = l => l.routeShortName || (l.routeLongName || '').replace(/\s*\(.*\)$/, '') || (l.mode === 'BUS' ? 'Bus' : 'Train');
+const legChip = l => l.mode === 'WALK' ? (l.duration >= 90 ? `<span class="leg walk">${ico('walk', 'xs')}${Math.round(l.duration / 60)}</span>` : '')
+  : `<span class="leg" style="${l.routeColor ? `background:#${esc(l.routeColor)};color:#${esc(l.routeTextColor || 'fff')}` : ''}">${ico(l.mode === 'BUS' ? 'bus' : 'train', 'xs')}${esc(legName(l))}</span>`;
+function itinHTML(it, i, sel) {
+  const tz = trip.tz, t0 = Date.parse(it.startTime), t1 = Date.parse(it.endTime);
+  const chips = it.legs.map(legChip).filter(Boolean).join(`<span class="muted">›</span>`);
+  const steps = sel ? `<ol class="steps">${it.legs.filter(l => l.mode !== 'WALK' || l.duration >= 90).map(l => l.mode === 'WALK'
+    ? `<li class="small muted">${ico('walk', 'xs')} Walk ${Math.round(l.duration / 60)} min${l.to && l.to.name && l.to.name !== 'END' ? ' to ' + esc(l.to.name) : ''}</li>`
+    : `<li><b>${hm(Date.parse(l.startTime), tz)}</b> ${esc(l.from.name)} → ${esc(l.to.name)}<span class="small muted"> · ${esc(legName(l))}${l.headsign ? ' towards ' + esc(l.headsign) : ''} · ${durTxt(l.duration)}${l.agencyName ? ' · ' + esc(l.agencyName) : ''}</span></li>`).join('')}</ol>` : '';
+  return `<button class="itin" data-pitin="${i}" aria-pressed="${sel}"><div class="row between"><b>${durTxt(it.duration)}</b><span class="small muted">${hm(t0, tz)} → ${hm(t1, tz)}${it.transfers ? ` · ${it.transfers} change${it.transfers > 1 ? 's' : ''}` : ''}</span></div><div class="legs">${chips}</div></button>${steps}`;
+}
 function routeHTML(pl) {
-  const r = mRoute, mins = r.dur != null ? Math.max(1, Math.round(r.dur / 60)) : 0;
-  const t = mins >= 60 ? `${Math.floor(mins / 60)} h ${mins % 60} min` : `${mins} min`;
-  return `<div class="card route"><div class="seg fit">${[['foot', 'Walk'], ['car', 'Drive']].map(([k, l]) => `<button data-pmode="${k}" aria-pressed="${r.mode === k}">${l}</button>`).join('')}<a class="segl" href="${esc(dirUrl(pl, r.from))}" target="_blank" rel="noopener">Transit ${ico('ext', 'xs')}</a></div>
-    ${r.busy ? '<div class="row small muted" style="gap:8px"><div class="spin"></div>Finding a route…</div>' : r.err ? `<p class="small muted" style="margin:0">${esc(r.err)}</p>` : `<div class="row between"><b style="font-size:20px">${t}</b><span class="small muted">${kmTxt(r.dist)} · from ${esc(r.fromName)}</span></div>`}
+  const r = mRoute;
+  const body = r.busy ? '<div class="row small muted" style="gap:8px"><div class="spin"></div>Finding a route…</div>'
+    : r.err ? `<p class="small muted" style="margin:0">${esc(r.err)}</p>`
+    : r.mode === 'transit' ? `<div class="itins">${r.itins.map((it, i) => itinHTML(it, i, i === r.pick)).join('')}</div><span class="small muted">From ${esc(r.fromName)}</span>`
+    : `<div class="row between"><b style="font-size:20px">${durTxt(r.dur)}</b><span class="small muted">${kmTxt(r.dist)} · from ${esc(r.fromName)}</span></div>`;
+  return `<div class="card route"><div class="seg fit">${[['transit', 'Transit'], ['foot', 'Walk'], ['car', 'Drive']].map(([k, l]) => `<button data-pmode="${k}" aria-pressed="${r.mode === k}">${l}</button>`).join('')}</div>
+    ${body}
     <div class="row between"><a class="btn plain" href="${esc(dirUrl(pl, r.from, r.mode))}" target="_blank" rel="noopener">${ico('ext', 's')}Step by step in Google Maps</a><button class="btn plain" data-proutex>Clear</button></div>
-    <p class="fine" style="margin:0">Route: OSRM by FOSSGIS · © OpenStreetMap contributors</p></div>`;
+    <p class="fine" style="margin:0">${r.mode === 'transit' ? 'Timetables: Transitous, from the operators’ open data' : 'Route: OSRM by FOSSGIS'} · © OpenStreetMap contributors</p></div>`;
 }
-function routeDraw(coords) {
+// segs: [{pts: [[lat, lng], …], color, walk}] or null
+function routeDraw(segs) {
   if (!bigMap) return;
-  if (bigMap.native) bigMap.setRoute(coords);
-  else if (routeLayer) { routeLayer.clearLayers(); if (coords) { L.polyline(coords, { color: '#fff', weight: 9, opacity: .9, interactive: false }).addTo(routeLayer); L.polyline(coords, { color: '#4b4fc9', weight: 5, opacity: .95, interactive: false }).addTo(routeLayer); } }
+  if (bigMap.native) return bigMap.setRoute(segs);
+  if (!routeLayer) return; routeLayer.clearLayers();
+  (segs || []).forEach(g => {
+    if (!g.walk) L.polyline(g.pts, { color: '#fff', weight: 9, opacity: .9, interactive: false }).addTo(routeLayer);
+    L.polyline(g.pts, { color: g.color || '#4b4fc9', weight: g.walk ? 4 : 5, opacity: .95, dashArray: g.walk ? '2 8' : null, lineCap: 'round', interactive: false }).addTo(routeLayer);
+  });
 }
+function routeFit(segs) {
+  const pts = segs.flatMap(g => g.pts); if (!pts.length) return; mMoved = true;
+  const dk = desk(), top = dk ? 32 : ($('.msearch')?.getBoundingClientRect().bottom || 180) + 16, bottom = dk ? 32 : snapPx(mSnap) + 24;
+  bigMap.fitBounds(pts, { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], animate: true });
+}
+const itinSegs = it => it.legs.map(l => ({ pts: l.legGeometry ? decodePoly(l.legGeometry.points, l.legGeometry.precision || 6) : [], walk: l.mode === 'WALK', color: l.mode === 'WALK' ? '#6b6f80' : l.routeColor ? '#' + l.routeColor : '#4b4fc9' })).filter(g => g.pts.length > 1);
+function routePick(i) { if (!mRoute || !mRoute.itins || !mRoute.itins[i]) return; mRoute.pick = i; const sg = itinSegs(mRoute.itins[i]); routeDraw(sg); routeFit(sg); renderPanel(); }
 function routeClear() { if (!mRoute) return; mRoute = null; routeDraw(null); }
 // Where to start: you (located in the last 15 minutes, or now), else where you're staying
 function routeFrom() {
@@ -485,18 +570,26 @@ function routeFrom() {
 async function routeTo(pl, mode) {
   const from = mRoute && mRoute.to === pl && mRoute.from ? { ...mRoute.from, name: mRoute.fromName } : await routeFrom();
   if (!from) { toast('Allow location, or add where you’re staying, to get directions'); return; }
-  if (!mode) mode = distM(from, pl) > 4000 ? 'car' : 'foot';
+  const d = distM(from, pl);
+  if (!mode) mode = d < 1200 ? 'foot' : 'transit';
   mRoute = { to: pl, mode, from: { lat: from.lat, lng: from.lng }, fromName: from.name, busy: true }; renderPanel();
+  const same = () => mRoute && mRoute.to === pl && mRoute.mode === mode;
   try {
+    if (mode === 'transit') {
+      const r = await fetch(`https://api.transitous.org/api/v5/plan?fromPlace=${from.lat},${from.lng}&toPlace=${pl.lat},${pl.lng}&time=${new Date().toISOString()}`);
+      const j = await r.json(); if (!same()) return;
+      const its = (j.itineraries || []).filter(it => it.legs.some(l => l.mode !== 'WALK')).slice(0, 4);
+      if (!its.length) throw new Error(d < 1500 ? 'walk' : 'none');
+      Object.assign(mRoute, { busy: false, itins: its, pick: 0 }); routePick(0); return;
+    }
     const r = await fetch(`https://routing.openstreetmap.de/${ROUTERS[mode]}/route/v1/driving/${from.lng},${from.lat};${pl.lng},${pl.lat}?overview=full&geometries=geojson`);
     const j = await r.json(), rt = j && j.routes && j.routes[0]; if (!rt) throw new Error(j && j.code || 'no route');
-    if (mRoute.to !== pl || mRoute.mode !== mode) return;
-    const coords = rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]);
-    Object.assign(mRoute, { busy: false, dur: rt.duration, dist: rt.distance, coords });
-    routeDraw(coords); mMoved = true;
-    const dk = desk(), top = dk ? 32 : ($('.msearch')?.getBoundingClientRect().bottom || 180) + 16, bottom = dk ? 32 : snapPx(mSnap) + 24;
-    bigMap.fitBounds(coords, { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], animate: true });
-  } catch { if (mRoute && mRoute.to === pl) Object.assign(mRoute, { busy: false, err: navigator.onLine === false ? 'You’re offline.' : 'No route found. Try the other mode, or Google Maps.' }); }
+    if (!same()) return;
+    const segs = [{ pts: rt.geometry.coordinates.map(([lng, lat]) => [lat, lng]) }];
+    Object.assign(mRoute, { busy: false, dur: rt.duration, dist: rt.distance }); routeDraw(segs); routeFit(segs);
+  } catch (e) {
+    if (same()) Object.assign(mRoute, { busy: false, err: navigator.onLine === false ? 'You’re offline.' : mode === 'transit' ? (e.message === 'walk' ? 'It’s quicker to walk.' : 'No public transport found here. Try Google Maps.') : 'No route found. Try another mode, or Google Maps.' });
+  }
   if (mSel === pl) renderPanel();
 }
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === '' || v === null ? undefined : v));

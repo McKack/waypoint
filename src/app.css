@@ -15,7 +15,7 @@
 --ok:light-dark(oklch(.5 .12 155),oklch(.8 .12 155));--okc:light-dark(oklch(.93 .05 155),oklch(.34 .06 155));
 --err:light-dark(oklch(.52 .19 25),oklch(.77 .14 25));--errc:light-dark(oklch(.94 .04 25),oklch(.34 .08 25));
 --warnc:light-dark(oklch(.94 .07 85),oklch(.36 .07 85));--on-warnc:light-dark(oklch(.38 .09 70),oklch(.93 .06 85));
---glass:light-dark(oklch(.99 .005 var(--h)/.62),oklch(.23 .022 var(--h)/.58));
+--glass:light-dark(oklch(.99 .005 var(--h)/.72),oklch(.23 .022 var(--h)/.7));
 --edge:light-dark(oklch(1 0 0/.9),oklch(1 0 0/.14));
 --lift:0 12px 34px -10px oklch(.2 .06 var(--h)/.32);--r:24px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
@@ -61,6 +61,14 @@ a.card,button.card{display:block;width:100%;text-align:start;border:0;text-decor
 .seg button{flex:1;border:0;background:none;min-height:40px;border-radius:999px;font-size:14px;font-weight:650;color:var(--ink2);transition:background .2s,color .2s}
 .seg .segl{flex:1;display:flex;align-items:center;justify-content:center;gap:4px;min-height:40px;border-radius:999px;font-size:14px;font-weight:650;color:var(--ink2);text-decoration:none}
 .card.route{display:grid;gap:10px}
+.itins{display:grid;gap:6px}
+.itin{display:grid;gap:6px;width:100%;text-align:start;font:inherit;color:inherit;background:var(--sf2);border:1px solid transparent;border-radius:16px;padding:10px 12px;cursor:pointer}
+.itin[aria-pressed=true]{border-color:var(--pri);background:var(--sf)}
+.legs{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.leg{display:inline-flex;align-items:center;gap:3px;padding:2px 7px;border-radius:7px;font-size:12px;font-weight:700;background:var(--pri);color:#fff}
+.leg.walk{background:none;color:var(--ink2);padding:2px 2px}
+.steps{margin:0 0 4px;padding:0 0 0 4px;list-style:none;display:grid;gap:6px;font-size:14px}
+.steps li{border-inline-start:3px solid var(--line);padding-inline-start:10px}
 .seg button[aria-pressed=true]{background:var(--sf);color:var(--ink);box-shadow:0 1px 3px oklch(0 0 0/.14),inset 0 1px 0 var(--edge)}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 6px;scrollbar-width:none}
 .chips::-webkit-scrollbar{display:none}

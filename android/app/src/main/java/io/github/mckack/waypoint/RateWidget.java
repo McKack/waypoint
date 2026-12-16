@@ -17,7 +17,7 @@ import org.json.JSONObject;
 
 /**
  * One conversion between the trip currency and the home currency, at the daily ECB rate (Frankfurter, free, no key).
- * Tap the left amount to step through round amounts; the middle button swaps the two sides.
+ * Tap the left amount to type any amount (RateInput); the middle button swaps the two sides.
  * The app sends the rate whenever it opens; the widget also fetches it itself at most once a day.
  */
 public class RateWidget extends AppWidgetProvider {
@@ -47,18 +47,22 @@ public class RateWidget extends AppWidgetProvider {
         }).start();
     }
 
-    static final String SWAP = "io.github.mckack.waypoint.RATE_SWAP", STEP = "io.github.mckack.waypoint.RATE_STEP";
-    /** Round amounts to step through: 1, 2, 5, 10, 20, 50 and 100 times a base that suits the currency (¥1,000 or 10 kr) */
-    static final int[] STEPS = { 1, 2, 5, 10, 20, 50, 100 };
+    static final String SWAP = "io.github.mckack.waypoint.RATE_SWAP";
+
+    /** The amount typed for this widget and side, else a round amount that suits the currency (¥1,000 or 10 kr) */
+    static double amount(Context c, int id, double r) {
+        SharedPreferences p = WidgetData.prefs(c);
+        float a = p.getFloat("amt_" + id + (p.getBoolean("swap_" + id, false) ? "s" : ""), 0);
+        return a > 0 ? a : Math.pow(10, Math.max(0, Math.round(Math.log10(1 / r)) + 2));
+    }
 
     @Override
     public void onReceive(Context c, Intent i) {
         String a = i.getAction();
         int id = i.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
-        if (id != -1 && (SWAP.equals(a) || STEP.equals(a))) {
+        if (id != -1 && SWAP.equals(a)) {
             SharedPreferences p = WidgetData.prefs(c);
-            if (SWAP.equals(a)) p.edit().putBoolean("swap_" + id, !p.getBoolean("swap_" + id, false)).putInt("step_" + id, 0).apply();
-            else p.edit().putInt("step_" + id, (p.getInt("step_" + id, 0) + 1) % STEPS.length).apply();
+            p.edit().putBoolean("swap_" + id, !p.getBoolean("swap_" + id, false)).apply();
             draw(c, AppWidgetManager.getInstance(c), new int[] { id });
             return;
         }
@@ -68,7 +72,7 @@ public class RateWidget extends AppWidgetProvider {
     @Override
     public void onDeleted(Context c, int[] ids) {
         SharedPreferences.Editor e = WidgetData.prefs(c).edit();
-        for (int id : ids) e.remove("swap_" + id).remove("step_" + id);
+        for (int id : ids) e.remove("swap_" + id).remove("amt_" + id).remove("amt_" + id + "s");
         e.apply();
     }
 
@@ -89,17 +93,17 @@ public class RateWidget extends AppWidgetProvider {
                 m.updateAppWidget(id, v); continue;
             }
             boolean sw = p.getBoolean("swap_" + id, false);
-            int step = p.getInt("step_" + id, 0) % STEPS.length;
             // left = the currency you count in (trip currency unless swapped); r = how much of the right one 1 of the left buys
             double r = sw ? 1 / rate : rate;
-            double base = Math.pow(10, Math.max(0, Math.round(Math.log10(1 / r)) + 2));
-            double amt = base * STEPS[step];
+            double amt = amount(c, id, r);
             v.setTextViewText(R.id.amt1, money(sw ? hs : sym, amt));
             v.setTextViewText(R.id.code1, (sw ? home : cur));
             v.setTextViewText(R.id.amt2, money(sw ? sym : hs, amt * r));
             String date = d.optString("rateDate", "");
             v.setTextViewText(R.id.code2, (sw ? cur : home) + (date.length() >= 10 ? " · " + date.substring(8, 10) + "/" + date.substring(5, 7) : ""));
-            v.setOnClickPendingIntent(R.id.left, act(c, STEP, id));
+            Intent in = new Intent(c, RateInput.class).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+            v.setOnClickPendingIntent(R.id.left, PendingIntent.getActivity(c, 7000 + id, in, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
             v.setOnClickPendingIntent(R.id.swap, act(c, SWAP, id));
             v.setOnClickPendingIntent(R.id.right, ClockWidget.openApp(c, 2, "io.github.mckack.waypoint://open?view=money"));
             m.updateAppWidget(id, v);
@@ -108,7 +112,7 @@ public class RateWidget extends AppWidgetProvider {
 
     static PendingIntent act(Context c, String action, int id) {
         Intent i = new Intent(c, RateWidget.class).setAction(action).putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id);
-        return PendingIntent.getBroadcast(c, id * 2 + (SWAP.equals(action) ? 1 : 0), i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        return PendingIntent.getBroadcast(c, id * 2 + 1, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
     /** ¥1,000 / €10 / $5.50, but 69 kr / 120 Kč for symbols made of letters */

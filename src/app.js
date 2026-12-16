@@ -305,8 +305,47 @@ V.money = () => {
   let sub = '', body = '';
     sub = `Convert ${trip.cur} to ${trip.home}. 1 ${trip.cur} = ${fmtRate(rate())} ${trip.home}: ${fxLine()}. You can set your card’s own rate in Settings.`;
     body = `<article class="card conv"><label class="small muted" for="amt">Amount in ${esc(trip.cur)}</label><input id="amt" inputmode="decimal" autocomplete="off" value="${esc(store.get('amt', '1000'))}"><div><span class="small muted">≈ ${esc(trip.home)}</span><div class="out" id="amtout">${esc(conv(store.get('amt', '1000')))}</div></div><div class="small muted">1 ${esc(trip.curSym)} = ${rate()} ${esc(trip.home)}</div></article><div class="qt" id="qt" style="margin-top:12px">${qtable()}</div>`;
-  return `<h1>Money ${info(esc(sub))}</h1><div data-nojw>${body}</div>`;
+  return `<h1>Money ${info(esc(sub))}</h1><div data-nojw>${body}</div>${expensesHTML()}`;
 };
+// ---- expenses: amounts in the trip currency or the home currency; totals in both
+const EXP_KIND = Object.fromEntries(CATS.expense.fields.find(f => f[0] === 'kind')[3]);
+const fmtN = n => (n < 10 ? n.toFixed(2) : Math.round(n).toLocaleString('en'));
+const expTxt = x => x.amount == null ? '' : x.cur === trip.home && trip.home !== trip.cur ? `${fmtN(+x.amount)} ${trip.homeSym || trip.home}` : (x.cur && x.cur !== trip.cur ? `${fmtN(+x.amount)} ${x.cur}` : fmtL(+x.amount));
+const expLocal = x => !Number.isFinite(+x.amount) ? null : !x.cur || x.cur === trip.cur ? +x.amount : x.cur === trip.home ? +x.amount / rate() : null;
+function expensesHTML() {
+  const ex = items.filter(x => x.cat === 'expense').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const loc = ex.map(expLocal).filter(v => v != null), tot = loc.reduce((a, b) => a + b, 0), other = ex.filter(x => expLocal(x) == null && x.amount != null);
+  const by = {}; ex.forEach(x => { const v = expLocal(x); if (v != null) by[x.kind || 'other'] = (by[x.kind || 'other'] || 0) + v; });
+  const amt = x => x.cur === trip.home && trip.home !== trip.cur || x.cur && x.cur !== trip.cur ? esc(expTxt(x)) : price(x.amount, 0, '', true);
+  return `<h2>Expenses ${info('Add a receipt photo and Waypoint reads the total with your assistant’s free OpenRouter models, or type the amount. Totals use today’s rate.')}</h2>
+  <div class="card stack">
+    ${ex.length ? `<div class="row between" style="align-items:baseline"><div><div class="small muted">Total</div><div style="font-size:26px;font-weight:700">${price(Math.round(tot), 0, '', true)}</div></div>${trip.cur !== trip.home ? `<div style="text-align:right"><div class="small muted">In ${esc(trip.home)}</div><div style="font-size:19px;font-weight:650">${esc(fmtH(tot))}</div></div>` : ''}</div>
+    ${Object.keys(by).length > 1 ? `<div class="row wrap" style="gap:6px">${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="chip">${esc(EXP_KIND[k] || 'Other')} ${esc(fmtL(Math.round(v)))}</span>`).join('')}</div>` : ''}
+    ${other.length ? `<p class="fine" style="margin:0">Not in the total: ${other.map(x => esc(expTxt(x))).join(', ')}</p>` : ''}
+    <div class="list">${ex.map(x => `<button class="li" data-open="${esc(x.id)}"><span class="tone">${ico('receipt', 's')}</span><span><b>${esc(x.name || 'Expense')}</b><span>${esc([x.date ? labelYmd(x.date) : '', EXP_KIND[x.kind] || ''].filter(Boolean).join(' · '))}${x.photos && x.photos.length ? ' · photo' : ''}</span></span><b class="small" style="white-space:nowrap">${amt(x)}</b></button>`).join('')}</div>` : '<p class="small muted" style="margin:0">No expenses yet.</p>'}
+    <div class="btns"><label class="btn fill">${ico('camera', 's')}Receipt photo<input type="file" accept="image/*" data-receipt hidden></label><button class="btn" data-new="expense">${ico('plus', 's')}Type it in</button></div>
+  </div>`;
+}
+async function receiptPhoto(file) {
+  openSheet('Getting the photo ready', '<div class="row"><div class="spin"></div><span>One moment…</span></div>');
+  let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that photo', '<p>Try another photo.</p>'); }
+  pending = { blob, url: URL.createObjectURL(blob), target: '' }; scanReceipt();
+}
+async function scanReceipt() {
+  const p = pending; if (!p) return;
+  openSheet('Reading the receipt', `<img class="preview" src="${p.url}" alt=""><div class="row" style="margin-top:14px"><div class="spin"></div><span>Looking for the total…</span></div>`);
+  const today = ymd(Date.now(), trip.tz);
+  const v = await visionJSON(`You read one photo of a receipt or bill from a trip (local currency ${trip.cur}, home currency ${trip.home}; today is ${today}).
+Return only JSON: {"shop":string|null,"what":string|null,"total":number|null,"currency":"ISO 4217 code"|null,"date":"YYYY-MM-DD"|null,"kind":"food|transport|stay|fun|shop|other"}
+"total" is the final amount paid, tax included (合計, お会計, お支払, TOTAL), as a plain number without separators. "what" is a short English description, 1 to 3 words. Use null for anything you can't see; never guess.`, p.blob).catch(() => ({ err: 'Couldn’t read the photo this time.' }));
+  if (pending !== p) return;
+  const ph = await uploadPhoto(p.blob); pending = null;
+  const e = v && !v.err ? v : {}, total = +String(e.total ?? '').replace(/[^\d.]/g, '');
+  const cur = typeof e.currency === 'string' && /^[A-Z]{3}$/.test(e.currency.toUpperCase()) ? e.currency.toUpperCase() : trip.cur;
+  openEditor('expense', null, { name: [e.what, e.shop].filter(Boolean).join(', ').slice(0, 60) || '', amount: Number.isFinite(total) && total > 0 ? total : '', cur, date: /^\d{4}-\d\d-\d\d$/.test(e.date || '') ? e.date : today, kind: EXP_KIND[e.kind] ? e.kind : 'other', photos: ph ? [ph] : undefined });
+  const f = $('#edform');
+  if (f) f.insertAdjacentHTML('afterbegin', `<img class="preview" src="${p.url}" alt="Receipt" style="max-height:160px">${v && v.err ? `<div class="warnbox">${ico('alert', 's')}<span>${esc(v.err)} Type the amount yourself.</span></div>` : '<p class="small muted" style="margin:0">Check the amount, then save.</p>'}`);
+}
 // Learn (flashcards)
 const isJa = () => String(trip.lang || '').startsWith('ja');
 // Two decks: kana and kanji. Carry over progress from the old per-script decks once.
@@ -444,6 +483,7 @@ function detailHTML(x) {
   if (x.cat === 'place') rows.push(['Area', x.area], ['Address', x.addr], ['In Japanese', x.addrLocal], ['Station', x.near], ['Why', x.why], ['When', x.when]);
   if (x.cat === 'task') rows.push(['Due', x.due ? labelYmd(x.due) : ''], ['Who', people.find(p => p.id === x.who)?.short || 'Everyone'], ['Status', x.done ? 'Done' : 'Open']);
   if (x.cat === 'note') rows.push(['', x.text]);
+  if (x.cat === 'expense') rows.push(['Amount', expTxt(x)], ['Date', x.date ? labelYmd(x.date) : ''], ['Type', EXP_KIND[x.kind] || '']);
   const loc = x.cat === 'stay' ? (x.name + ', ' + (x.addr || '')) : x.place || (x.cat === 'place' ? x.name + ' ' + (x.area || '') : '');
   const canCal = mcp && ['flight', 'stay', 'plan', 'task'].includes(x.cat) && (x.cat !== 'plan' || x.date) && (x.cat !== 'task' || x.due);
   return `<div class="stack">
@@ -478,6 +518,7 @@ function fieldHTML([k, label, type, opt], o, ctxTz) {
   const v = o[k] ?? '';
   if (type === 'textarea') return `<label>${esc(label)}<textarea name="${k}">${esc(v)}</textarea></label>`;
   if (type === 'select') return `<label>${esc(label)}<select name="${k}">${opt.map(([a, b]) => `<option value="${esc(a)}"${a === v ? ' selected' : ''}>${esc(b)}</option>`).join('')}</select></label>`;
+  if (type === 'cur') { const cs = [...new Set([trip.cur, trip.home, v].filter(Boolean))]; return `<label>${esc(label)}<select name="${k}">${cs.map(c => `<option${c === (v || trip.cur) ? ' selected' : ''}>${esc(c)}</option>`).join('')}</select></label>`; }
   if (type === 'who') return `<label>${esc(label)}<select name="${k}"><option value="">Everyone</option>${people.map(p => `<option value="${esc(p.id)}"${p.id === v ? ' selected' : ''}>${esc(p.short || p.name)}</option>`).join('')}</select></label>`;
   if (type === 'multi') return `<fieldset><legend>${esc(label)}</legend><div class="opt">${Object.entries(opt).map(([a, b]) => `<label><input type="checkbox" name="${k}" value="${a}"${(v || []).includes(a) ? ' checked' : ''}>${esc(b[0])}</label>`).join('')}</div></fieldset>`;
   if (type === 'codes') { const rows = (v && v.length ? v : [{ l: '', c: '' }]); return `<fieldset><legend>${esc(label)}</legend><div class="stack" data-codes>${rows.map(r => codeRow(r)).join('')}</div><button type="button" class="btn plain" data-addcode style="justify-self:start">${ico('plus', 's')}Add code</button></fieldset>`; }
@@ -486,7 +527,9 @@ function fieldHTML([k, label, type, opt], o, ctxTz) {
   return `<label>${esc(label)}<input type="${t}" name="${k}" value="${esc(v)}"${type === 'iata' ? ' maxlength="4" autocapitalize="characters" style="text-transform:uppercase"' : ''}${type === 'num' ? ' inputmode="decimal" step="any"' : ''}${opt && type !== 'num' ? ` placeholder="${esc(opt)}"` : ''}></label>`;
 }
 const codeRow = r => `<div class="coderow"><input name="code-l" placeholder="Label" value="${esc(r.l || '')}"><input name="code-c" placeholder="Code" value="${esc(r.c || '')}"><button type="button" class="ib" data-rmcode aria-label="Remove">${ico('x', 's')}</button></div>`;
+let edPreset = null;
 function openEditor(cat, id, preset = {}) {
+  edPreset = id ? null : preset;
   const o = id ? clone(items.find(i => i.id === id) || {}) : { cat, ...preset };
   const fields = CATS[o.cat || cat].fields;
   openSheet(`${id ? 'Edit' : 'New'} ${CATS[o.cat || cat].one}`, `<form class="fm" id="edform" data-cat="${esc(o.cat || cat)}" data-id="${esc(id || '')}">${fields.map(f => fieldHTML(f, o, itemTz(o))).join('')}
@@ -734,16 +777,13 @@ async function decodeQR(blob) {
 }
 let sample = null;
 async function extractInfo(blob) {
-  try { sample = sample || (window.claude && await window.claude.use('sample')); } catch { sample = null; }
-  if (!sample) return { err: 'Reading text from photos isn’t available in this view.' };
-  try { const lim = sample.limits ? await sample.limits() : null; if (lim && lim.images === false) return { err: 'Reading photos isn’t available here.' }; } catch {}
   const M = model();
   const prompt = `You read one photo of a travel document: a ticket, booking confirmation, boarding pass, e-ticket screenshot, QR ticket, receipt or sign. The traveller is on a trip to ${trip.name} (${trip.place}) from ${ymd(M.start, trip.homeTz)} to ${ymd(M.end, trip.homeTz)}; local currency ${trip.cur}.
 Return only JSON with this shape (use null for anything not visible; never guess codes or dates):
 {"category":"flight|stay|plan|place|note","title":string|null,"date":"YYYY-MM-DD"|null,"time":"HH:MM"|null,"endDate":"YYYY-MM-DD"|null,"endTime":"HH:MM"|null,"place":string|null,"address":string|null,"price":number|null,"currency":string|null,"codes":[{"label":string,"code":string}],"flight":{"no":string,"from":"IATA","to":"IATA","dep":"YYYY-MM-DDTHH:MM","arr":"YYYY-MM-DDTHH:MM"}|null,"notes":string|null}
 Use "plan" for event, museum, tour, transport or attraction tickets. Times are local to the place. Codes are booking references, ticket numbers, confirmation numbers or seat info, copied exactly.`;
-  try { const v = sample.json ? await sample.json(prompt, { images: [blob], modelTier: 'default' }) : JSON.parse((await sample(prompt, { images: [blob] })).text); return v && typeof v === 'object' ? v : { err: 'Nothing readable found.' }; }
-  catch (e) { return { err: e && e.code === 'not_granted' ? 'Photo reading needs your permission in Claude.' : e && e.code === 'rate_limited' ? 'Too many photo reads just now. Try again in a minute.' : 'Couldn’t read the photo this time.' }; }
+  const v = await visionJSON(prompt, blob);
+  return v && typeof v === 'object' ? v : { err: 'Nothing readable found.' };
 }
 async function uploadPhoto(blob) {
   let assets = null; try { assets = window.claude && await window.claude.use('assets'); } catch {}
@@ -767,6 +807,7 @@ async function handlePhoto(file, targetId) {
   const pre = `<img class="preview" src="${pending.url}" alt="Your photo">`;
   if (targetId) return openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px"><button class="choice" data-scan="qr">${ico('qr')}<span><b>The QR code for this entry</b><span>Waypoint reads the code and shows it big at the gate</span></span></button><button class="choice" data-scan="photo">${ico('image')}<span><b>A photo for this entry</b><span>Keep the picture with it</span></span></button></div>`);
   openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px">
+    <button class="choice" data-scan="receipt">${ico('receipt')}<span><b>A receipt</b><span>Add it to your expenses with the amount it shows</span></span></button>
     <button class="choice" data-scan="new">${ico('ticket')}<span><b>A new ticket or booking</b><span>Read the details and the QR code, then you check them</span></span></button>
     <button class="choice" data-scan="qr">${ico('qr')}<span><b>QR code for something already added</b><span>Attach it to an entry</span></span></button>
     <button class="choice" data-scan="photo">${ico('image')}<span><b>Photo for something already added</b><span>Keep the picture with an entry</span></span></button>
@@ -1013,7 +1054,7 @@ const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png
   <p class="fine">Without Google, everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p>
   <p class="fine"><a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a></p></section>`;
 function render(keepScroll) {
-  popClose(); fxRefresh(); widgetSync();
+  popClose(); fxRefresh(); wxRefresh(); widgetSync();
   const isBlank = blank(); document.documentElement.classList.toggle('blank', isBlank);
   if (isBlank) {
     if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; gLogo = null; gAttr = ''; }
@@ -1021,7 +1062,7 @@ function render(keepScroll) {
     if (!$('#main .welcome')) $('#main').innerHTML = welcomeHTML(); dirty = false; return;
   }
   const M = model(), y = scrollY;
-  const head = () => { $('#tripchip').textContent = trip.name; $('#clock').textContent = `${trip.place || trip.name} ${hm(Date.now(), trip.tz)}`; };
+  const head = () => { $('#tripchip').textContent = trip.name; headClock(); };
   if (view === 'map' && keepScroll && $('#mpanel')) { head(); mapRefresh(); renderPanel(); if (mOpen) mShow(); dirty = false; return; }
   if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; gLogo = null; gAttr = ''; }
   document.documentElement.classList.toggle('mapmode', view === 'map'); if (view !== 'map') document.documentElement.classList.remove('mhide');
@@ -1052,7 +1093,7 @@ addEventListener('scroll', () => {
 document.addEventListener('focusin', e => { if (e.target.matches?.('input,textarea,select')) return; bars(false); });
 document.addEventListener('focusout', () => setTimeout(() => { if (dirty && !editing() && !($('#sheet').open && $('#sheet form'))) render(true); }, 50));
 $('#sheet').addEventListener('close', () => { if (dirty) render(true); });
-setInterval(() => { if (document.hidden) return; $('#clock').textContent = `${trip.place} ${hm(Date.now(), trip.tz)}`; if (['map', 'plan'].includes(view)) safeRender(); }, 60000);
+setInterval(() => { if (document.hidden) return; headClock(); wxRefresh(); if (['map', 'plan'].includes(view)) safeRender(); }, 60000);
 
 // ============ EVENTS ============
 function speak(text) {
@@ -1061,13 +1102,14 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-hs],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-gsetup],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
+const ACT = '[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-gsetup],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
   const d = t.dataset;
   if (d.hs != null) return hsStep(t);
   if (d.mhide != null) return togglePanel();
+  if (d.wx != null) { if (popAnchor === t) return popClose(); wxRefresh(); return popOpen(t, wxPopHTML()); }
   if (d.gconnect != null) return gConnect();
   if (d.gsync != null) return gSync(true);
   if (d.gsetup != null) { loadScript(GIS).catch(() => {}); return openSheet('Google client ID', gSetupHTML()); }
@@ -1101,7 +1143,7 @@ document.addEventListener('click', async e => {
   else if (d.foodcard != null) openSheet('Food card', `<p class="small muted" style="margin-top:0">Show this to restaurant staff.</p><div class="stack">${foodCards()}</div>`);
   else if (d.add != null) addSheet();
   else if (d.addto) addSheet(d.addto);
-  else if (d.new) { pending = null; openEditor(d.new); }
+  else if (d.new) { pending = null; openEditor(d.new, null, d.new === 'expense' ? { date: ymd(Date.now(), trip.tz), cur: trip.cur } : {}); }
   else if (d.edit) { const x = items.find(i => i.id === d.edit); if (x) openEditor(x.cat, x.id); }
   else if (d.del) { const x = items.find(i => i.id === d.del); confirmBox(`Delete “${x?.no || x?.name}”?${x?.cal ? ' It will also be removed from Google Calendar.' : ''}`, 'Delete', `data-delok="${esc(d.del)}"`); }
   else if (d.delok) { const x = items.find(i => i.id === d.delok); if (x && x.cal && mcp) { try { await mcp.callTool(CAL, 'delete_event', { eventId: x.cal }); mcp.invalidate(CAL, 'list_events').catch(() => {}); } catch { toast('Removed here. The calendar event may still exist.'); } } await deleteItem(d.delok); closeSheet(); toast('Deleted'); }
@@ -1113,7 +1155,7 @@ document.addEventListener('click', async e => {
   else if (d.calup) calAction('up', d.calup);
   else if (d.caldel) calAction('del', d.caldel);
   else if (d.import) importEvent(d.import);
-  else if (d.scan) { if (!pending) return; if (d.scan === 'new') scanNew(); else if (d.scan === 'note') { pending.forNew = true; const ph = await uploadPhoto(pending.blob); const it = { id: uid(), cat: 'note', name: 'Photo ' + labelYmd(ymd(Date.now(), trip.tz)) }; if (ph) it.photos = [ph]; await saveItem(it, true); openEditor('note', it.id); } else if (pending.target) attach(d.scan, pending.target); else pickEntry(d.scan); }
+  else if (d.scan) { if (!pending) return; if (d.scan === 'new') scanNew(); else if (d.scan === 'receipt') scanReceipt(); else if (d.scan === 'note') { pending.forNew = true; const ph = await uploadPhoto(pending.blob); const it = { id: uid(), cat: 'note', name: 'Photo ' + labelYmd(ymd(Date.now(), trip.tz)) }; if (ph) it.photos = [ph]; await saveItem(it, true); openEditor('note', it.id); } else if (pending.target) attach(d.scan, pending.target); else pickEntry(d.scan); }
   else if (d.pick) attach(d.mode, d.pick);
   else if (d.addcode != null) t.previousElementSibling.insertAdjacentHTML('beforeend', codeRow({}));
   else if (d.rmcode != null) t.closest('.coderow').remove();
@@ -1150,6 +1192,7 @@ document.addEventListener('click', async e => {
   else if (d.pdriver != null) placeDriver();
   else if (d.proute != null) { if (mRoute && mRoute.to === mSel) { routeClear(); renderPanel(); } else if (mSel) routeTo(mSel); }
   else if (d.pmode) { if (mSel) routeTo(mSel, d.pmode); }
+  else if (d.pitin != null) routePick(+d.pitin);
   else if (d.proutex != null) { routeClear(); renderPanel(); }
   else if (d.mapgo) mapGo(d.mapgo);
   else if (d.tripsheet) tripSheet(d.tripsheet);
@@ -1168,6 +1211,7 @@ document.addEventListener('change', e => {
   if (t.matches('[data-plkind]')) t.form.querySelectorAll('[data-plk]').forEach(x => x.hidden = x.dataset.plk !== t.value);
   if (t.matches('[data-importfile]')) { const f = t.files && t.files[0]; if (f) readTripFile(f); t.value = ''; }
   if (t.matches('[data-gopt]')) { store.set('g:' + t.dataset.gopt + 'On', t.checked); gSchedule(500); }
+  if (t.matches('[data-receipt]')) { const f = t.files && t.files[0]; if (f) receiptPhoto(f); t.value = ''; }
   if (t.matches('[data-photo]')) { const f = t.files && t.files[0]; if (f) handlePhoto(f, t.dataset.target); t.value = ''; }
   if (t.name === 'aiprov') { AI.prov = t.value; store.set('ai:prov', t.value); if (t.value === 'openrouter' && AI.or.key && !AI.or.models.length) orModels(); render(true); }
   if (t.matches('[data-ormodel]')) { AI.or.model = t.value; store.set('ai:or:model', t.value); }
@@ -1189,7 +1233,7 @@ document.addEventListener('submit', async e => {
     const cat = f.dataset.cat, id = f.dataset.id, baseItem = id ? clone(items.find(i => i.id === id) || {}) : { id: uid(), cat };
     const o = readForm(f, CATS[cat].fields, { ...baseItem, id: baseItem.id || uid(), cat });
     if (CATS[cat].fields.some(x => x[2] === 'codes') && !o.codes) delete o.codes;
-    if (o.qr === undefined && baseItem.qr) o.qr = baseItem.qr; if (baseItem.photos) o.photos = baseItem.photos; if (baseItem.cal) o.cal = baseItem.cal;
+    if (o.qr === undefined && baseItem.qr) o.qr = baseItem.qr; if (baseItem.photos) o.photos = baseItem.photos; else if (!id && edPreset && edPreset.photos) o.photos = edPreset.photos; if (baseItem.cal) o.cal = baseItem.cal;
     closeSheet(); await saveItem(o);
     if (o.cal && mcp && toCal(o)) calAction('up', o.id);
   }
