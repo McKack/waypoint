@@ -169,17 +169,27 @@ function togglePanel(show = panelHidden()) {
   if (desk()) { store.set('mSideHide', !show); applySide(); }
   else setSnap(show ? (mSnap === 'hidden' ? 'peek' : mSnap) : 'hidden');
 }
+// Space the bottom nav takes, measured from its layout (not its position: it slides away on scroll, and that mustn't change the panel)
+const navSpace = () => { const nav = $('nav.bar'); if (!nav) return 90; return nav.offsetHeight + (parseFloat(getComputedStyle(nav).bottom) || 0); };
 function snapPx(s) {
-  const H = innerHeight, nav = $('nav.bar'), navH = nav ? H - nav.getBoundingClientRect().top : 90, top = ($('#top')?.getBoundingClientRect().bottom || 60);
+  const H = innerHeight, navH = navSpace(), top = ($('#top')?.offsetHeight || 60) + 4;
   return Math.round(s === 'full' ? H - top : s === 'half' ? Math.max(H * .56, navH + 300) : s === 'hidden' ? navH + 30 : Math.min(navH + 190, H * .46));
 }
 function setSnap(s, anim = true) {
   mSnap = s; store.set('mSnap', s);
   const p = $('#mpanel'); if (!p) return;
   const h = snapPx(s); p.classList.toggle('anim', anim); p.style.height = h + 'px'; p.dataset.snap = s;
-  document.documentElement.style.setProperty('--ph', h + 'px');
+  document.documentElement.style.setProperty('--ph', h + 'px'); panelChrome(h);
   applySide();
-  const nav = $('nav.bar'); if (nav) document.documentElement.style.setProperty('--navh', (innerHeight - nav.getBoundingClientRect().top + 8) + 'px');
+  document.documentElement.style.setProperty('--navh', (navSpace() + 16) + 'px');
+}
+// As the panel grows, what floats over the map gets out of its way: the side buttons fade once they'd reach the search bar,
+// and the search bar and filter chips slide up out of sight once the panel would cover them
+function panelChrome(h) {
+  const de = document.documentElement; if (desk()) { de.classList.remove('mside-off', 'msearch-off'); return; }
+  const top = innerHeight - h, sb = $('.msearch'), side = $('.mside'), sBottom = sb ? sb.offsetTop + sb.offsetHeight : 180;
+  de.classList.toggle('mside-off', top - 30 - (side ? side.offsetHeight : 200) < sBottom + 8);
+  de.classList.toggle('msearch-off', top < sBottom + 12);
 }
 // The panel drags from its handle, and from anywhere on its content like a bottom sheet: swiping up grows it until it's
 // full, swiping down at the top of the content shrinks it. Otherwise the content scrolls; sideways swipes go to chip rows.
@@ -189,7 +199,7 @@ function attachPanelDrag() {
   const start = y => { y0 = y; h0 = p.getBoundingClientRect().height; t0 = performance.now(); moved = false; p.classList.remove('anim'); };
   const move = y => {
     const dy = y - y0; if (Math.abs(dy) > 5) moved = true; if (!moved) return;
-    const h = Math.max(snapPx('hidden') * .9, Math.min(snapPx('full'), h0 - dy)); p.style.height = h + 'px'; document.documentElement.style.setProperty('--ph', h + 'px');
+    const h = Math.max(snapPx('hidden') * .9, Math.min(snapPx('full'), h0 - dy)); p.style.height = h + 'px'; document.documentElement.style.setProperty('--ph', h + 'px'); panelChrome(h);
   };
   const end = (y, tap) => {
     if (y0 == null) return; const dy = y - y0, v = dy / Math.max(1, performance.now() - t0); y0 = null;
@@ -546,7 +556,7 @@ async function placeDetails(pl) {
     if (!pl.fullAddr) { const en = await osm('lookup', { osm_ids: pl.osm, addressdetails: 1, extratags: 1, 'accept-language': 'en' }); if (en && en[0]) { pl.tags = en[0].extratags || {}; const full = osmAddr(en[0], 'en'); if (full && (!pl.addr || full.length > pl.addr.length)) pl.addr = full; } }
     if (lang !== 'en' && !pl.addrLocal) {
       const lo = await osm('lookup', { osm_ids: pl.osm, addressdetails: 1, 'accept-language': lang });
-      if (lo && lo[0]) { if (lo[0].name && lo[0].name !== pl.name) pl.local = pl.local || lo[0].name; const al = osmAddr(lo[0], lang); if (al && al !== pl.addr) pl.addrLocal = al; }
+      if (lo && lo[0]) { if (lo[0].name && lo[0].name !== pl.name && !pl.own) pl.local = pl.local || lo[0].name; const al = osmAddr(lo[0], lang); if (al && al !== pl.addr) pl.addrLocal = al; }
     }
   } catch {}
   pl.done = true;
@@ -572,7 +582,7 @@ let tapSeq = 0;
 async function tapPick(ll, poi) {
   const seq = ++tapSeq, lat = +ll.lat.toFixed(6), lng = +ll.lng.toFixed(6);
   if (poi && poi.name) {
-    const pl = { name: poi.name.replace(/\n/g, ' '), lat, lng, sub: poi.placeId ? 'Place' : 'From Google Maps', gpid: poi.placeId };
+    const pl = { name: poi.name.replace(/\n/g, ' '), lat, lng, sub: poi.placeId ? 'Place' : 'From Google Maps', gpid: poi.placeId, own: true, tags: {} }; // own: the address lookup below finds a nearby object, not this place, so keep its name
     pl.details = (async () => {
       try { const r = await osm('reverse', { lat, lon: lng, zoom: 18, addressdetails: 1, 'accept-language': 'en' }); if (r && r.osm_type) { pl.osm = r.osm_type[0].toUpperCase() + r.osm_id; pl.addr = osmAddr(r, 'en'); pl.fullAddr = true; } } catch {}
       if (pl.osm) await placeDetails(pl);

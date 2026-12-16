@@ -1065,7 +1065,7 @@ function render(keepScroll) {
   const head = () => { $('#tripchip').textContent = trip.name; headClock(); };
   if (view === 'map' && keepScroll && $('#mpanel')) { head(); mapRefresh(); renderPanel(); if (mOpen) mShow(); dirty = false; return; }
   if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; gLogo = null; gAttr = ''; }
-  document.documentElement.classList.toggle('mapmode', view === 'map'); if (view !== 'map') document.documentElement.classList.remove('mhide');
+  document.documentElement.classList.toggle('mapmode', view === 'map'); if (view !== 'map') document.documentElement.classList.remove('mhide', 'mside-off', 'msearch-off');
   $('#main').innerHTML = V[view](M);
   document.querySelectorAll('nav.bar a').forEach(a => a.dataset.v === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#ttl').textContent = TITLES[view];

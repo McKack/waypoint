@@ -243,6 +243,10 @@ html.nmap body::before{display:none}
 .favchip.more .ic{color:var(--pri);fill:none}
 
 .mside{position:fixed;z-index:1040;right:max(10px,env(safe-area-inset-right));bottom:calc(var(--ph,240px) + 30px);display:grid;gap:8px;transition:bottom .32s cubic-bezier(.2,.8,.2,1)}
+.mside{transition:bottom .32s cubic-bezier(.2,.8,.2,1),opacity .2s,scale .2s}
+html.mside-off .mside{opacity:0;scale:.85;pointer-events:none}
+.msearch{transition:translate .25s cubic-bezier(.2,.8,.2,1),opacity .2s}
+html.msearch-off .msearch{translate:0 calc(-100% - 80px);opacity:0;pointer-events:none}
 .mside .ib{width:44px;height:44px;color:var(--pri)}
 .mpanel{position:fixed;z-index:1050;left:50%;bottom:0;transform:translateX(-50%);width:min(640px,100%);height:240px;display:flex;flex-direction:column;background:var(--bg);border-radius:28px 28px 0 0;box-shadow:0 -8px 30px oklch(0 0 0/.16),0 0 0 1px var(--line)}
 .mpanel.anim{transition:height .32s cubic-bezier(.2,.8,.2,1)}
