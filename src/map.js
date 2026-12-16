@@ -422,12 +422,13 @@ function selectPlace(pl, fly = true) {
     pl.done = true; if (mSel === pl) { const box = $('#pl-addr'); if (box) box.innerHTML = addrBlock(pl); }
   })();
   mapRefresh(); renderPanel();
+  if (pl.img === undefined) placeImage(pl).then(im => { pl.img = im; if (mSel === pl) { const b = $('#pl-img'); if (b) b.innerHTML = imgBlock(pl); } });
 }
 function closePlace() { routeClear(); mSel = null; if (mSnapBack) { setSnap(mSnapBack); mSnapBack = null; } mapRefresh(); renderPanel(); }
 async function placeDetails(pl) {
   const lang = String(trip.lang || 'en').split('-')[0];
   try {
-    if (!pl.fullAddr) { const en = await osm('lookup', { osm_ids: pl.osm, addressdetails: 1, 'accept-language': 'en' }); if (en && en[0]) { const full = osmAddr(en[0], 'en'); if (full && (!pl.addr || full.length > pl.addr.length)) pl.addr = full; } }
+    if (!pl.fullAddr) { const en = await osm('lookup', { osm_ids: pl.osm, addressdetails: 1, extratags: 1, 'accept-language': 'en' }); if (en && en[0]) { pl.tags = en[0].extratags || {}; const full = osmAddr(en[0], 'en'); if (full && (!pl.addr || full.length > pl.addr.length)) pl.addr = full; } }
     if (lang !== 'en' && !pl.addrLocal) {
       const lo = await osm('lookup', { osm_ids: pl.osm, addressdetails: 1, 'accept-language': lang });
       if (lo && lo[0]) { if (lo[0].name && lo[0].name !== pl.name) pl.local = pl.local || lo[0].name; const al = osmAddr(lo[0], lang); if (al && al !== pl.addr) pl.addrLocal = al; }
@@ -442,8 +443,8 @@ function dropPin(ll) {
   const pl = { name: 'Dropped pin', lat: +ll.lat.toFixed(6), lng: +ll.lng.toFixed(6), sub: 'Dropped pin' };
   pl.details = (async () => {
     try {
-      const r = await osm('reverse', { lat: pl.lat, lon: pl.lng, zoom: 18, addressdetails: 1, 'accept-language': 'en' });
-      if (r && r.osm_type) { pl.osm = r.osm_type[0].toUpperCase() + r.osm_id; pl.addr = osmAddr(r, 'en'); pl.fullAddr = true; if (r.name) pl.name = r.name; }
+      const r = await osm('reverse', { lat: pl.lat, lon: pl.lng, zoom: 18, addressdetails: 1, extratags: 1, 'accept-language': 'en' });
+      if (r && r.osm_type) { pl.tags = r.extratags || {}; pl.osm = r.osm_type[0].toUpperCase() + r.osm_id; pl.addr = osmAddr(r, 'en'); pl.fullAddr = true; if (r.name) pl.name = r.name; }
     } catch {}
     if (pl.osm) await placeDetails(pl);
     pl.done = true; if (mSel === pl) renderPanel();
@@ -467,18 +468,62 @@ async function tapPick(ll, poi) {
   const z = bigMap ? bigMap.getZoom() : 16, reach = Math.max(12, 30 * 156543 * Math.cos(lat * Math.PI / 180) / 2 ** z);
   let hit = null;
   if (z >= 13) try {
-    const r = await osm('reverse', { lat, lon: lng, zoom: 18, layer: 'poi,railway,natural,manmade', addressdetails: 1, 'accept-language': 'en' });
+    const r = await osm('reverse', { lat, lon: lng, zoom: 18, layer: 'poi,railway,natural,manmade', addressdetails: 1, extratags: 1, 'accept-language': 'en' });
     if (r && r.name && !/^(information|bench|waste_basket|vending_machine|bicycle_parking|parking_entrance)$/.test(r.type) && distM({ lat, lng }, { lat: +r.lat, lng: +r.lon }) <= reach) hit = r;
   } catch {}
   if (seq !== tapSeq || view !== 'map') return;
   if (hit) {
     const pl = { name: hit.name, lat: +(+hit.lat).toFixed(6), lng: +(+hit.lon).toFixed(6), sub: cap(String(hit.type || hit.category || 'place').replace(/_/g, ' ')),
-      osm: hit.osm_type[0].toUpperCase() + hit.osm_id, addr: osmAddr(hit, 'en'), fullAddr: true };
+      osm: hit.osm_type[0].toUpperCase() + hit.osm_id, addr: osmAddr(hit, 'en'), fullAddr: true, tags: hit.extratags || {} };
     pl.details = placeDetails(pl);
     return selectPlace(pl, false);
   }
   if (mSel) closePlace(); else dropPin({ lat, lng });
 }
+// ---- a photo of the place, from Wikipedia / Wikimedia Commons (free, no key; freely licensed images only):
+// the place's own OSM tags (image, wikipedia, wikidata) first, else a Wikipedia article within 150 m whose title matches its name.
+// Kept in store pimg (by OSM id or spot and name), misses too, for 30 days.
+const WAPI = (host, q) => fetch(`https://${host}/w/api.php?${new URLSearchParams({ format: 'json', formatversion: 2, origin: '*', ...q })}`).then(r => r.ok ? r.json() : null);
+const fileUrl = f => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(f.replace(/^(File|Image):/i, ''))}?width=800`;
+const filePage = f => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(f.replace(/^(File|Image):/i, '').replace(/ /g, '_'))}`;
+const nameKey = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
+async function wikiThumb(lang, title) {
+  const j = await WAPI(lang + '.wikipedia.org', { action: 'query', titles: title, redirects: 1, prop: 'pageimages', piprop: 'thumbnail|name', pithumbsize: 800 });
+  const pg = j && j.query && j.query.pages && j.query.pages[0];
+  return pg && pg.thumbnail ? { u: pg.thumbnail.source, page: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(pg.title.replace(/ /g, '_'))}`, by: 'Wikipedia' } : null;
+}
+async function placeImage(pl) {
+  const key = pl.osm || `${(+pl.lat).toFixed(4)},${(+pl.lng).toFixed(4)},${nameKey(pl.name)}`, cache = store.get('pimg', {});
+  if (cache[key] && Date.now() - cache[key].at < 30 * 864e5) return cache[key].u ? cache[key] : null;
+  let im = null;
+  try {
+    if (pl.details) await pl.details;
+    if (pl.osm && !pl.tags) { const r = await osm('lookup', { osm_ids: pl.osm, extratags: 1 }); pl.tags = (r && r[0] && r[0].extratags) || {}; }
+    const t = pl.tags || {};
+    if (/^(File|Image):/i.test(t.image || '')) im = { u: fileUrl(t.image), page: filePage(t.image), by: 'Wikimedia Commons' };
+    else if (/^https:\/\/upload\.wikimedia\.org\//.test(t.image || '')) im = { u: t.image, page: t.image, by: 'Wikimedia Commons' };
+    if (!im && t.wikipedia) { const m = /^([a-z-]{2,12}):(.+)$/.exec(t.wikipedia); if (m) im = await wikiThumb(m[1], m[2]); }
+    if (!im && /^Q\d+$/.test(t.wikidata || '')) {
+      const j = await WAPI('www.wikidata.org', { action: 'wbgetclaims', entity: t.wikidata, property: 'P18' });
+      const f = j && j.claims && j.claims.P18 && j.claims.P18[0] && j.claims.P18[0].mainsnak.datavalue && j.claims.P18[0].mainsnak.datavalue.value;
+      if (f) im = { u: fileUrl(f), page: filePage(f), by: 'Wikimedia Commons' };
+    }
+    // No tags: a nearby Wikipedia article with the same name (English, then the trip's language with the local name)
+    if (!im && pl.name && pl.name !== 'Dropped pin') {
+      const lang = String(trip.lang || 'en').split('-')[0];
+      for (const [l, nm] of [['en', pl.name], ...(lang !== 'en' && pl.local ? [[lang, pl.local]] : [])]) {
+        const j = await WAPI(l + '.wikipedia.org', { action: 'query', generator: 'geosearch', ggscoord: `${pl.lat}|${pl.lng}`, ggsradius: 150, ggslimit: 10, prop: 'pageimages', piprop: 'thumbnail', pithumbsize: 800 });
+        const k = nameKey(nm), pg = ((j && j.query && j.query.pages) || []).find(p => p.thumbnail && k.length > 2 && (nameKey(p.title).includes(k) || k.includes(nameKey(p.title))));
+        if (pg) { im = { u: pg.thumbnail.source, page: `https://${l}.wikipedia.org/wiki/${encodeURIComponent(pg.title.replace(/ /g, '_'))}`, by: 'Wikipedia' }; break; }
+      }
+    }
+  } catch { return null; } // offline or rate-limited: try again next time
+  cache[key] = { ...(im || {}), at: Date.now() };
+  const ks = Object.keys(cache); if (ks.length > 300) ks.sort((a, b) => cache[a].at - cache[b].at).slice(0, ks.length - 300).forEach(k => delete cache[k]);
+  store.set('pimg', cache);
+  return im;
+}
+const imgBlock = pl => pl.img && pl.img.u ? `<figure class="pimg"><img src="${esc(pl.img.u)}" alt="${esc(pl.name)}" loading="lazy" onerror="this.closest('figure').remove()"><figcaption><a href="${esc(pl.img.page)}" target="_blank" rel="noopener">Photo: ${esc(pl.img.by)}</a></figcaption></figure>` : '';
 const addrBlock = pl => `${pl.local ? `<div lang="${esc(trip.lang)}" style="font-size:19px;font-weight:650">${esc(pl.local)}</div>` : ''}
     ${pl.addr ? `<div>${esc(pl.addr)}</div>` : ''}${pl.addrLocal ? `<div lang="${esc(trip.lang)}" class="small muted">${esc(pl.addrLocal)}</div>` : ''}
     ${pl.details && !pl.done ? '<div class="row small muted" style="gap:8px"><div class="spin"></div>Getting the address…</div>' : ''}`;
@@ -491,6 +536,7 @@ function placeCardHTML(pl) {
   <div class="stack">
     <div class="row wrap" style="gap:6px">${it ? `<span class="chip pri">${ico(fav ? 'star' : CATS[it.cat].icon, 'xs')}${esc(fav && it.cat === 'place' ? 'Favourite' : cap(CATS[it.cat].one))}</span>` : pl.sub ? `<span class="chip">${esc(pl.sub)}</span>` : ''}${when ? `<span class="chip">${esc(when)}</span>` : ''}${d != null && d > 5 ? `<span class="chip">${kmTxt(d)} ${o.you ? 'from you' : 'from the map centre'}</span>` : ''}</div>
     ${forIt && (!it || it.id !== forIt.id) ? `<button class="btn fill" data-pset>${ico('pin', 's')}Use as the spot for “${esc(forIt.name)}”</button>` : ''}
+    <div id="pl-img">${imgBlock(pl)}</div>
     <div id="pl-addr" class="stack" style="gap:4px">${addrBlock(pl)}</div>
     ${it && it.geo === 'approx' ? `<p class="fine" style="margin:0">Placed near its address, not exactly on it. <button class="linkbtn" data-pmove>Move the pin</button></p>` : it && it.geo === 'auto' ? `<p class="fine" style="margin:0">Placed from its address. <button class="linkbtn" data-pmove>Move the pin</button> if it’s off.</p>` : ''}
     <div class="pacts">
