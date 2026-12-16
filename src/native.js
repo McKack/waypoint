@@ -63,6 +63,7 @@ function nOnAppUrl(cb) {
 // Widgets open an entry with io.github.mckack.waypoint://open?id=… (its details sheet), a tab with ://open?view=money,
 // a stay's driver card with ://open?driver=…, or say a phrase with ://open?say=<phrase index>
 nOnAppUrl(u => {
+  const sh = /^io\.github\.mckack\.waypoint:\/\/share\?(.*)$/.exec(u || ''); if (sh) return sharedPlace(new URLSearchParams(sh[1]).get('text') || '');
   const m = /^io\.github\.mckack\.waypoint:\/\/open\b(.*)$/.exec(u || ''); if (!m) return;
   const q = new URLSearchParams(m[1].replace(/^[^?]*\?/, '')), id = q.get('id'), v = q.get('view'), dr = q.get('driver'), say = q.get('say');
   setTimeout(() => {

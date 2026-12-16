@@ -25,6 +25,13 @@
                 <data android:scheme="io.github.mckack.waypoint" android:host="openrouter" />
             </intent-filter>
 
+            <!-- Places shared from Google Maps (or any text with a place and a link): Waypoint is in the share sheet -->
+            <intent-filter android:label="Add to Waypoint">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

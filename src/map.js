@@ -572,7 +572,7 @@ let tapSeq = 0;
 async function tapPick(ll, poi) {
   const seq = ++tapSeq, lat = +ll.lat.toFixed(6), lng = +ll.lng.toFixed(6);
   if (poi && poi.name) {
-    const pl = { name: poi.name.replace(/\n/g, ' '), lat, lng, sub: 'Place', gpid: poi.placeId };
+    const pl = { name: poi.name.replace(/\n/g, ' '), lat, lng, sub: poi.placeId ? 'Place' : 'From Google Maps', gpid: poi.placeId };
     pl.details = (async () => {
       try { const r = await osm('reverse', { lat, lon: lng, zoom: 18, addressdetails: 1, 'accept-language': 'en' }); if (r && r.osm_type) { pl.osm = r.osm_type[0].toUpperCase() + r.osm_id; pl.addr = osmAddr(r, 'en'); pl.fullAddr = true; } } catch {}
       if (pl.osm) await placeDetails(pl);
@@ -595,6 +595,30 @@ async function tapPick(ll, poi) {
   }
   if (mSel) closePlace(); else dropPin({ lat, lng });
 }
+// ---- a place shared to the app (Android share sheet, e.g. from Google Maps: "Name\nAddress\nhttps://maps.app.goo.gl/…").
+// The short link is followed natively (AppInfo.resolve) to find the coordinates; without them, the name is searched instead.
+function gmapsLL(u) {
+  u = decodeURIComponent(String(u || ''));
+  const m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(u) || /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(u) || /[?&](?:q|ll|query|center|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(u);
+  return m ? { lat: +m[1], lng: +m[2] } : null;
+}
+async function sharedPlace(text) {
+  const url = (/https?:\/\/\S+/.exec(text) || [''])[0], lines = text.replace(url, '').split(/\n+/).map(x => x.trim()).filter(Boolean);
+  let name = lines[0] || '', addr = lines.slice(1).join(', '), ll = gmapsLL(url), full = url;
+  if (location.hash !== '#map') location.hash = 'map';
+  if (!ll && url) {
+    toast('Opening the shared place…');
+    try { const r = await nPlug('AppInfo').resolve({ url }); full = r.url || url; ll = gmapsLL(full) || (Number.isFinite(r.lat) ? { lat: r.lat, lng: r.lng } : null); if (!name && r.title) name = r.title.replace(/\s*[·-]\s*Google Maps\s*$/, ''); } catch {}
+  }
+  if (!name) { const pm = /\/maps\/place\/([^/@?]+)/.exec(full); if (pm) name = decodeURIComponent(pm[1].replace(/\+/g, ' ')); }
+  for (let i = 0; i < 60 && !(bigMap && view === 'map'); i++) await new Promise(r => setTimeout(r, 150));
+  if (!bigMap) return toast('The map didn’t open. Try again.');
+  if (!ll) { if (!name) return toast('No place found in what was shared'); const box = $('#mq'); if (box) box.value = name; mSearch(name); return toast('Pick the place from the list'); }
+  mMoved = true; bigMap.flyTo([ll.lat, ll.lng], Math.max(bigMap.getZoom(), 16), { duration: .6 });
+  await tapPick(ll, { name: name || 'Shared place' });
+  if (mSel && addr && !mSel.addr) { mSel.addr = addr; renderPanel(); }
+}
+
 // ---- a photo of the place, from Wikipedia / Wikimedia Commons (free, no key; freely licensed images only):
 // the place's own OSM tags (image, wikipedia, wikidata) first, else a Wikipedia article within 150 m whose title matches its name.
 // Kept in store pimg (by OSM id or spot and name), misses too, for 30 days.
