@@ -21,8 +21,12 @@ src/weather.js        header clock + weather chip and popover: MET Norway locati
                       at most hourly, store `wx`, spot = current/next stay rounded to 0.01°)
 src/assist.js         AI assistant; also `visionJSON(prompt, blob)` for reading photos (Claude sample, own key, or free OpenRouter
                       image models from /models with input_modalities image, last working one in store `ai:or:visok`)
+src/share.js          shared trips: trip code (16 chars Crockford base32, 80 bits, `trip.share`) → PBKDF2 → secp256k1 key +
+                      AES-GCM + HMAC; one NIP-78 kind 30078 event per entry ('t', 'i:<id>', 'p:<id>', deletions x:1) on public Nostr relays
+                      (`SH_RELAYS`); per relay it sends what the relay lacks or has older (by `updated`), newest `updated` wins on receive;
+                      vendor/secp256k1.js = noble-secp256k1 3.3 schnorr (esbuild IIFE, global `Secp`, MIT). Join: sheet or #join=CODE link
 src/google.js         Google sign-in, Drive app-data backup, "Waypoint" calendar and task list sync (web version)
-                      (native.js, trips.js, tap.js, weather.js, map.js, assist.js, google.js are inserted by build.py before the `// ============ BOOT ============` marker)
+                      (native.js, trips.js, tap.js, weather.js, map.js, assist.js, google.js, share.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
 vendor/               Leaflet 1.9.4, jsQR 1.4.0, qrcode-generator 1.4.4 (vendored: no CDNs except Google's own sign-in script)
 tiles/{z}/{x}/{y}.webp offline Carto Voyager @2x tiles, Tokyo/Narita, zoom 10–16 (+ Narita overlay)
@@ -122,7 +126,7 @@ Standalone replacements (`inClaude` is false):
 - Photos: IndexedDB (`waypoint` / `photos`), stored as `{id, local:true}`; not included in trip files.
 - Address lookup: OpenStreetMap Nominatim (`findAddressOSM`, ≤1 request/s, attribution shown); local-script address from a second `lookup` call in the trip language.
 - Google (src/google.js): Google Identity Services token client in the browser, no server. Uses the built-in OAuth client ID `GOOGLE_CLIENT_ID` (Web application, origin https://mckack.github.io, project waypoint-313305), so users only sign in; a self-hosted copy can override it in Settings (store `g:client`, button shown only when set). Scopes: drive.appdata (one file `waypoint.json` in appDataFolder = backupData() + `tomb` + calendar/list ids), calendar.app.created (a "Waypoint" calendar; events carry `extendedProperties.private.wp` = entry id), tasks (only the "Waypoint" list). Merge: per entry/traveller by `updated`, trip settings by `trip.updated`; deletions are tombstones in store `tomb` (`tombAdd`, kept 90 days; `untomb` on import). Link fields on items: gev/gevu/gcalh, gtask/gtu/gtaskh, noCal (event deleted in Google). Plans edited in Google update the entry; events/tasks made in Google become plans/to-dos in the open trip. Tokens last 1 h and can't refresh silently, so after that "Sync now" reconnects. Sync runs on open, 4 s after changes (store.set hook), on return to the tab and every 5 min.
-- Not yet: photo text extraction (needs a model; QR decoding works offline), cross-device sync.
+- Not yet: photo text extraction (needs a model; QR decoding works offline). Shared trips with other people: src/share.js (Nostr relays, no accounts). Photos are not shared.
 
 ## AI assistant (src/assist.js)
 

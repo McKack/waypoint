@@ -9,7 +9,7 @@ h1{font-size:28px;line-height:1.2;margin:24px 0 4px}h2{font-size:19px;margin:28p
 footer{margin-top:40px;font-size:14px;opacity:.8}
 </style></head><body>
 <header><img src="icons/icon-192.png" alt="" width="40" height="40"><a href="./">Waypoint</a></header>
-<h1>Privacy policy</h1><p class="muted">Last updated 15 December 2026</p>
+<h1>Privacy policy</h1><p class="muted">Last updated 16 December 2026</p>
 
 <p>Waypoint is a free travel app that runs in your web browser at <a href="https://mckack.github.io/waypoint/">mckack.github.io/waypoint</a>. It keeps your trips (flights, stays, plans, places, to-dos and travellers) and shows them on a map, with local guides and phrases. This policy explains what happens to your data.</p>
 
@@ -17,6 +17,7 @@ footer{margin-top:40px;font-size:14px;opacity:.8}
 <ul>
 <li>Waypoint has no server and no user accounts. Your trips are stored on your own device.</li>
 <li>If you connect Google, your trips are also saved in your own Google account. Waypoint’s developer never receives or sees them.</li>
+<li>If you share a trip, it is encrypted on your device and passed to the people you gave the trip code to through public relays that can’t read it.</li>
 <li>There are no ads, no analytics and no tracking. Your data is never sold.</li>
 </ul>
 
@@ -33,6 +34,10 @@ footer{margin-top:40px;font-size:14px;opacity:.8}
 <p>These requests go straight from your browser to Google. Waypoint uses the data only to show and sync your trips in the app. It doesn’t store it anywhere else, share it with anyone or use it for advertising. Google’s sign-in gives Waypoint a temporary access token that lasts about an hour and is kept only in your browser.</p>
 <p>Waypoint’s use and transfer of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
 <p>To disconnect, choose Disconnect in Settings → Google: this also withdraws the permissions you gave. You can also remove Waypoint’s access at any time at <a href="https://myaccount.google.com/connections">myaccount.google.com/connections</a>. The Waypoint backup file, calendar and task list stay in your Google account until you delete them. To delete the hidden backup, open Google Drive on the web, go to Settings → Manage apps → Waypoint → Options, and choose Delete hidden app data.</p>
+
+<h2>Shared trips (optional)</h2>
+<p>When you choose “Share this trip”, Waypoint makes a trip code. Your device turns the code into encryption keys and sends the trip’s settings, entries and travellers, each encrypted (AES-256-GCM), to public Nostr relays (relay.damus.io, nos.lol, relay.primal.net, relay.nostr.net, offchain.pub and relay.snort.social). Anyone who enters the code in Waypoint gets the trip and can change it, and their changes come back the same way. This includes information you or others added from Google, which is shared only because you chose to share the trip.</p>
+<p>The relays and their operators can’t read the contents. They can see a random identifier for the trip, how many entries it has, when it changes and the IP addresses of devices that connect. Photos and the code itself are never sent. Anyone you give the code to can keep a copy of the trip. To stop syncing on one device, choose “Stop sharing on this phone”; to lock everyone out, make a new code and give it only to the people who should stay. Relays keep the encrypted data under their own policies and Waypoint can’t guarantee it is removed from them.</p>
 
 <h2>Services Waypoint uses</h2>
 <p>Some features send a request from your browser to another service. Each one receives only what the feature needs, plus your IP address, as with any website:</p>

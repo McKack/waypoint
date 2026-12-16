@@ -208,7 +208,7 @@ function overviewHTML(M) {
   const tix = M.plans.filter(x => (x.codes && x.codes.length || x.qr) && (!x.date || x.date >= today));
   const fv = items.filter(x => x.fav);
   const favHTML = fv.length ? `<h2>Favourites</h2><div class="favs">${fv.map(x => `<button class="favchip tap" ${hasLL(x) ? `data-mapgo` : 'data-open'}="${esc(x.id)}">${ico('star', 'xs')}${esc(x.name)}</button>`).join('')}</div>` : '';
-  const startHTML = items.length ? '' : `<h2>Get started</h2><article class="card"><p style="margin:0 2px">Plan a trip from scratch, or load a trip file or backup you saved before.</p><div class="btns"><button class="btn fill" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}</div><p class="fine" style="margin-bottom:0">Or <button class="linkbtn" data-add>add a flight, stay or ticket</button> to this one.</p></article>`;
+  const startHTML = items.length ? '' : `<h2>Get started</h2><article class="card"><p style="margin:0 2px">Plan a trip from scratch, or load a trip file or backup you saved before.</p><div class="btns"><button class="btn fill" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}<button class="btn" data-shjoin>${ico('users', 's')}Join a shared trip</button></div><p class="fine" style="margin-bottom:0">Or <button class="linkbtn" data-add>add a flight, stay or ticket</button> to this one.</p></article>`;
   const unl = unmapped();
   const lostHTML = unl.length ? `<h2>Not on the map yet</h2><div class="list">${unl.map(x => `<button class="li" data-pfind="${esc(x.id)}"><span class="tone">${ico(CATS[x.cat].icon, 's')}</span><span><b>${esc(x.name || 'Untitled')}</b><span>${autoNow.has(x.id) ? 'Looking up the address…' : 'Tap to find it on the map'}</span></span>${ico('search', 's')}</button>`).join('')}</div>` : '';
   const home = trip.homeCity ? `${trip.homeCity} ${hm(now, trip.homeTz)}${diff ? ` ${diff > 0 ? '+' : '−'}${Math.abs(diff)} h` : ''}` : '';
@@ -1077,7 +1077,7 @@ function render(keepScroll) {
   if (keepScroll) scrollTo(0, y);
   dirty = false;
 }
-function route() { bars(false); closeSheet(); if ($('#mapdlg').open) $('#mapdlg').close(); if ($('#ai').open) $('#ai').close(); const v = location.hash.slice(1); view = TITLES[v] ? v : 'map'; if (v === 'today' || !TITLES[v]) history.replaceState(null, '', '#map'); render(); scrollTo(0, 0); }
+function route() { if (/^#join=/.test(location.hash)) return shFromHash(); bars(false); closeSheet(); if ($('#mapdlg').open) $('#mapdlg').close(); if ($('#ai').open) $('#ai').close(); const v = location.hash.slice(1); view = TITLES[v] ? v : 'map'; if (v === 'today' || !TITLES[v]) history.replaceState(null, '', '#map'); render(); scrollTo(0, 0); }
 addEventListener('hashchange', route);
 // Hide header + footer while scrolling down, reveal on scroll up (with a little hysteresis)
 let lastY = scrollY, travel = 0;
@@ -1102,7 +1102,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-gsetup],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
+const ACT = '[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-gsetup],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1116,6 +1116,11 @@ document.addEventListener('click', async e => {
   if (d.gdisc != null) return confirmBox('Disconnect Google? Syncing stops. Your trips stay on this device and in Google Drive, the Waypoint calendar and the task list.', 'Disconnect', 'data-gdiscok');
   if (d.gdiscok != null) return gDisconnect();
   if (d.go) { localTab = d.ltab || localTab; store.set('localTab', localTab); location.hash = d.go; if (view === d.go) render(); if (d.aiset != null) setTimeout(() => $('#ai-settings')?.scrollIntoView({ block: 'start' }), 80); return; }
+  if (d.shshare != null) return shareSheet();
+  if (d.shjoin != null) return joinSheet();
+  if (d.shsend != null) return shSend();
+  if (d.shnew != null) { trip.share = shNewCode(); saveTrip(); shStart(); shareSheet(); return toast('New code made. Send it to the people who should stay in.', 4000); }
+  if (d.shoff != null) { delete trip.share; saveTrip(); shStop(); closeSheet(); render(true); return toast('This phone no longer syncs the trip. Others keep their copy.', 4000); }
   if (d.copy != null) { try { await navigator.clipboard.writeText(d.copy); toast('Copied'); } catch { toast('Copy blocked. Press and hold the code to select it.'); } }
   else if (d.say != null) speak(phraseText(SPEAK[+d.say]));
   else if (d.sayalt != null) { const [i, j] = d.sayalt.split('.').map(Number); speak(SPEAK[i].alts[j].kana.split(' / ')[0]); }
@@ -1242,6 +1247,7 @@ document.addEventListener('submit', async e => {
   if (f.id === 'addrform') saveAddress(f);
   if (f.id === 'plform') savePlace(f);
   if (f.id === 'tripnew') createTrip(f);
+  if (f.id === 'tripjoin') shJoin(String(new FormData(f).get('code') || ''));
   if (f.id === 'gmapform') { const k = String(new FormData(f).get('key') || '').trim(); store.set('g:mapkey', k); store.set('g:tiles', null); gTiles = null; if (k) { store.set('mapStyle', 'google'); toast('Map key saved. Testing it…'); try { await gTileSession(); toast('Google map ready: it’s on the Map tab'); } catch (er) { store.set('mapStyle', 'std'); toast(er && [400, 403].includes(er.status) ? 'Google refused the key. Check billing and that the key allows this site.' : 'Couldn’t reach Google to test the key.'); } } else { store.set('mapStyle', 'std'); toast('Map key removed'); } render(true); }
   if (f.id === 'gclientform') { const c = String(new FormData(f).get('client') || '').trim(); store.set('g:client', c === GOOGLE_CLIENT_ID ? '' : c); if (gClient()) gConnect(); else closeSheet(); }
   if (f.id === 'msform') { if (mList[0]) selectPlace(mList[0]); }

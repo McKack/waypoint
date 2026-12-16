@@ -33,7 +33,7 @@ function tripSheet(tid) {
 }
 function tripsHTML() {
   return `<h2>Trips</h2><div class="card"><div class="list">${tripList().map(t => `<button class="li" data-${t.current ? 'go="settings"' : `tripsheet="${esc(t.id)}"`}><span class="tone">${ico(t.current ? 'check' : 'plane', 's')}</span><span><b>${esc(t.name)}</b><span>${esc([t.current ? 'Open now' : '', t.place, `${t.n} ${t.n === 1 ? 'entry' : 'entries'}`].filter(Boolean).join(' · '))}</span></span>${t.current ? '' : ico('chev', 's')}</button>`).join('')}</div>
-    <div class="btns"><button class="btn" data-plantrip>${ico('plus', 's')}New trip</button></div></div>`;
+    <div class="btns"><button class="btn" data-plantrip>${ico('plus', 's')}New trip</button></div>${shareHTML()}</div>`;
 }
 
 // ---- plan a new trip (the blank start, and Settings → New trip)
