@@ -25,8 +25,9 @@ function widgetSync() {
       d.pins = M.items.filter(x => isUpcoming(x, now, today) && x.k !== 'fl').map(x => [x, items.find(i => i.id === x.id)]).filter(([x, it]) => it && hasLL(it) && !seen.has(it.id) && seen.add(it.id)).slice(0, 5).map(([x, it]) => pin(x, it));
       const st = M.stays.find(s => s.i <= now && now < s.o && hasLL(s)) || M.stays.find(s => s.i > now && hasLL(s));
       d.stay = st ? pin(null, items.find(i => i.id === st.id) || st) : null;
-      // Clock widget weather (Open-Meteo): roughly where you're staying, rounded to about a kilometre
+      // Clock widget weather (MET Norway): roughly where you're staying and the home city, rounded to about a kilometre
       const wx = d.stay || d.pins[0]; if (wx) { d.wLat = Math.round(wx.lat * 100) / 100; d.wLng = Math.round(wx.lng * 100) / 100; }
+      const hl = homeLL(); if (hl) { d.hLat = Math.round(hl.lat * 100) / 100; d.hLng = Math.round(hl.lng * 100) / 100; }
       // Stay widget: tonight's stay (or the next one), with the address in the local script for taxi drivers
       const sn = M.stays.find(s => s.i <= now && now < s.o) || M.stays.find(s => s.i > now), si = sn && items.find(i => i.id === sn.id);
       d.stayCard = si ? { id: si.id, name: si.name || '', local: si.local || '', addr: si.addrLocal || addrOf(si) || '', i: +sn.i || 0, o: +sn.o || 0, tz: itemTz(si) } : null;
@@ -36,6 +37,19 @@ function widgetSync() {
     const s = JSON.stringify(d); if (s === wLast) return; wLast = s;
     NP.widgets.set({ data: s }).catch(() => {});
   }, 800);
+}
+
+// Where the home city is, for the clock widget's home weather: looked up once per city name with Photon (keyless), kept in store homeLL
+let homeAsk = '';
+function homeLL() {
+  const q = String(trip.homeCity || '').trim(); if (!q || q === 'Home') return null;
+  const c = store.get('homeLL', null); if (c && c.q === q) return c.lat != null ? c : null;
+  if (homeAsk !== q) { homeAsk = q;
+    fetch('https://photon.komoot.io/api/?limit=1&lang=en&osm_tag=place&q=' + encodeURIComponent(q)).then(r => r.json()).then(j => {
+      const f = j.features && j.features[0], [lng, lat] = f ? f.geometry.coordinates : [];
+      store.set('homeLL', { q, lat: f ? lat : null, lng: f ? lng : null }); if (f) { wLast = ''; widgetSync(); }
+    }).catch(() => { homeAsk = ''; }); }
+  return null;
 }
 
 // Links back into the app (io.github.mckack.waypoint://…), e.g. from the OpenRouter sign-in relay page: Capacitor's App plugin

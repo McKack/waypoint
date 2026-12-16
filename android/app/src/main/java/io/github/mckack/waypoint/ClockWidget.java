@@ -18,7 +18,7 @@ import java.util.TimeZone;
 import org.json.JSONObject;
 
 /**
- * Destination and home time, with the weather where you're staying. TextClock keeps ticking by itself; the widget
+ * Destination and home time, with the weather where you're staying and at home. TextClock keeps ticking by itself; the widget
  * redraws when the trip changes and hourly for the weather (MET Norway, the forecasts behind yr.no: free, no key,
  * CC BY 4.0; it asks apps to identify themselves in the User-Agent and to fetch at most about hourly).
  */
@@ -40,42 +40,46 @@ public class ClockWidget extends AppWidgetProvider {
             v.setString(R.id.time1, "setTimeZone", destTz);
             v.setTextViewText(R.id.city2, home + " · " + shortDiff(homeTz, destTz));
             v.setString(R.id.time2, "setTimeZone", homeTz);
-            JSONObject wx = weather(c, d);
-            if (wx != null) {
-                String code = wx.optString("sym", "");
-                // The condition in words only when there's room: about 4 cells or wider
-                int wdp = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
-                v.setImageViewResource(R.id.wxicon, wxIcon(code)); v.setViewVisibility(R.id.wxicon, View.VISIBLE);
-                double t = wx.optDouble("t"); if (fahrenheit()) t = t * 9 / 5 + 32;
-                v.setTextViewText(R.id.wx, Math.round(t) + "°" + (wdp >= 250 ? " " + wxWord(code) : ""));
-                v.setViewVisibility(R.id.wx, View.VISIBLE);
-            }
+            // The condition in words only when there's room: about 4 cells or wider (destination), 5 or wider (home too)
+            int wdp = m.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0);
+            showWx(v, weather(c, d, "wx", "wLat", "wLng"), R.id.wxicon, R.id.wx, wdp >= 250);
+            showWx(v, weather(c, d, "wxh", "hLat", "hLng"), R.id.wxicon2, R.id.wx2, wdp >= 330);
             v.setOnClickPendingIntent(R.id.root, openApp(c, 1));
             m.updateAppWidget(id, v);
         }
-        fetchWeather(c, d);
+        fetchWeather(c, d, "wx", "wLat", "wLng");
+        fetchWeather(c, d, "wxh", "hLat", "hLng");
     }
 
-    /** The last weather fetched for this spot, if it's under 3 hours old */
-    static JSONObject weather(Context c, JSONObject d) {
+    static void showWx(RemoteViews v, JSONObject wx, int icon, int text, boolean word) {
+        if (wx == null) { v.setViewVisibility(icon, View.GONE); v.setViewVisibility(text, View.GONE); return; }
+        String code = wx.optString("sym", "");
+        v.setImageViewResource(icon, wxIcon(code)); v.setViewVisibility(icon, View.VISIBLE);
+        double t = wx.optDouble("t"); if (fahrenheit()) t = t * 9 / 5 + 32;
+        v.setTextViewText(text, Math.round(t) + "°" + (word ? " " + wxWord(code) : ""));
+        v.setViewVisibility(text, View.VISIBLE);
+    }
+
+    /** The last weather fetched for this spot (key wx = destination, wxh = home), if it's under 3 hours old */
+    static JSONObject weather(Context c, JSONObject d, String key, String la, String ln) {
         try {
-            JSONObject w = new JSONObject(WidgetData.prefs(c).getString("wx", "{}"));
+            JSONObject w = new JSONObject(WidgetData.prefs(c).getString(key, "{}"));
             if (!w.has("t") || System.currentTimeMillis() - w.optLong("at") > 3 * 3600 * 1000L) return null;
-            if (Math.abs(w.optDouble("lat") - d.optDouble("wLat", 999)) > 0.05 || Math.abs(w.optDouble("lng") - d.optDouble("wLng", 999)) > 0.05) return null;
+            if (Math.abs(w.optDouble("lat") - d.optDouble(la, 999)) > 0.05 || Math.abs(w.optDouble("lng") - d.optDouble(ln, 999)) > 0.05) return null;
             return w;
         } catch (Exception e) { return null; }
     }
 
-    private static volatile boolean fetching;
-    /** Current temperature and weather symbol from MET Norway, at most every 50 minutes; redraws the clocks when it arrives */
-    static void fetchWeather(Context c, JSONObject d) {
-        if (!d.has("wLat") || !d.has("wLng") || fetching) return;
-        double lat = d.optDouble("wLat"), lng = d.optDouble("wLng");
+    private static final java.util.Set<String> fetching = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    /** Current temperature and weather symbol from MET Norway, at most every 50 minutes per spot; redraws the clocks when it arrives */
+    static void fetchWeather(Context c, JSONObject d, String key, String la, String ln) {
+        if (!d.has(la) || !d.has(ln) || fetching.contains(key)) return;
+        double lat = d.optDouble(la), lng = d.optDouble(ln);
         try {
-            JSONObject w = new JSONObject(WidgetData.prefs(c).getString("wx", "{}"));
+            JSONObject w = new JSONObject(WidgetData.prefs(c).getString(key, "{}"));
             if (System.currentTimeMillis() - w.optLong("at") < 50 * 60 * 1000L && Math.abs(w.optDouble("lat") - lat) < 0.05 && Math.abs(w.optDouble("lng") - lng) < 0.05) return;
         } catch (Exception ignored) {}
-        fetching = true;
+        fetching.add(key);
         Context app = c.getApplicationContext();
         new Thread(() -> {
             try {
@@ -89,12 +93,12 @@ public class ClockWidget extends AppWidgetProvider {
                 String sym = n1 != null ? n1.getJSONObject("summary").optString("symbol_code", "") : "";
                 JSONObject w = new JSONObject().put("t", now.getJSONObject("instant").getJSONObject("details").getDouble("air_temperature")).put("sym", sym)
                     .put("at", System.currentTimeMillis()).put("lat", lat).put("lng", lng);
-                WidgetData.prefs(app).edit().putString("wx", w.toString()).apply();
+                WidgetData.prefs(app).edit().putString(key, w.toString()).apply();
                 AppWidgetManager m = AppWidgetManager.getInstance(app);
                 int[] ids = m.getAppWidgetIds(new ComponentName(app, ClockWidget.class));
-                fetching = false;
+                fetching.remove(key);
                 draw(app, m, ids);
-            } catch (Exception ignored) { } finally { fetching = false; }
+            } catch (Exception ignored) { } finally { fetching.remove(key); }
         }).start();
     }
 
