@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The currency widget's amount box: styled like the widgets (same colours, light and dark) -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical"
+    android:padding="20dp" android:background="@drawable/widget_bg">
+    <TextView android:id="@+id/label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Amount in JPY"
+        android:textColor="@color/w_pri" android:textSize="12sp" android:textStyle="bold" />
+    <EditText android:id="@+id/amount" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:background="@drawable/input_field" android:paddingStart="16dp" android:paddingEnd="16dp" android:paddingTop="10dp" android:paddingBottom="10dp"
+        android:textColor="@color/w_ink" android:textColorHint="@color/w_ink2" android:textColorHighlight="@color/w_line" android:textSize="30sp" android:textStyle="bold"
+        android:fontFeatureSettings="tnum" android:inputType="numberDecimal" android:imeOptions="actionDone" android:selectAllOnFocus="true"
+        android:maxLines="1" android:hint="0" android:importantForAutofill="no" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <LinearLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:orientation="vertical">
+            <TextView android:id="@+id/out" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="≈ 92 kr"
+                android:textColor="@color/w_ink" android:textSize="24sp" android:textStyle="bold" android:fontFeatureSettings="tnum" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/code" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="NOK"
+                android:textColor="@color/w_ink2" android:textSize="11sp" />
+        </LinearLayout>
+        <TextView android:id="@+id/ok" android:layout_width="wrap_content" android:layout_height="44dp" android:layout_marginStart="12dp"
+            android:background="@drawable/input_btn" android:gravity="center" android:paddingStart="22dp" android:paddingEnd="22dp"
+            android:text="Convert" android:textColor="@color/w_bg" android:textSize="15sp" android:textStyle="bold" android:clickable="true" android:focusable="true" />
+    </LinearLayout>
+</LinearLayout>

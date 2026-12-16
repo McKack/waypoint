@@ -17,7 +17,13 @@
 
 
     <style name="AppTheme.Input" parent="Theme.AppCompat.DayNight.Dialog">
-        <item name="colorAccent">@color/colorAccent</item>
+        <!-- No dialog frame or title: the layout draws its own card in the widget colours -->
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="windowNoTitle">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="colorAccent">@color/w_pri</item>
+        <item name="colorControlActivated">@color/w_pri</item>
+        <item name="android:textColorHighlight">@color/w_line</item>
         <item name="android:windowCloseOnTouchOutside">true</item>
     </style>
 

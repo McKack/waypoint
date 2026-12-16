@@ -41,7 +41,7 @@ android/              Capacitor Android project (committed; assets/public is gen
                       cell tall (resize sideways only, 3×1 default, text autosizes; RemoteViews: no plain <View>): ClockWidget
                       (TextClock, destination | home ± hours; weather icon + temperature for both places from MET Norway (home spot: homeCity looked up once with Photon, store homeLL, sent as hLat/hLng),
                       keyless, at most every 50 min, spot = stay rounded to 0.01° sent as wLat/wLng; condition word from ≥250 dp wide), RateWidget (trip amount | swap | home amount; tap the left amount to
-                      type any amount in RateInput, a dialog-themed Activity with live conversion; swap and amount kept per widget id; fetches the ECB rate itself at most
+                      type any amount in RateInput (layout rate_input.xml in the widget colours, frameless dialog theme AppTheme.Input, "Convert" button); swap and amount kept per widget id; fetches the ECB rate itself at most
                       daily), NextWidget (next itinerary row from `next` in widgetSync, picks the first still ahead, redraws every 30 min),
                       MapWidget (3×2 default, resizable; stitches OSM tiles in Java around `pins`/`stay` from widgetSync, pins
                       from assets icons/pins, tiles cached 7 days in cacheDir/tiles, picture redrawn only when the key changes).

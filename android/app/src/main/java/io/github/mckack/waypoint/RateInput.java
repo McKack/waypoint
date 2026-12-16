@@ -5,16 +5,12 @@ import android.appwidget.AppWidgetManager;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.text.Editable;
-import android.text.InputType;
 import android.text.TextWatcher;
-import android.util.TypedValue;
-import android.view.Gravity;
+import android.view.View;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
-import android.widget.Button;
 import android.widget.EditText;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import org.json.JSONObject;
 
@@ -37,29 +33,16 @@ public class RateInput extends Activity {
         String cur = d.optString("cur", ""), home = d.optString("homeCur", "");
         r = sw ? 1 / rate : rate;
         toSym = sw ? d.optString("curSym", cur) : d.optString("homeSym", home);
-        setTitle("Amount in " + (sw ? home : cur));
-
-        int pad = dp(20);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(pad, dp(8), pad, dp(12));
-        EditText in = new EditText(this);
-        in.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        in.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
-        in.setImeOptions(EditorInfo.IME_ACTION_DONE);
-        in.setSelectAllOnFocus(true);
+        String toCode = sw ? cur : home;
+        setContentView(R.layout.rate_input);
+        ((TextView) findViewById(R.id.label)).setText("Amount in " + (sw ? home : cur));
+        ((TextView) findViewById(R.id.code)).setText(toCode);
+        EditText in = findViewById(R.id.amount);
+        out = findViewById(R.id.out);
+        View ok = findViewById(R.id.ok);
         double amt = RateWidget.amount(this, id, r);
         in.setText(amt == Math.floor(amt) ? String.valueOf((long) amt) : String.valueOf(amt));
-        out = new TextView(this);
-        out.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        out.setPadding(0, dp(8), 0, dp(8));
-        Button ok = new Button(this);
-        ok.setText("Show on widget");
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.gravity = Gravity.END;
-        box.addView(in); box.addView(out); box.addView(ok, lp);
-        setContentView(box);
-        getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(360)), WindowManager.LayoutParams.WRAP_CONTENT);
+        getWindow().setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(32), dp(380)), WindowManager.LayoutParams.WRAP_CONTENT);
         getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
 
         in.addTextChangedListener(new TextWatcher() {
@@ -86,7 +69,7 @@ public class RateInput extends Activity {
 
     void show(String s) {
         double v = parse(s);
-        out.setText(v > 0 ? "= " + RateWidget.money(toSym, v * r) : "");
+        out.setText(v > 0 ? "≈ " + RateWidget.money(toSym, v * r) : "");
     }
 
     static double parse(String s) {
