@@ -23,6 +23,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="io.github.mckack.waypoint" android:host="openrouter" />
+                <data android:host="join" />
             </intent-filter>
 
             <!-- Places shared from Google Maps (or any text with a place and a link): Waypoint is in the share sheet -->

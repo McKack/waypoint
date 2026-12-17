@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Join a trip in Waypoint</title>
+<!-- Invite links: …/waypoint/join.html#CODE. Opens the app (io.github.mckack.waypoint://join?code=…) or offers the download.
+     The code stays in the address's # part, so it never reaches the web server. -->
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; color: #f4f2fb; background: #0f0f18 url(img/kyoto.webp) center/cover; }
+  body::before { content: ""; position: fixed; inset: 0; background: rgb(15 15 24 / .78); }
+  main { position: relative; max-width: 360px; padding: 28px; text-align: center; }
+  img { border-radius: 22px; }
+  h1 { font-size: 24px; margin: 16px 0 8px; }
+  p { color: #c6c2dc; line-height: 1.45; }
+  .code { font: 600 22px/1 ui-monospace, monospace; letter-spacing: .06em; padding: 14px; border-radius: 14px; background: rgb(255 255 255 / .08); margin: 18px 0; user-select: all; }
+  a.btn { display: block; margin-top: 12px; padding: 15px; border-radius: 999px; background: #8f93ff; color: #0f0f18; font-weight: 650; text-decoration: none; }
+  a.btn.alt { background: rgb(255 255 255 / .1); color: #f4f2fb; }
+</style>
+</head>
+<body>
+<main>
+  <img src="icons/icon-192.png" alt="" width="72" height="72">
+  <h1>You’re invited to a trip</h1>
+  <p id="m">Open it in Waypoint to plan together. Everyone’s phone stays in step.</p>
+  <div class="code" id="c"></div>
+  <a class="btn" id="go" href="#">Open in Waypoint</a>
+  <a class="btn alt" href="https://github.com/McKack/waypoint/releases/download/android/waypoint.apk">Get the app for Android</a>
+  <p style="font-size:14px">Already have it? In Waypoint, open Settings, tap Join a trip and type the code.</p>
+</main>
+<script>
+  const code = decodeURIComponent(location.hash.slice(1)).replace(/^join=/, '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase();
+  const go = document.getElementById('go');
+  if (!code) { document.getElementById('c').remove(); go.remove(); document.getElementById('m').textContent = 'This invite link is missing its trip code. Ask for the link again.'; }
+  else {
+    document.getElementById('c').textContent = code;
+    go.href = /Android/i.test(navigator.userAgent)
+      ? 'intent://join?code=' + code + '#Intent;scheme=io.github.mckack.waypoint;package=io.github.mckack.waypoint;S.browser_fallback_url=' + encodeURIComponent('https://github.com/McKack/waypoint/releases/download/android/waypoint.apk') + ';end'
+      : 'io.github.mckack.waypoint://join?code=' + code;
+  }
+</script>
+</body>
+</html>

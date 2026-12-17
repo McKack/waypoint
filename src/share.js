@@ -18,7 +18,8 @@ function shNewCode() {
   for (const x of crypto.getRandomValues(new Uint8Array(10))) { v = (v << 8) | x; bits += 8; while (bits >= 5) { s += B32[(v >> (bits - 5)) & 31]; bits -= 5; } v &= (1 << bits) - 1; }
   return shFmt(s);
 }
-const shUrl = c => `https://mckack.github.io/waypoint/#join=${shNorm(c)}`;
+// Invite links open join.html on the website, which opens the app (io.github.mckack.waypoint://join?code=…) or offers the download
+const shUrl = c => `https://mckack.github.io/waypoint/join.html#${shNorm(c)}`;
 const enc = s => new TextEncoder().encode(s);
 const hexOf = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 const b64e = b => { const u = new Uint8Array(b); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };

@@ -219,7 +219,7 @@ function overviewHTML(M) {
     ${travelerWarnings(M)}${stayHTML}${favHTML}
     ${open.length ? `<h2>To-do</h2><div class="stack">${open.map(taskRow).join('')}</div>` : ''}
     ${tix.length ? `<h2>Tickets & codes</h2><div class="stack">${tix.map(x => actLine(x, !x.ms)).join('')}</div>` : ''}
-    ${lostHTML}${installHTML()}`;
+    ${lostHTML}`;
 }
 V.plan = M => {
   const { now } = M, today = ymd(now, trip.tz);
@@ -238,7 +238,7 @@ V.plan = M => {
 };
 const hotelStay = () => { const M = model(); return M.stays.find(s => s.o > M.now && /^Asia\/Tokyo$/.test(itemTz(s))) || null; };
 const hotelDest = () => { const s = hotelStay(); return s ? [s.name, s.addr].filter(Boolean).join(', ') : trip.place; };
-V.guide = () => {
+V.narita = () => {
   const g = GUIDE, done = new Set(checks[g.id] || []), pct = Math.round(done.size / g.steps.length * 100), p = g.plans[planIdx];
   return `<h1>${esc(g.title)} ${info(esc(g.sub))}</h1>
     <div class="btns" style="margin:0 0 14px"><button class="btn" data-mapnrt>${ico('map', 's')}Narita T1 on the map</button><a class="btn" href="https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent('Narita Airport Terminal 1')}&destination=${encodeURIComponent(hotelDest())}&travelmode=transit" target="_blank" rel="noopener">${ico('train', 's')}Airport → ${hotelStay() ? 'hotel' : esc(trip.place || 'city')}</a></div>
@@ -438,6 +438,7 @@ V.settings = M => {
     <article class="card"><div class="row"><div class="tone">${ico('cal')}</div><div><b>Google Calendar</b><div class="small muted">${cal.state === 'live' ? 'Two-way: reads your trip dates; add, update or remove events from any entry.' : cal.state === 'off' ? (inClaude ? 'Not available in this view.' : 'Not in the web version yet. Calendar sync works when Waypoint runs inside Claude.') : esc(cal.msg || 'Waiting for access.')}</div></div></div>${mcp ? `<div class="btns"><button class="btn" data-sync>${ico('sync', 's')}Refresh now</button></div>` : ''}</article>
     <article class="card"><div class="row"><div class="tone">${ico('check')}</div><div><b>Google Tasks</b><div class="small muted">There’s no Google Tasks connector for Claude yet. To-dos live in Waypoint and sync between your devices, and any to-do with a due date can go to Google Calendar as a reminder.</div></div></div></article>
   </div>${inClaude ? '' : '-->'}
+  <h2>Offline map</h2><div class="card" id="offmap">${offHTML()}</div>
   <h2>Data ${info('A backup holds every trip on this device with its travellers and entries, plus your guide checklist, flashcard progress and look. Use it to move to another phone. Photos and assistant keys stay on this device. Clearing the trip removes all its entries and resets its settings; travellers are kept.')}</h2><div class="card"><div class="btns" style="margin-top:0"><button class="btn" data-export>${ico('down', 's')}Save a backup</button>${fileBtn()}</div>
     <div class="btns"><button class="btn danger" data-restore>Clear the trip</button></div></div>
   </div>`;
@@ -621,7 +622,7 @@ async function initDb() {
   db.collection(base() + '/people').onSnapshot(q => { if (!q.docs.length) return; people = q.docs.map(d => ({ ...d.data(), id: d.data().id || d.id })); store.set('people', people); safeRender(); }, () => {});
   db.doc('checks/' + GUIDE.id).onSnapshot(s => {
     if (!s.exists || !fresh(s)) return; const data = s.data(); if (!data || !Array.isArray(data.done)) return;
-    checks[GUIDE.id] = data.done.filter(n => Number.isInteger(n) && n >= 0 && n < GUIDE.steps.length); store.set('checks', checks); if (view === 'guide') safeRender();
+    checks[GUIDE.id] = data.done.filter(n => Number.isInteger(n) && n >= 0 && n < GUIDE.steps.length); store.set('checks', checks); if (view === 'narita') safeRender();
   }, () => {});
 }
 
@@ -958,19 +959,8 @@ async function saveAddress(f) {
   closeSheet(); await saveItem(x); if (x.cal && mcp) calAction('up', x.id); openDetail(x.id);
 }
 
-// ============ INSTALL (PWA) ============
-let deferredPrompt = null;
+// Inside Claude (an iframe) the page can't reach other services the same way
 const framed = (() => { try { return self !== top; } catch { return true; } })();
-const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-const iOS = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferredPrompt = e; if (view === 'map') render(true); });
-function installHTML() {
-  if (standalone) return '';
-  const body = framed ? 'Inside Claude this page can’t be installed as an app. Add this page’s link to your home screen to keep it one tap away. The same files install as a full offline app when hosted on their own address.'
-    : deferredPrompt ? 'Install Waypoint to open it full screen from your home screen, even offline.' : iOS ? 'In Safari, tap Share, then “Add to Home Screen”.' : 'Use your browser menu and choose “Install app” or “Add to Home screen”.';
-  return `<h2>Keep it on your home screen</h2><article class="card"><div class="row"><div class="tone">${ico('down')}</div><div class="small">${body}</div></div>${deferredPrompt && !framed ? '<div class="btns"><button class="btn fill" data-install>Install app</button></div>' : ''}</article>`;
-}
-if (!framed && !window.Capacitor && 'serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 // ============ THEME ============
 const viewerTheme = document.documentElement.dataset.theme || '';
@@ -1017,7 +1007,7 @@ function panzoom(svg) {
 }
 
 // ============ RENDER / ROUTING ============
-const TITLES = { map: 'Map', plan: 'Itinerary', guide: 'Guide', local: 'Local', money: 'Money', settings: 'Settings' };
+const TITLES = { map: 'Map', plan: 'Itinerary', discover: 'Discover', narita: 'Narita arrival', local: 'Local', money: 'Money', settings: 'Settings' };
 let dirty = false;
 function editing() { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && $('#main').contains(a); }
 function safeRender() { if (editing() || $('#sheet').open && $('#sheet form')) { dirty = true; return; } render(true); }
@@ -1055,35 +1045,71 @@ new MutationObserver(() => { if (!hsQ) hsQ = requestAnimationFrame(() => { hsQ =
 const blank = () => !db && !items.length && !store.get('trip', null) && !Object.keys(lib()).length;
 const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png" alt="" width="88" height="88"><h1>Waypoint</h1>
   <p class="sub">Your trip in one place: stays, flights, plans and places on a map, with local phrases and help.</p>
-  ${gClient() && !inClaude ? (gOn() ? `<p class="small muted">${ico('cloud', 's')} Signed in to Google. No trips saved there yet.</p>` : `<div class="btns col"><button class="btn fill" data-gconnect>${ico('cloud', 's')}Continue with Google</button></div><p class="fine">Brings back trips you’ve saved to Google, and keeps this phone in step with your other devices.</p>`) : ''}
-  <div class="btns col"><button class="btn${gClient() && !inClaude && !gOn() ? '' : ' fill'}" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}</div>
+  ${NATIVE ? (gOn() ? `<p class="small muted">${ico('cloud', 's')} Signed in to Google. No trips saved there yet.</p>` : `<div class="btns col"><button class="btn fill" data-gconnect>${ico('cloud', 's')}Continue with Google</button></div><p class="fine">Brings back trips you’ve saved to Google, and keeps this phone in step with your other devices.</p>`) : ''}
+  <div class="btns col"><button class="btn${NATIVE && !gOn() ? '' : ' fill'}" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}</div>
   <p class="fine">Without Google, everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p>
   <p class="fine"><a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a></p></section>`;
 function render(keepScroll) {
   popClose(); fxRefresh(); wxRefresh(); widgetSync();
   const isBlank = blank(); document.documentElement.classList.toggle('blank', isBlank);
   if (isBlank) {
-    if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; gLogo = null; gAttr = ''; }
+    if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; }
     document.documentElement.classList.remove('mapmode'); $('#fab').hidden = true;
     if (!$('#main .welcome')) $('#main').innerHTML = welcomeHTML(); dirty = false; return;
   }
-  const M = model(), y = scrollY;
-  const head = () => { $('#tripchip').textContent = trip.name; headClock(); };
-  if (view === 'map' && keepScroll && $('#mpanel')) { head(); mapRefresh(); renderPanel(); if (mOpen) mShow(); dirty = false; return; }
-  if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; gLogo = null; gAttr = ''; }
-  document.documentElement.classList.toggle('mapmode', view === 'map'); if (view !== 'map') document.documentElement.classList.remove('mhide', 'mside-off', 'msearch-off');
-  $('#main').innerHTML = V[view](M);
-  document.querySelectorAll('nav.bar a').forEach(a => a.dataset.v === view ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
+  const M = model();
+  const head = () => { $('#tripchip').textContent = trip.name; headClock(); navCur(); };
+  // Every page shows in the map's drawer: the map is made once and stays; only the drawer's content changes
+  document.documentElement.classList.add('mapmode');
+  const fresh = !$('#mpanel');
+  if (fresh) { if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; } $('#main').innerHTML = V.map(M); }
+  document.querySelectorAll('nav.bar a').forEach(a => a.dataset.v === (view === 'narita' ? 'discover' : view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#ttl').textContent = TITLES[view];
   head();
   $('#fab').hidden = view !== 'plan';
-  if (view === 'map') initBigMap();
-  if (view === 'settings' && !inClaude) gPreload();
-  if (view === 'guide') { pz = panzoom($('#plan svg')); markPlan($('#plan svg')); }
-  if (keepScroll) scrollTo(0, y);
+  if (fresh) initBigMap(); else { mapRefresh(); renderPanel(); if (mOpen) mShow(); }
   dirty = false;
 }
-function route() { if (/^#join=/.test(location.hash)) return shFromHash(); bars(false); closeSheet(); if ($('#mapdlg').open) $('#mapdlg').close(); if ($('#ai').open) $('#ai').close(); const v = location.hash.slice(1); view = TITLES[v] ? v : 'map'; if (v === 'today' || !TITLES[v]) history.replaceState(null, '', '#map'); render(); scrollTo(0, 0); }
+// The Money tab's icon is the trip currency's symbol (¥ keeps its drawn icon)
+function navCur() {
+  const el = $('#navcur'); if (!el) return; const c = trip.cur || '', sym = (trip.curSym || curSym(c) || c).trim();
+  if (el.dataset.c === c + sym) return; el.dataset.c = c + sym;
+  el.innerHTML = /^(JPY|CNY)$/.test(c) || sym === '¥' ? '<svg class="ic"><use href="#i-yen"/></svg>'
+    : `<svg class="ic" viewBox="0 0 24 24"><text x="12" y="${sym.length > 1 ? 16.5 : 18}" text-anchor="middle" fill="currentColor" stroke="none" font-size="${sym.length > 2 ? 9 : sym.length > 1 ? 12 : 19}" font-weight="600" font-family="system-ui,sans-serif">${esc(sym)}</text></svg>`;
+}
+function route() {
+  if (/^#join=/.test(location.hash)) return shFromHash();
+  bars(false); closeSheet(); if ($('#mapdlg').open) $('#mapdlg').close(); if ($('#ai').open) $('#ai').close();
+  let v = location.hash.slice(1); const was = view; if (v === 'guide') { v = 'narita'; history.replaceState(history.state, '', '#narita'); }
+  view = TITLES[v] ? v : 'map'; if (v === 'today' || !TITLES[v]) history.replaceState(history.state, '', '#map');
+  // Pages open the drawer full height; going back to the map brings back the drawer height it had there
+  if (was !== view && $('#mpanel') && !blank()) {
+    if (view !== 'map') { if (was === 'map') mapSnap = mSnap; if (mSnap !== 'full') setSnap('full'); }
+    else setSnap(mSel || mFor ? (['peek', 'hidden'].includes(mapSnap) ? 'half' : mapSnap) : mapSnap);
+  } else if (view !== 'map' && mSnap === 'hidden') setSnap('full');
+  render();
+}
+// ---- the back button: each open dialog and an open place is a history entry, so Back closes them one at a time
+let skipPop = 0;
+for (const sel of ['#sheet', '#ai', '#mapdlg']) {
+  const d = $(sel), show = d.showModal.bind(d);
+  d.showModal = () => { show(); history.pushState({ wp: 'dlg' }, '', location.hash); };
+  d.addEventListener('close', () => { if (d.wpPop) { d.wpPop = false; return; } if (history.state && history.state.wp === 'dlg') { skipPop++; history.back(); } });
+}
+function placeState(on) {
+  const st = history.state && history.state.wp;
+  if (on) { if (st === 'place') history.replaceState({ wp: 'place' }, '', '#map'); else history.pushState({ wp: 'place' }, '', '#map'); }
+  else if (st === 'place') { skipPop++; history.back(); }
+}
+addEventListener('popstate', e => {
+  if (skipPop) { skipPop--; return; }
+  const open = ['#sheet', '#ai', '#mapdlg'].map(x => $(x)).find(d => d.open);
+  if (open) { open.wpPop = true; open.close(); return; }
+  const st = e.state && e.state.wp;
+  if (st === 'dlg') { skipPop++; history.back(); return; } // a dialog that was closed some other way
+  if (mSel && st !== 'place' && view === 'map') { mSel = null; closePlace(true); }
+});
+
 addEventListener('hashchange', route);
 // Hide header + footer while scrolling down, reveal on scroll up (with a little hysteresis)
 let lastY = scrollY, travel = 0;
@@ -1108,7 +1134,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-gsetup],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-install],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
+const ACT = '[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1118,7 +1144,6 @@ document.addEventListener('click', async e => {
   if (d.wx != null) { if (popAnchor === t) return popClose(); wxRefresh(); return popOpen(t, wxPopHTML()); }
   if (d.gconnect != null) return gConnect();
   if (d.gsync != null) return gSync(true);
-  if (d.gsetup != null) { loadScript(GIS).catch(() => {}); return openSheet('Google client ID', gSetupHTML()); }
   if (d.gdisc != null) return confirmBox('Disconnect Google? Syncing stops. Your trips stay on this device and in Google Drive, the Waypoint calendar and the task list.', 'Disconnect', 'data-gdiscok');
   if (d.gdiscok != null) return gDisconnect();
   if (d.go) { localTab = d.ltab || localTab; store.set('localTab', localTab); location.hash = d.go; if (view === d.go) render(); if (d.aiset != null) setTimeout(() => $('#ai-settings')?.scrollIntoView({ block: 'start' }), 80); return; }
@@ -1126,6 +1151,12 @@ document.addEventListener('click', async e => {
   if (d.shjoin != null) return joinSheet();
   if (d.shsend != null) return shSend();
   if (d.shnew != null) { trip.share = shNewCode(); saveTrip(); shStart(); shareSheet(); return toast('New code made. Send it to the people who should stay in.', 4000); }
+  if (d.dcity != null) { dCity = d.dcity; if (dState[dCity] && dState[dCity].err) delete dState[dCity]; return render(true); }
+  if (d.dtab) { dTab = d.dtab; store.set('dTab', dTab); return render(true); }
+  if (d.dpick != null) return dPick(+d.dpick);
+  if (d.dadd != null) return dAddCity();
+  if (d.offsave != null) return offSave();
+  if (d.offdel != null) return offDelete();
   if (d.shoff != null) { delete trip.share; saveTrip(); shStop(); closeSheet(); render(true); return toast('This phone no longer syncs the trip. Others keep their copy.', 4000); }
   if (d.copy != null) { try { await navigator.clipboard.writeText(d.copy); toast('Copied'); } catch { toast('Copy blocked. Press and hold the code to select it.'); } }
   else if (d.say != null) speak(phraseText(SPEAK[+d.say]));
@@ -1147,7 +1178,6 @@ document.addEventListener('click', async e => {
   else if (d.gtab) { guideTab = d.gtab; store.set('guideTab', guideTab); render(); scrollTo(0, 0); }
   else if (d.themeSet) { store.set('theme', d.themeSet); applyTheme(); render(true); }
   else if (d.close != null) t.closest('dialog').close();
-  else if (d.install != null && deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice.catch(() => {}); deferredPrompt = null; render(true); }
   else if (d.sync != null) syncNow();
   else if (d.driver != null) { const s = items.find(i => i.id === d.driver); if (s) driverSheet({ name: s.no || s.name, local: s.local, addr: addrOf(s), addrLocal: s.addrLocal, tel: s.tel, id: s.id }); }
   else if (d.driverloc != null) driverSheet({ name: d.drivername || '', addr: d.driverloc });
@@ -1233,6 +1263,7 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'mq') mSearch(t.value);
+  if (t.matches('[data-dq]')) { dQ = t.value; const st = dState[dCity] || {}, l = dList(), el = $('.dlist'); if (el) el.innerHTML = l.slice(0, 80).map(x => dCard(x, (st.list || []).indexOf(x))).join(''); }
   if (t.id === 'speakq') { speakQ = t.value; $('#speaklist').innerHTML = speakList(); }
   if (t.id === 'amt') { store.set('amt', t.value); $('#amtout').textContent = conv(t.value); }
   if (t.matches('[data-trip=hue]')) { trip.hue = +t.value; applyHue(); }
@@ -1253,9 +1284,8 @@ document.addEventListener('submit', async e => {
   if (f.id === 'addrform') saveAddress(f);
   if (f.id === 'plform') savePlace(f);
   if (f.id === 'tripnew') createTrip(f);
+  if (f.dataset.form === 'dcity') { const c = String(new FormData(f).get('c') || '').trim(); if (c) { const k = 'dcity:' + trip.id; store.set(k, [...new Set([...store.get(k, []), c])]); dCity = c; } closeSheet(); render(true); }
   if (f.id === 'tripjoin') shJoin(String(new FormData(f).get('code') || ''));
-  if (f.id === 'gmapform') { const k = String(new FormData(f).get('key') || '').trim(); store.set('g:mapkey', k); store.set('g:tiles', null); gTiles = null; if (k) { store.set('mapStyle', 'google'); toast('Map key saved. Testing it…'); try { await gTileSession(); toast('Google map ready: it’s on the Map tab'); } catch (er) { store.set('mapStyle', 'std'); toast(er && [400, 403].includes(er.status) ? 'Google refused the key. Check billing and that the key allows this site.' : 'Couldn’t reach Google to test the key.'); } } else { store.set('mapStyle', 'std'); toast('Map key removed'); } render(true); }
-  if (f.id === 'gclientform') { const c = String(new FormData(f).get('client') || '').trim(); store.set('g:client', c === GOOGLE_CLIENT_ID ? '' : c); if (gClient()) gConnect(); else closeSheet(); }
   if (f.id === 'msform') { if (mList[0]) selectPlace(mList[0]); }
   if (f.id === 'ai-form') { const i = $('#ai-in'); const v = i.value; i.value = ''; aiSend(v); }
 });

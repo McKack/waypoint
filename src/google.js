@@ -1,17 +1,10 @@
-// ============ GOOGLE (web version): sign-in, Drive app storage, a "Waypoint" calendar and task list ============
-// Browser-only OAuth with Google Identity Services (token model): no server and no client secret.
-// GOOGLE_CLIENT_ID is Waypoint's own OAuth client ID (type "Web application", origin https://mckack.github.io), so users
-// only sign in. A copy hosted elsewhere can paste its own in Settings (store g:client). Client IDs are public by design;
-// never put a secret here.
+// ============ GOOGLE: Drive app storage, a "Waypoint" calendar and task list ============
+// Sign-in is Android's own (GoogleAuth plugin, nGoogleToken in native.js): Google blocks web sign-in in WebViews.
 // - Drive: one file, waypoint.json, in the app's hidden appDataFolder (scope drive.appdata: Waypoint can't see other files).
 // - Calendar: a calendar named "Waypoint" that the app creates (scope calendar.app.created: no access to other calendars).
 // - Tasks: a task list named "Waypoint" (the tasks scope covers all lists; the app only ever reads and writes this one).
-// Access tokens last an hour and the browser can't refresh them silently, so after that a tap on "Sync now" reconnects.
-const GOOGLE_CLIENT_ID = '49986446541-qrjjcsmh3bgfdqhdodpih4heevtv9oo8.apps.googleusercontent.com';
 const G_SCOPES = { drive: 'https://www.googleapis.com/auth/drive.appdata', cal: 'https://www.googleapis.com/auth/calendar.app.created', tasks: 'https://www.googleapis.com/auth/tasks' };
-const GIS = 'https://accounts.google.com/gsi/client';
 const G = { state: store.get('g:on', false) ? 'paused' : 'off', msg: '', at: store.get('g:at', 0), busy: false, again: false, token: null, granted: {} };
-const gClient = () => String(store.get('g:client', '') || GOOGLE_CLIENT_ID).trim();
 const gOn = () => store.get('g:on', false);
 let gQuiet = false, gT = 0;
 
@@ -29,39 +22,22 @@ function untomb(b) {
 }
 
 // ---- sign-in
-function gPreload() { if (!NATIVE && gClient() && !(window.google && google.accounts && google.accounts.oauth2)) loadScript(GIS).catch(() => {}); }
 async function gToken(interactive) {
   const t = store.get('g:tok', null);
   if (t && t.exp > Date.now() + 6e4) { G.token = t.token; G.granted = t.granted || {}; return t.token; }
   G.token = null;
   if (NATIVE) return nGoogleToken(interactive);
   if (!interactive) return null;
-  const id = gClient(); if (!id) throw Object.assign(new Error('No client ID'), { code: 'noclient' });
-  await loadScript(GIS);
-  return new Promise((res, rej) => {
-    const tc = google.accounts.oauth2.initTokenClient({
-      client_id: id, scope: Object.values(G_SCOPES).join(' '), include_granted_scopes: true,
-      callback: r => {
-        if (!r || r.error) return rej(Object.assign(new Error(r && r.error || 'denied'), { code: r && r.error || 'denied' }));
-        const granted = Object.fromEntries(Object.entries(G_SCOPES).map(([k, s]) => [k, google.accounts.oauth2.hasGrantedAnyScope(r, s)]));
-        const tok = { token: r.access_token, exp: Date.now() + (+r.expires_in || 3600) * 1000, granted };
-        store.set('g:tok', tok); G.token = tok.token; G.granted = granted; res(tok.token);
-      },
-      error_callback: e => rej(Object.assign(new Error(e && e.type || 'popup'), { code: e && e.type || 'popup' }))
-    });
-    tc.requestAccessToken({ prompt: gOn() ? '' : 'consent' });
-  });
+  throw Object.assign(new Error('Google sign-in works in the Android app'), { code: 'denied' });
 }
 async function gConnect() {
-  if (!gClient()) return openSheet('Connect Google', gSetupHTML());
   try { await gToken(true); } catch (e) { return gFail(e); }
   if (!G.granted.drive) { G.state = 'error'; G.msg = 'Waypoint needs “See, create and delete its own configuration data in your Google Drive” to save your trips. Connect again and tick it.'; if (blank()) toast(G.msg, 6000); return gRefresh(); }
   store.set('g:on', true); closeSheet(); toast('Connected to Google'); gSync(false);
 }
 function gDisconnect() {
   const t = store.get('g:tok', null);
-  if (t && window.google && google.accounts && google.accounts.oauth2) try { google.accounts.oauth2.revoke(t.token, () => {}); } catch {}
-  else if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t.token), { method: 'POST' }).catch(() => {});
+  if (t) fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(t.token), { method: 'POST' }).catch(() => {});
   store.set('g:tok', null); store.set('g:on', false); G.token = null; G.state = 'off'; G.msg = ''; clearTimeout(gT); closeSheet(); gRefresh(); toast('Disconnected from Google. Your trips stay on this device and in Drive.');
 }
 function gFail(e) {
@@ -262,18 +238,6 @@ async function gSync(interactive) {
 
 // ---- UI
 const gWhen = t => !t ? 'never' : Date.now() - t < 9e4 ? 'just now' : Date.now() - t < 864e5 ? 'at ' + hm(t, (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return trip.tz; } })()) : 'on ' + new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-function gSetupHTML() {
-  return `<div class="stack"><p style="margin:0">${GOOGLE_CLIENT_ID ? 'Only needed if you host your own copy of Waypoint. To use your own Google project:' : 'Waypoint talks to Google straight from your browser. Google needs a free “client ID” for this site first. It takes about 5 minutes, once:'}</p>
-  <ol class="small" style="margin:0;padding-left:20px;display:grid;gap:6px">
-    <li>Open <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">Google Cloud</a> and create a project called Waypoint.</li>
-    <li>Turn on the <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener">Drive</a>, <a href="https://console.cloud.google.com/apis/library/calendar-json.googleapis.com" target="_blank" rel="noopener">Calendar</a> and <a href="https://console.cloud.google.com/apis/library/tasks.googleapis.com" target="_blank" rel="noopener">Tasks</a> APIs.</li>
-    <li>Under <a href="https://console.cloud.google.com/auth/overview" target="_blank" rel="noopener">Google Auth Platform</a>, set it up as External, then add yourself under Audience → Test users.</li>
-    <li>Under Clients, create a client of type “Web application”. Add <code>${esc(location.origin)}</code> as an authorised JavaScript origin.</li>
-    <li>Copy the client ID and paste it here.</li></ol>
-  <form class="fm" id="gclientform"><label>Client ID<input name="client" value="${esc(store.get('g:client', ''))}" placeholder="${GOOGLE_CLIENT_ID ? 'Leave empty to use Waypoint’s own' : '1234-abcd.apps.googleusercontent.com'}" autocomplete="off" spellcheck="false"></label>
-  <div class="btns"><button class="btn fill" type="submit">${ico('check', 's')}Save and connect</button></div></form>
-  <p class="fine" style="margin:0">Google will say the app isn’t verified. That’s expected for your own project: choose Continue.</p></div>`;
-}
 function googleHTML() {
   if (inClaude) return '';
   const on = gOn(), s = G.state;
@@ -282,9 +246,8 @@ function googleHTML() {
   const opt = (k, label, scope) => `<label class="row" style="gap:10px;font-weight:600"><input type="checkbox" data-gopt="${k}"${store.get('g:' + k + 'On', true) && (!scope || G.granted[scope] !== false) ? ' checked' : ''}${scope && G.granted[scope] === false ? ' disabled' : ''}>${label}${scope && G.granted[scope] === false ? ' <span class="small muted">(not allowed when you connected)</span>' : ''}</label>`;
   return `<h2>Google ${info('Trips are saved in a hidden app folder in your Drive that only Waypoint can open. Photos and assistant keys stay on this device. <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a>')}</h2><article class="card"><div class="row"><div class="tone">${ico('cloud')}</div><div><b>${on ? 'Google sync' : 'Save to Google'}</b><div class="small muted">${esc(status)}</div></div></div>
     ${on ? `<div class="stack" style="margin-top:12px;gap:8px">${opt('cal', 'Flights, stays and plans in the Waypoint calendar', 'cal')}${opt('tasks', 'To-dos in the Waypoint task list', 'tasks')}</div>` : ''}
-    <div class="btns">${on ? `<button class="btn fill" data-gsync${s === 'syncing' ? ' disabled' : ''}>${ico('sync', 's')}Sync now</button><button class="btn" data-gdisc>Disconnect</button>` : `<button class="btn fill" data-gconnect>${ico('cloud', 's')}Connect Google</button>`}${store.get('g:client', '') || !GOOGLE_CLIENT_ID ? `<button class="btn plain" data-gsetup>Client ID</button>` : ''}</div>
-    <form class="fm" id="gmapform" style="margin-top:14px"><label>Google map key <span class="small muted" style="font-weight:500">(optional)</span><input name="key" value="${esc(store.get('g:mapkey', ''))}" placeholder="AIza…" autocomplete="off" spellcheck="false"></label>
-    <div class="btns" style="margin-top:0"><button class="btn" type="submit">${ico('map', 's')}Save map key</button>${info('With a map key, the map’s layers button adds Google’s own map. It needs billing on your Google Cloud project, but personal use stays within Google’s free monthly amount.', 'About the map key')}</div></form></article>`;
+    <div class="btns">${on ? `<button class="btn fill" data-gsync${s === 'syncing' ? ' disabled' : ''}>${ico('sync', 's')}Sync now</button><button class="btn" data-gdisc>Disconnect</button>` : `<button class="btn fill" data-gconnect>${ico('cloud', 's')}Connect Google</button>`}</div>
+    </article>`;
 }
 function gSyncLine() {
   const on = gOn(), s = G.state;
@@ -293,6 +256,6 @@ function gSyncLine() {
 }
 
 // ---- start: sync on open, when the app comes back to the front, and every 5 minutes while it's open
-if (!inClaude && gOn()) { gPreload(); setTimeout(() => gSync(false), 1200); }
+if (!inClaude && gOn()) setTimeout(() => gSync(false), 1200);
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && gOn() && Date.now() - G.at > 6e4) gSchedule(800); });
 setInterval(() => { if (document.visibilityState === 'visible' && gOn() && store.get('g:tok', null)) gSync(false); }, 5 * 6e4);

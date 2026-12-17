@@ -65,6 +65,7 @@ function nOnAppUrl(cb) {
 // a stay's driver card with ://open?driver=…, or say a phrase with ://open?say=<phrase index>
 nOnAppUrl(u => {
   const sh = /^io\.github\.mckack\.waypoint:\/\/share\?(.*)$/.exec(u || ''); if (sh) return sharedPlace(new URLSearchParams(sh[1]).get('text') || '');
+  const jn = /^io\.github\.mckack\.waypoint:\/\/join\?(.*)$/.exec(u || ''); if (jn) { const c = new URLSearchParams(jn[1]).get('code'); if (c) setTimeout(() => joinSheet(c), 300); return; }
   const m = /^io\.github\.mckack\.waypoint:\/\/open\b(.*)$/.exec(u || ''); if (!m) return;
   const q = new URLSearchParams(m[1].replace(/^[^?]*\?/, '')), id = q.get('id'), v = q.get('view'), dr = q.get('driver'), say = q.get('say');
   setTimeout(() => {

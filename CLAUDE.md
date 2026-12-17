@@ -1,11 +1,15 @@
 # Waypoint
 
-A personal travel app (PWA). It started as a Narita T1 arrival guide for a Japan trip and grew into a general trip app. It runs as a free standalone web app (GitHub Pages, repo McKack/waypoint) and can still run as a Claude artifact; possibly native later. It must stay free to run: no paid APIs.
+A personal travel app. It started as a Narita T1 arrival guide for a Japan trip and grew into a general trip app. It ships as an Android app (Capacitor, repo McKack/waypoint); the web version is retired and GitHub Pages only serves a landing page (site/). The app's HTML still runs in a desktop browser for testing (Leaflet fallback map, no Google sign-in) and can still run as a Claude artifact. It must stay free to run: no paid APIs.
 
 ## Layout
 
 ```
-build.py              builds dist/ (index.html + static assets). `python3 build.py --check` also runs node --check
+build.py              builds dist/ (the app: index.html + static assets, Capacitor's webDir). `--check` also runs node --check;
+                      `--site` also builds public/ (the website: site/ + privacy.html, terms.html, a few icons)
+site/                 the website: index.html (landing page, Pexels photos in site/img, credited in the footer), join.html (invite links
+                      join.html#CODE → io.github.mckack.waypoint://join?code= or the download), or.html (OpenRouter sign-in relay),
+                      sw.js (kill switch: deletes the retired web app's caches and unregisters itself)
 src/shell.html        page shell: head, icon sprite, header, nav, dialogs, with /*CSS*/ and /*JS*/ slots
 src/plans/*.svg       Narita floor plans, inlined into data.js at /*PLAN_1F*/ and /*PLAN_B1F*/
 src/data.js           AIRPORTS, DEFAULT_TRIP/PEOPLE/ITEMS (empty: no personal data), CATS (entry types + fields), DIET/ALLERGY,
@@ -24,17 +28,18 @@ src/assist.js         AI assistant; also `visionJSON(prompt, blob)` for reading 
 src/share.js          shared trips: trip code (16 chars Crockford base32, 80 bits, `trip.share`) → PBKDF2 → secp256k1 key +
                       AES-GCM + HMAC; one NIP-78 kind 30078 event per entry ('t', 'i:<id>', 'p:<id>', deletions x:1) on public Nostr relays
                       (`SH_RELAYS`); per relay it sends what the relay lacks or has older (by `updated`), newest `updated` wins on receive;
-                      vendor/secp256k1.js = noble-secp256k1 3.3 schnorr (esbuild IIFE, global `Secp`, MIT). Join: sheet or #join=CODE link
-src/google.js         Google sign-in, Drive app-data backup, "Waypoint" calendar and task list sync (web version)
-                      (native.js, trips.js, tap.js, weather.js, map.js, assist.js, google.js, share.js are inserted by build.py before the `// ============ BOOT ============` marker)
+                      vendor/secp256k1.js = noble-secp256k1 3.3 schnorr (esbuild IIFE, global `Secp`, MIT). Join: sheet, #join=CODE or the app link ://join?code=
+src/google.js         Drive app-data backup, "Waypoint" calendar and task list sync (sign-in: Android only, nGoogleToken)
+src/offline.js        offline map: OMap (MapLibre adapter with NMap's API), wpc:// protocol over Cache Storage 'wp-map' (gzip via
+                      CompressionStream), "Save map for offline" in Settings (store `offmap`), used when offline and saved
+src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ added cities, store `dcity:<trip>`), cached `wv:<city>` 7 days
+                      (native.js, trips.js, tap.js, weather.js, map.js, offline.js, discover.js, assist.js, google.js, share.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
-vendor/               Leaflet 1.9.4, jsQR 1.4.0, qrcode-generator 1.4.4 (vendored: no CDNs except Google's own sign-in script)
-tiles/{z}/{x}/{y}.webp offline Carto Voyager @2x tiles, Tokyo/Narita, zoom 10–16 (+ Narita overlay)
-icons/, manifest.webmanifest, sw.js   PWA (sw.js only registers when not inside an iframe; bump its cache name on releases;
-                      only / and index.html are cached as the offline app page)
-privacy.html, terms.html              static pages for Google's OAuth branding (linked from the welcome screen and Settings → Google);
+vendor/               Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4 (vendored: no CDNs)
+icons/                app icon, pins (icons/pins), favicon
+privacy.html, terms.html              policies (on the website and in the app; Google's OAuth branding links them);
                       keep them in step when the app starts sending data somewhere new. icons/google-logo-120.png = consent-screen logo
-.github/workflows/pages.yml           builds and deploys dist/ to GitHub Pages on push to main
+.github/workflows/pages.yml           builds and deploys public/ (the landing site) to GitHub Pages on push to the default branch
 .github/workflows/android.yml         only runs for a commit message with `[apk]` or Run workflow (save CI: batch changes per build); builds the signed APK and replaces the "android" release (releases/download/android/waypoint.apk);
                       skips until the WP_KEYSTORE_B64 / WP_KEYSTORE_PASS secrets exist
 package.json, capacitor.config.json   Capacitor 9 (needs Node 24); `npm run apk`. postinstall runs scripts/patch-maps.js (adds POI taps and long
@@ -97,10 +102,11 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 
 ## Map home view (src/map.js)
 
-- Layout: full-screen Leaflet map; search box and filter chips (All, Today, Stays, Plans, Places, Favourites) on top; a draggable panel (`#mpanel`, snaps peek / half / full, stored in `mSnap`) that shows `overviewHTML()` or the selected place (`placeCardHTML`). `--ph` (panel height) positions the side buttons and attribution. The panel can be hidden: a `hidden` snap on phones (drag below peek; tap the "Show trip" handle to restore) and `html.mhide` + store `mSideHide` on desktop; the `data-mhide` side button toggles both (`togglePanel`, `applySide`). `render(true)` on this view only refreshes markers and the panel, so the Leaflet map survives data updates.
+- Every view is a page in the drawer: the map is made once (render() keeps #mpanel), pages open the drawer full height, the map snap comes back on #map (`route()`). History: dialogs push `{wp:'dlg'}`, an open place `{wp:'place'}` (`placeState`); a place opened from a page is one entry, so Back returns to the page. In the app, `mapTouchArea()` tells the patched maps plugin (setTouchArea) where the map is visible, so touches on the drawer and bars scroll natively.
+- Layout: full-screen map; search box and filter chips (All, Today, Stays, Plans, Places, Favourites) on top; a draggable panel (`#mpanel`, snaps peek / half / full, stored in `mSnap`) that shows `overviewHTML()` or the selected place (`placeCardHTML`). `--ph` (panel height) positions the side buttons and attribution. The panel can be hidden: a `hidden` snap on phones (drag below peek; tap the "Show trip" handle to restore) and `html.mhide` + store `mSideHide` on desktop; the `data-mhide` side button toggles both (`togglePanel`, `applySide`). `render(true)` on this view only refreshes markers and the panel, so the Leaflet map survives data updates.
 - Japan: `jpAddr()` text goes to GSI address search (`gsi()`, msearch.gsi.go.jp, free, no key; rejects hits in another town; 番/号 = exact, else approx) before Nominatim, in `autoLocate` and search (GSI hit listed first; English address by reverse lookup). Photon drops `lang=en` for Japanese queries. Map style toggle (`data-mstyle`, store `mapStyle`, Japan trips only) uses GSI 地理院タイル (Japanese labels); credit 出典：国土地理院.
-- Google map style (`mapStyles()`: std, jp in Japan, google when a key is set): Map Tiles API 2D roadmap tiles (`gTileSession`, session in store `g:tiles`, key in `GOOGLE_MAPS_KEY` or store `g:mapkey`, set in Settings → Google). Policy: Google Maps logo (icons/google-maps.svg, official asset) bottom-left and the viewport copyright (`gCopyright`) in the attribution; no caching or prefetching of Google tiles. Needs billing on the project; `scripts/google-setup.sh` (run in Cloud Shell) makes a site-locked key.
-- Tiles: `wpTiles()` tries the bundled tiles (z10–17, CARTO Voyager, downloaded earlier) then OpenStreetMap's standard tiles online, then a blank tile. CARTO's online basemaps now return "API key required" watermarks, so don't use them.
+- Map engines: Google's native map in the app (NMap); OMap (offline.js) when offline with a saved map; otherwise Leaflet with `wpTiles()` (OpenStreetMap standard tiles; GSI for the jp style). CARTO's online basemaps need a key, so don't use them; OSM tiles must not be prefetched (use OpenFreeMap for offline).
+- Discover (src/discover.js, nav tab; the Narita guide is view `narita`, linked from Discover on Japan trips; old #guide redirects).
 - Directions (`routeTo`, `mRoute`): Transit / Walk / Drive from you (or the current stay). Transit: Transitous (api.transitous.org/api/v5/plan, keyless, CORS, covers Japan; legGeometry polyline precision 6), up to 4 itineraries with coloured legs and steps. Walk/drive: OSRM on routing.openstreetmap.de (profiles routed-foot / routed-car). Leaflet polylines or `NMap.setRoute(segs)`. "Step by step" opens Google Maps. No free keyless traffic data; ODPT train status is keyless only for Toei (JR/Metro need a key).
 - Shared places (Android share sheet, "Add to Waypoint"): MainActivity turns ACTION_SEND text into io.github.mckack.waypoint://share?text=…; `sharedPlace()` reads name/address lines and the link, `AppInfo.resolve` follows maps.app.goo.gl natively (skips EU consent via `continue`, else reads `center=` from the page), `gmapsLL` takes !3d!4d / @lat,lng / q=; then `tapPick` with the name. No coordinates: the name goes into search.
 - Tapping the map (`tapPick`): a Google POI (app map) is used as is; otherwise the nearest named OSM POI within ~30 px (Nominatim reverse `layer=poi,…`); nothing there closes the open place or drops a pin. Long-press drops a pin.
@@ -130,7 +136,7 @@ Standalone replacements (`inClaude` is false):
 - Storage: localStorage. Trip files / backups (`*.waypoint.json`, `{waypoint:1, trip, people, items, library, prefs}`: the open trip at the top, other trips in `library`, prefs = checks, fc:*, theme, cur, keepPhoto, mapStyle; never AI keys, chats or photos) in Settings → Data for backup and moving between phones; on phones Save uses the share sheet. Loading one replaces trip, travellers and entries (on-device photos are kept by entry id).
 - Photos: IndexedDB (`waypoint` / `photos`), stored as `{id, local:true}`; not included in trip files.
 - Address lookup: OpenStreetMap Nominatim (`findAddressOSM`, ≤1 request/s, attribution shown); local-script address from a second `lookup` call in the trip language.
-- Google (src/google.js): Google Identity Services token client in the browser, no server. Uses the built-in OAuth client ID `GOOGLE_CLIENT_ID` (Web application, origin https://mckack.github.io, project waypoint-313305), so users only sign in; a self-hosted copy can override it in Settings (store `g:client`, button shown only when set). Scopes: drive.appdata (one file `waypoint.json` in appDataFolder = backupData() + `tomb` + calendar/list ids), calendar.app.created (a "Waypoint" calendar; events carry `extendedProperties.private.wp` = entry id), tasks (only the "Waypoint" list). Merge: per entry/traveller by `updated`, trip settings by `trip.updated`; deletions are tombstones in store `tomb` (`tombAdd`, kept 90 days; `untomb` on import). Link fields on items: gev/gevu/gcalh, gtask/gtu/gtaskh, noCal (event deleted in Google). Plans edited in Google update the entry; events/tasks made in Google become plans/to-dos in the open trip. Tokens last 1 h and can't refresh silently, so after that "Sync now" reconnects. Sync runs on open, 4 s after changes (store.set hook), on return to the tab and every 5 min.
+- Google (src/google.js): sign-in through Android's Authorization API (GoogleAuth plugin); the web GIS flow, client ID override and web map key are gone. Project waypoint-313305. Scopes: drive.appdata (one file `waypoint.json` in appDataFolder = backupData() + `tomb` + calendar/list ids), calendar.app.created (a "Waypoint" calendar; events carry `extendedProperties.private.wp` = entry id), tasks (only the "Waypoint" list). Merge: per entry/traveller by `updated`, trip settings by `trip.updated`; deletions are tombstones in store `tomb` (`tombAdd`, kept 90 days; `untomb` on import). Link fields on items: gev/gevu/gcalh, gtask/gtu/gtaskh, noCal (event deleted in Google). Plans edited in Google update the entry; events/tasks made in Google become plans/to-dos in the open trip. Tokens last 1 h and can't refresh silently, so after that "Sync now" reconnects. Sync runs on open, 4 s after changes (store.set hook), on return to the tab and every 5 min.
 - Not yet: photo text extraction (needs a model; QR decoding works offline). Shared trips with other people: src/share.js (Nostr relays, no accounts). Photos are not shared.
 
 ## AI assistant (src/assist.js)
@@ -146,9 +152,9 @@ Keys and chats stay in localStorage only, never synced.
 
 ## Rules
 
-- Never commit secrets. The Carto key is not in the code; tiles are already downloaded. Use Carto/OSM attribution.
+- Never commit secrets. Credit map data (OpenStreetMap, OpenFreeMap/OpenMapTiles, GSI) wherever a map is shown.
 - Personal repo only (McKack). Don't use SÁL / salnorth-org repos for this.
-- The hosted site is public. Never commit personal data: names, booking codes, ticket or e-ticket numbers, hotel bookings. Real trip data lives in trip files (private/ is gitignored). Don't hardcode a hotel or flight in GUIDE either; derive it from the trip's entries (see `hotelStay()`).
+- The repo and site are public. Never commit personal data: names, booking codes, ticket or e-ticket numbers, hotel bookings. Real trip data lives in trip files (private/ is gitignored). Don't hardcode a hotel or flight in GUIDE either; derive it from the trip's entries (see `hotelStay()`).
 - Owner's preferences: evidence-tiered answers; don't run tests after every small change, only for structural changes or when something errors; terminal steps one at a time when debugging.
 - UI copy: plain, short, sentence case. All numbered examples (counters etc.) run 1 to 3.
 
@@ -161,5 +167,3 @@ Playwright with Chromium headless at 390×844 (iPhone-sized), loading dist/ from
 - Test the OpenRouter sign-in relay (or.html → app) on a phone.
 - iPhone build and widgets (needs a Mac with Xcode).
 - Standalone replacements for db / calendar / geocoding (see above).
-- Discover tab for Kyoto/Osaka. Offline caching of online map tiles in sw.js.
-- Money tab icon follows the trip currency (currently ¥).

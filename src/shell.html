@@ -6,13 +6,7 @@
 <title>Waypoint</title>
 <meta name="claude:search" content="A personal travel companion app: trip overview with countdowns, a day-by-day itinerary of flights, stays, tickets, places and to-dos, camera scanning of tickets and QR codes, airport arrival guides with floor plans and an offline map, a word-by-word phrasebook with audio, food and emergency cards, and a currency toggle. Glass navigation over soft tonal cards, like a native phone app.">
 <meta name="description" content="Personal travel companion: itinerary, tickets, airport guides and local phrases.">
-<link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="64x64" href="icons/favicon-64.png">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Waypoint">
 <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f3fa">
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#14141f">
 <style>
@@ -93,9 +87,9 @@
 <nav class="bar glass" aria-label="Sections">
   <a href="#map" data-v="map"><span><svg class="ic"><use href="#i-map"/></svg></span>Map</a>
   <a href="#plan" data-v="plan"><span><svg class="ic"><use href="#i-cal"/></svg></span>Itinerary</a>
-  <a href="#guide" data-v="guide"><span><svg class="ic"><use href="#i-compass"/></svg></span>Guide</a>
+  <a href="#discover" data-v="discover"><span><svg class="ic"><use href="#i-compass"/></svg></span>Discover</a>
   <a href="#local" data-v="local"><span><svg class="ic"><use href="#i-chat"/></svg></span>Local</a>
-  <a href="#money" data-v="money"><span><svg class="ic"><use href="#i-yen"/></svg></span>Money</a>
+  <a href="#money" data-v="money"><span id="navcur"><svg class="ic"><use href="#i-yen"/></svg></span>Money</a>
 </nav>
 <button class="fab" id="fab" data-add aria-label="Add or scan"><svg class="ic"><use href="#i-plus"/></svg></button>
 <div id="snack" role="status"></div>

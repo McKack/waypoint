@@ -23,7 +23,7 @@ async function fxRefresh(force) {
     const j = r.ok ? await r.json() : null, v = j && j.rates && +j.rates[trip.home];
     if (v > 0) {
       const old = rate(); store.set('fx', { pair: fxPair(), rate: v, at: Date.now(), date: j.date || '' });
-      if (Math.abs(old - v) / v > 1e-6 && ['money', 'settings', 'guide', 'local'].includes(view)) safeRender();
+      if (Math.abs(old - v) / v > 1e-6 && ['money', 'settings', 'narita', 'local'].includes(view)) safeRender();
     }
   } catch {} finally { fxBusy = false; }
 }

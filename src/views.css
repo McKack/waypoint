@@ -318,9 +318,6 @@ html.blank header.top,html.blank nav.bar,html.blank #fab{display:none}
   .mpbody{padding-bottom:24px}
   html.blank body{padding-left:0}
 }
-.gmlogo{margin:0 0 6px 10px!important;line-height:0}
-.gmlogo img{height:18px;width:auto}
-.bigmap.dk.gm .leaflet-tile-pane{filter:none}
 
 /* Hiding the trip panel */
 .mside [data-mhide] .ic{rotate:90deg;transition:rotate .25s}
@@ -339,3 +336,23 @@ html.mhide .mside [data-mhide] .ic{rotate:-90deg}
 .shcode{font:700 clamp(18px,6vw,26px)/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.03em;white-space:nowrap;text-align:center;padding:14px;border-radius:16px;background:var(--s2,color-mix(in oklch,var(--ink) 6%,transparent));user-select:all}
 .shqr{width:180px;margin:14px auto 4px;background:#fff;border-radius:12px;padding:6px}
 .shqr svg{display:block;width:100%;height:auto}
+/* Offline map (MapLibre) */
+.bigmap .maplibregl-ctrl-attrib{max-width:calc(100% - 76px)}
+.bigmap.maplibregl-map{position:absolute}
+.bigmap .maplibregl-ctrl-bottom-right,.bigmap .maplibregl-ctrl-bottom-left{bottom:var(--ph,240px);transition:bottom .32s cubic-bezier(.2,.8,.2,1)}
+.bigmap .maplibregl-ctrl-attrib{font-size:11px;background:var(--glass);color:var(--ink2)}
+.bigmap .maplibregl-marker.mpinw{cursor:pointer}
+.omyou{width:16px;height:16px;border-radius:50%;background:#2f7cf6;border:3px solid #fff;box-shadow:0 0 0 8px oklch(.6 .17 255/.18)}
+@media (min-width:900px){.bigmap .maplibregl-ctrl-bottom-right,.bigmap .maplibregl-ctrl-bottom-left{bottom:0}}
+/* Discover */
+.dlist{display:grid;gap:10px}
+@media (min-width:600px){.dlist{grid-template-columns:1fr 1fr}}
+.dcard{display:flex;flex-direction:column;text-align:start;padding:0;border:0;border-radius:16px;background:var(--sf);color:inherit;overflow:hidden;font:inherit;cursor:pointer}
+.dcard img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:var(--sf2)}
+.dcard .dtx{display:flex;flex-direction:column;gap:3px;padding:12px 14px 14px}
+.dcard .dtxt{font-size:14px;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.dsearch{display:flex;align-items:center;gap:8px;margin:8px 0 12px;padding:0 12px;border-radius:999px;background:var(--sf)}
+.dsearch input{flex:1;border:0;background:none;padding:10px 0;font:inherit;color:inherit;outline:none}
+.dnrt{margin-bottom:12px}
+.dnrt>span:nth-child(2){display:flex;flex-direction:column}
+.chips button b{font-weight:500;opacity:.6;margin-inline-start:2px}

@@ -91,20 +91,40 @@ async function* sseLines(res) {
   const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
   for (;;) { const { value, done } = await rd.read(); if (done) break; buf += dec.decode(value, { stream: true }); let i; while ((i = buf.indexOf('\n')) >= 0) { const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1); if (line.startsWith('data:')) yield line.slice(5).trim(); } }
 }
-async function openaiChat({ base, key, model, headers = {} }, history, onText) {
+// Free models are often busy (429) or drop the connection. A request that fails before any text arrives is tried again,
+// a moment later, on the next model in `alt` (OpenRouter's free models); OpenRouter also gets the list in `models`,
+// so it can switch on its side. The model that answered is remembered and asked first next time (store ai:or:ok).
+const RETRY = new Set([408, 425, 429, 500, 502, 503, 504, 520, 522, 524]);
+async function openaiChat({ base, key, model, headers = {}, alt = [] }, history, onText) {
   const tools = TOOLS.map(t => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.schema } }));
   const msgs = [{ role: 'system', content: systemPrompt(true) }, ...history.map(m => ({ role: m.role, content: m.text }))];
   let text = '';
   for (let round = 0; round < 4; round++) {
-    const res = await fetch(base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, ...headers }, body: JSON.stringify({ model, messages: msgs, tools, stream: true }) });
-    if (!res.ok) throw new Error(httpMsg(res.status, await res.text().catch(() => '')));
-    const calls = []; let part = '';
-    for await (const d of sseLines(res)) {
-      if (d === '[DONE]') break; let j; try { j = JSON.parse(d); } catch { continue; }
-      const dl = j.choices && j.choices[0] && j.choices[0].delta; if (!dl) continue;
-      if (dl.content) { part += dl.content; onText(text + part); }
-      (dl.tool_calls || []).forEach(tc => { const c = calls[tc.index ?? 0] ||= { id: tc.id, name: '', args: '' }; if (tc.id) c.id = tc.id; if (tc.function?.name) c.name += tc.function.name; if (tc.function?.arguments) c.args += tc.function.arguments; });
+    const order = [model, ...alt.filter(m => m && m !== model)];
+    let calls = [], part = '', last = null;
+    for (let a = 0; a < Math.min(4, order.length + 1); a++) {
+      const m = order[a % order.length]; calls = []; part = '';
+      if (a) { onText((text ? text + '\n' : '') + (order.length > 1 ? 'Busy. Trying another free model…' : 'Busy. Trying again…')); await new Promise(z => setTimeout(z, 700 * a)); }
+      try {
+        const res = await fetch(base.replace(/\/$/, '') + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, ...headers },
+          body: JSON.stringify({ model: m, ...(alt.length ? { models: order.slice(a % order.length, a % order.length + 3) } : {}), messages: msgs, tools, stream: true }) });
+        if (!res.ok) { last = new Error(httpMsg(res.status, await res.text().catch(() => ''))); if (RETRY.has(res.status)) continue; throw last; }
+        for await (const d of sseLines(res)) {
+          if (d === '[DONE]') break; let j; try { j = JSON.parse(d); } catch { continue; }
+          if (j.error && !part && !calls.length) throw Object.assign(new Error(httpMsg(+j.error.code || 502, j.error.message || '')), { retry: true });
+          const dl = j.choices && j.choices[0] && j.choices[0].delta; if (!dl) continue;
+          if (dl.content) { part += dl.content; onText(text + part); }
+          (dl.tool_calls || []).forEach(tc => { const c = calls[tc.index ?? 0] ||= { id: tc.id, name: '', args: '' }; if (tc.id) c.id = tc.id; if (tc.function?.name) c.name += tc.function.name; if (tc.function?.arguments) c.args += tc.function.arguments; });
+        }
+        if (alt.length) store.set('ai:or:ok', m);
+        last = null; break;
+      } catch (e) {
+        if (part || calls.length) throw e.name === 'TypeError' ? new Error('The connection dropped. Try again.') : e; // text already shown: don't repeat it
+        last = e.name === 'TypeError' ? new Error('Couldn’t reach the model. Check the connection.') : e;
+        if (!(e.name === 'TypeError' || e.retry)) throw last;
+      }
     }
+    if (last) throw last;
     text += part;
     if (!calls.length) return text;
     msgs.push({ role: 'assistant', content: part || null, tool_calls: calls.map(c => ({ id: c.id, type: 'function', function: { name: c.name, arguments: c.args || '{}' } })) });
@@ -133,7 +153,7 @@ async function claudeChat(history, onText) {
   const r = await claudeSample(input, { tools, onText: ({ text }) => onText(text), cache: false, modelTier: 'default' });
   return r.text;
 }
-const httpMsg = (s, body) => s === 401 || s === 403 ? 'The key was refused. Check it in Settings → Assistant.' : s === 429 ? 'The provider is rate-limiting requests right now (common on free models). Try again in a minute or pick another model.' : s === 402 ? 'The provider says this needs credits on your account.' : `The provider answered with an error (${s}). ${String(body).slice(0, 140)}`;
+const httpMsg = (s, body) => s === 401 || s === 403 ? 'The key was refused. Check it in Settings → Assistant.' : s === 429 ? 'All the free models tried are busy right now. Try again in a minute.' : s === 402 ? 'The provider says this needs credits on your account.' : `The provider answered with an error (${s}). ${String(body).slice(0, 140)}`;
 
 // ---------- OpenRouter sign-in (OAuth PKCE, no secret) ----------
 const b64url = b => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -252,7 +272,7 @@ function aiRefresh(progressOnly) {
   log.innerHTML = aiLogHTML(); log.scrollTop = log.scrollHeight;
   $('#ai-prov').textContent = PROVIDERS[curProv()].l;
 }
-function openAI() { const d = $('#ai'); if (!d.open) { d.showModal(); document.documentElement.classList.add('lock'); } aiRefresh(); setTimeout(() => $('#ai-in')?.focus({ preventScroll: true }), 250); }
+function openAI() { if (AI.or.key && !AI.or.models.length) orModels(); const d = $('#ai'); if (!d.open) { d.showModal(); document.documentElement.classList.add('lock'); } aiRefresh(); setTimeout(() => $('#ai-in')?.focus({ preventScroll: true }), 250); }
 async function aiSend(text) {
   text = String(text || '').trim(); if (!text || AI.busy) return;
   const p = curProv();
@@ -265,7 +285,8 @@ async function aiSend(text) {
   try {
     let out = '';
     if (p === 'claude') out = await claudeChat(hist, onText);
-    else if (p === 'openrouter') out = await openaiChat({ base: 'https://openrouter.ai/api/v1', key: AI.or.key, model: AI.or.model, headers: { 'HTTP-Referer': location.origin, 'X-Title': 'Waypoint' } }, hist, onText);
+    else if (p === 'openrouter') { if (!AI.or.models.length) await orModels(); const ok = store.get('ai:or:ok', ''), alt = [ok, ...AI.or.models.map(m => m.id)].filter((m, i, a) => m && a.indexOf(m) === i).slice(0, 5);
+      out = await openaiChat({ base: 'https://openrouter.ai/api/v1', key: AI.or.key, model: AI.or.model, alt, headers: { 'HTTP-Referer': 'https://mckack.github.io/waypoint/', 'X-Title': 'Waypoint' } }, hist, onText); }
     else if (p === 'byok') out = AI.byok.kind === 'anthropic' ? await anthropicChat(AI.byok, hist, onText) : await openaiChat(AI.byok, hist, onText);
     AI.msgs.push({ role: 'assistant', text: out.trim() || 'I don’t have an answer for that.' });
   } catch (e) { AI.msgs.push({ role: 'assistant', text: 'Something went wrong: ' + (e && e.code === 'not_granted' ? 'Claude needs your permission for this page.' : e.message || 'unknown error') }); }

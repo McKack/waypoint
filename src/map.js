@@ -1,13 +1,13 @@
 // ============ MAP: the home view ============
 // A full-screen map of the trip (stays, plans, places, favourites) with a panel over it that holds the trip overview
-// or the selected place. Tiles: the bundled offline tiles (CARTO Voyager, Tokyo/Narita) first, then OpenStreetMap's
-// standard tiles online (free with attribution, no key; CARTO's online basemaps now need a key).
+// or the selected place. In the app it's Google's native map (native.js NMap); without a Maps key, or with no
+// connection and a saved offline map (offline.js OMap), it's the fallback below: Leaflet with OpenStreetMap's tiles.
 // Search as you type: Photon (komoot, OpenStreetMap data, built for autocomplete; Nominatim's policy forbids that).
 // Details on selection, reverse lookups and placing existing entries: Nominatim through osm() (max 1 request a second).
 const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-const TILE_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors · offline tiles © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
+const TILE_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
 let bigMap = null, mLayer = null, userLayer = null, routeLayer = null, userPos = null, mMoved = false;
-let mSel = null, mGo = null, mFly = null, mFor = null, mFilter = store.get('mFilter', 'all');
+let mapSnap = store.get('mSnap', 'peek') === 'full' ? 'half' : store.get('mSnap', 'peek'), mSel = null, mGo = null, mFly = null, mFor = null, mFilter = store.get('mFilter', 'all');
 let mq = '', mState = null, mOpen = false, mList = [], mAbort = null, mT = null;
 let mSnap = store.get('mSnap', 'peek'), mSnapBack = null, panelKey = '';
 
@@ -15,59 +15,24 @@ async function leaflet() {
   if (!document.querySelector('link[href="vendor/leaflet.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'vendor/leaflet.css'; document.head.append(l); }
   await loadScript('vendor/leaflet.js');
 }
-// Map styles: 'std' = bundled CARTO tiles, then OpenStreetMap online. 'jp' = GSI (Japan's mapping agency):
+// Map styles: 'std' = OpenStreetMap's standard tiles. 'jp' = GSI (Japan's mapping agency):
 // free, no key, Japanese labels like the signs, very detailed in Japan. Credit required (出典：国土地理院).
 const GSI_TILES = 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png';
 const GSI_ATTR = '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank" rel="noopener">地理院タイル</a> (出典：国土地理院) · ';
 const inJapan = () => trip.tz === 'Asia/Tokyo' || /^ja/.test(trip.lang || '');
-// 'google': Google's own map through the Map Tiles API (needs the owner's map key with billing on; free up to 100,000
-// tiles a month). Policy: show the Google Maps logo and the viewport copyright; never cache or prefetch the tiles
-// (sw.js only caches this site's own files).
-const GOOGLE_MAPS_KEY = '';
-const gMapKey = () => String(store.get('g:mapkey', '') || GOOGLE_MAPS_KEY).trim();
 const STYLE_NAME = { std: 'Standard map', jp: 'Japanese map (GSI): labels as on the signs', google: 'Google map' };
 // In the Android app with a Maps SDK key (nGMap), 'google' is Google's native map: free, and the default there.
 const nativeGoogle = () => NATIVE && nGMap;
 // The app shows only Google's map; the web map (Leaflet, OpenStreetMap) remains as a fallback if the app has no key.
-const mapStyles = () => nativeGoogle() ? ['google'] : ['std', ...(inJapan() ? ['jp'] : []), ...(gMapKey() ? ['google'] : [])];
+const mapStyles = () => nativeGoogle() ? ['google'] : ['std', ...(inJapan() ? ['jp'] : [])];
 const mapStyle = () => { const s = store.get('mapStyle', nativeGoogle() ? 'google' : 'std'); return mapStyles().includes(s) ? s : mapStyles()[0]; };
 const useNative = (st = mapStyle()) => st === 'google' && nativeGoogle();
-let gTiles = null;
-async function gTileSession() {
-  const key = gMapKey(); if (!key) throw new Error('no key');
-  const region = (String(trip.lang || '').split('-')[1] || 'US').toUpperCase(), c = store.get('g:tiles', null);
-  if (c && c.key === key && c.region === region && c.expiry * 1000 > Date.now() + 36e5) return gTiles = c;
-  const r = await fetch('https://tile.googleapis.com/v1/createSession?key=' + encodeURIComponent(key), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mapType: 'roadmap', language: 'en-US', region, scale: 'scaleFactor2x', highDpi: true }) });
-  if (!r.ok) throw Object.assign(new Error('tiles ' + r.status), { status: r.status });
-  const j = await r.json(); if (!j.session) throw new Error('no session');
-  gTiles = { key, region, session: j.session, expiry: +j.expiry || Date.now() / 1000 + 864e3 }; store.set('g:tiles', gTiles); return gTiles;
-}
-let gAttr = '', gLogo = null, gcT = 0;
-function gCopyright() {
-  clearTimeout(gcT); if (!bigMap || bigMap.native || mapStyle() !== 'google' || !gTiles) return;
-  gcT = setTimeout(async () => {
-    if (!bigMap) return;
-    const b = bigMap.getBounds(), lat = v => Math.max(-89.9, Math.min(89.9, v)), wide = b.getEast() - b.getWest() >= 359, lng = v => ((v + 180) % 360 + 360) % 360 - 180;
-    const q = new URLSearchParams({ session: gTiles.session, key: gTiles.key, zoom: String(Math.round(bigMap.getZoom())), north: lat(b.getNorth()).toFixed(5), south: lat(b.getSouth()).toFixed(5), east: (wide ? 179.9 : lng(b.getEast())).toFixed(5), west: (wide ? -179.9 : lng(b.getWest())).toFixed(5) });
-    try { const j = await (await fetch('https://tile.googleapis.com/tile/v1/viewport?' + q)).json(); setGAttr(j && j.copyright ? String(j.copyright) : 'Map data ©Google'); } catch {}
-  }, 400);
-}
-function setGAttr(txt) { if (!bigMap) return; const a = bigMap.attributionControl; if (gAttr) a.removeAttribution(gAttr); gAttr = txt ? esc(txt) : ''; if (gAttr) a.addAttribution(gAttr); }
-function gBrand(on) {
-  if (!bigMap || bigMap.native) return; // the native map draws Google's logo and credits itself
-  if (on && !gLogo) { gLogo = L.control({ position: 'bottomleft' }); gLogo.onAdd = () => { const d = L.DomUtil.create('div', 'gmlogo'); d.innerHTML = '<img src="icons/google-maps.svg" alt="Google Maps" height="18">'; return d; }; gLogo.addTo(bigMap); }
-  if (!on && gLogo) { gLogo.remove(); gLogo = null; }
-  if (!on) setGAttr('');
-  $('#bigmap')?.classList.toggle('gm', on);
-  if (on) gCopyright();
-}
 function wpTiles(style = mapStyle()) {
   const T = L.TileLayer.extend({
     createTile(c, done) {
       const img = document.createElement('img'); img.alt = ''; img.setAttribute('role', 'presentation');
-      const t = u => L.Util.template(u, { z: c.z, x: c.x, y: c.y }), local = c.z >= 10 && c.z <= 17 ? [`tiles/${c.z}/${c.x}/${c.y}.webp`] : [];
-      const gUrl = gTiles && `https://tile.googleapis.com/v1/2dtiles/${c.z}/${c.x}/${c.y}?session=${encodeURIComponent(gTiles.session)}&key=${encodeURIComponent(gTiles.key)}`;
-      const srcs = style === 'google' && gUrl ? [gUrl, ...local, t(OSM_TILES)] : style === 'jp' && c.z >= 5 && c.z <= 18 ? [t(GSI_TILES), ...local, t(OSM_TILES)] : [...local, t(OSM_TILES)];
+      const t = u => L.Util.template(u, { z: c.z, x: c.x, y: c.y });
+      const srcs = style === 'jp' && c.z >= 5 && c.z <= 18 ? [t(GSI_TILES), t(OSM_TILES)] : [t(OSM_TILES)];
       let i = 0;
       img.onload = () => done(null, img);
       img.onerror = () => { i++; img.src = i < srcs.length ? srcs[i] : (img.onerror = null, BLANK); };
@@ -75,25 +40,17 @@ function wpTiles(style = mapStyle()) {
       return img;
     }
   });
-  return new T('', { maxZoom: 19, maxNativeZoom: style === 'google' ? 19 : 18, attribution: style === 'google' ? '' : (style === 'jp' ? GSI_ATTR : '') + TILE_ATTR });
+  return new T('', { maxZoom: 19, maxNativeZoom: 18, attribution: (style === 'jp' ? GSI_ATTR : '') + TILE_ATTR });
 }
 let tileLayer = null;
 async function setMapStyle(st, quiet) {
-  if (bigMap && !!bigMap.native !== useNative(st)) { // switching between Google's native map and the web map: rebuild it in place
-    const c = bigMap.getCenter(), z = bigMap.getZoom();
-    store.set('mapStyle', st); store.set('map:' + trip.id, { c: [+(+c.lat).toFixed(5), +(+c.lng).toFixed(5)], z: Math.round(z) });
-    bigMap.remove(); bigMap = null; mLayer = userLayer = routeLayer = null; mRoute = null; tileLayer = null; gLogo = null; gAttr = '';
-    $('#bigmap')?.replaceChildren(); await initBigMap();
+  if (bigMap && (bigMap.offline || !!bigMap.native !== useNative(st))) { // switching between Google's native map and the web map: rebuild it in place
+    store.set('mapStyle', st); await rebuildMap();
     const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st !== mapStyles()[0]));
     if (!quiet) toast(STYLE_NAME[st]); return;
   }
-  if (st === 'google' && !useNative(st)) {
-    try { await gTileSession(); }
-    catch (e) { toast(e && [400, 403].includes(e.status) ? 'Google map refused the key. Check that billing is on and the key allows this site.' : 'The Google map didn’t load. Try again later.'); if (!quiet) return; st = 'std'; }
-  }
   store.set('mapStyle', st); if (!bigMap) return;
   if (tileLayer) bigMap.removeLayer(tileLayer); tileLayer = wpTiles(st).addTo(bigMap); tileLayer.bringToBack();
-  gBrand(st === 'google');
   const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st !== mapStyles()[0]));
   if (!quiet) toast(STYLE_NAME[st]);
 }
@@ -152,22 +109,28 @@ let mDrag = false, mPanelLater = false, mPanelHTML = '';
 function renderPanel() {
   const b = $('#mpbody'); if (!b) return;
   if (mDrag) { mPanelLater = true; return; }
-  const forIt = mFor && items.find(i => i.id === mFor);
-  if (mFor && !forIt) mFor = null;
-  const key = mFor ? 'for:' + mFor + (mSel ? ':' + mSel.lat + ',' + mSel.lng : '') : mSel ? 'pl:' + mSel.lat + ',' + mSel.lng : 'ov';
+  let key, html;
+  if (view !== 'map') { key = 'v:' + view; html = V[view](model()); }
+  else {
+    const forIt = mFor && items.find(i => i.id === mFor);
+    if (mFor && !forIt) mFor = null;
+    key = mFor ? 'for:' + mFor + (mSel ? ':' + mSel.lat + ',' + mSel.lng : '') : mSel ? 'pl:' + mSel.lat + ',' + mSel.lng : 'ov';
+    html = (forIt ? `<div class="warnbox mfor" style="margin-top:0">${ico('pin', 's')}<span style="flex:1">Choose the spot for “${esc(forIt.name)}”: search above, or tap the map.</span><button class="btn plain" data-mforx>Cancel</button></div>` : '')
+      + (mSel ? placeCardHTML(mSel) : forIt ? '' : overviewHTML(model()));
+  }
   const st = b.scrollTop;
-  const html = (forIt ? `<div class="warnbox mfor" style="margin-top:0">${ico('pin', 's')}<span style="flex:1">Choose the spot for “${esc(forIt.name)}”: search above, or tap the map.</span><button class="btn plain" data-mforx>Cancel</button></div>` : '')
-    + (mSel ? placeCardHTML(mSel) : forIt ? '' : overviewHTML(model()));
   if (html === mPanelHTML && key === panelKey && b.childElementCount) return;
   b.innerHTML = mPanelHTML = html;
+  b.classList.toggle('page', view !== 'map'); b.dataset.view = view;
   b.scrollTop = key === panelKey ? st : 0; panelKey = key;
+  if (view === 'narita') { const svg = b.querySelector('#plan svg'); if (svg) { pz = panzoom(svg); markPlan(svg); } }
 }
 const deskMQ = matchMedia('(min-width: 900px)'), desk = () => deskMQ.matches;
 deskMQ.addEventListener('change', () => { if (bigMap) { setSnap(mSnap, false); applySide(); } });
 // Hiding the panel: on phones a 'hidden' snap leaves only the handle; on desktop the sidebar collapses (store mSideHide).
 const panelHidden = () => desk() ? store.get('mSideHide', false) : mSnap === 'hidden';
 function applySide() {
-  const h = view === 'map' && panelHidden(); document.documentElement.classList.toggle('mhide', h);
+  const h = panelHidden(); document.documentElement.classList.toggle('mhide', h);
   const b = $('[data-mhide]'); if (b) b.setAttribute('aria-label', h ? 'Show the trip panel' : 'Hide the trip panel');
   if (bigMap) setTimeout(() => bigMap && bigMap.invalidateSize(), 60);
 }
@@ -191,11 +154,26 @@ function setSnap(s, anim = true) {
   if (desk()) { p.style.height = ''; p.style.translate = ''; }
   else { p.style.height = F + 'px'; slide(h); }
   if (side) side.style.translate = desk() ? '' : `0 ${-h}px`;
-  document.documentElement.style.setProperty('--ph', h + 'px'); panelChrome(h);
+  document.documentElement.style.setProperty('--ph', h + 'px'); panelChrome(h); mapTouchArea(h);
   const body = $('#mpbody'); if (body) body.style.paddingBottom = desk() ? '' : (navSpace() + 16 + F - h) + 'px';
   applySide();
 }
 const slide = h => { const p = $('#mpanel'); if (p) p.style.translate = `0 ${Math.max(0, snapPx('full') - h)}px`; };
+// App map: only touches that start where the map is actually visible go through the map plugin; the drawer, the bars and
+// the search area get their touches straight away, so they scroll natively (patch in scripts/patch-maps.js)
+let nTouch = false;
+function mapTouchArea(h = snapPx(mSnap)) {
+  if (!bigMap || !(bigMap instanceof NMap)) return;
+  let r;
+  if (desk()) { const p = $('#mpanel'); r = { left: p && !panelHidden() ? p.getBoundingClientRect().right : 0, top: 0, right: innerWidth, bottom: innerHeight }; }
+  else {
+    const sb = $('.msearch'), tb = $('#top'), off = document.documentElement.classList.contains('msearch-off');
+    const top = Math.max(tb ? tb.offsetTop + tb.offsetHeight : 0, !off && sb ? sb.offsetTop + sb.offsetHeight : 0), bottom = innerHeight - h;
+    r = bottom > top + 20 ? { left: 0, top, right: innerWidth, bottom } : { left: 0, top: 0, right: 0, bottom: 0 };
+  }
+  const pl = nPlug('CapacitorGoogleMaps'); if (!pl) return;
+  pl.setTouchArea(r).then(() => { nTouch = true; }).catch(() => { nTouch = false; });
+}
 // As the panel grows, what floats over the map gets out of its way: the side buttons fade once they'd reach the search bar,
 // and the search bar and filter chips slide up out of sight once the panel would cover them
 function panelChrome(h) {
@@ -246,7 +224,7 @@ function attachPanelDrag() {
   // In the app with the Google map, the map plugin takes every touch first and hands it back to the page late, which
   // breaks the WebView's own scrolling; there the content is scrolled here (with a short glide after the finger lifts).
   let tx = 0, ty = 0, mode = '', st0 = 0, sv = 0, sy = 0, stt = 0, glide = 0;
-  const own = () => document.documentElement.classList.contains('nmap');
+  const own = () => document.documentElement.classList.contains('nmap') && !nTouch; // only if the map plugin can't pass touches on
   const stopGlide = () => { if (glide) cancelAnimationFrame(glide); glide = 0; };
   body.addEventListener('touchstart', e => {
     stopGlide(); if (desk() || e.touches.length > 1) return; const t = e.touches[0];
@@ -448,23 +426,26 @@ function mSearch(q) {
 // ---- map
 async function initBigMap() {
   const el = $('#bigmap'); if (!el) return;
-  setSnap((mSel || mFor || !items.length) && ['peek', 'hidden'].includes(mSnap) ? 'half' : mSnap, false); attachPanelDrag(); renderPanel();
+  setSnap(view !== 'map' ? 'full' : (mSel || mFor || !items.length) && ['peek', 'hidden'].includes(mapSnap) ? 'half' : mapSnap, false); attachPanelDrag(); renderPanel();
   await nInfo;
   const sv = store.get('map:' + trip.id, null), go = mGo && items.find(x => x.id === mGo);
-  if (useNative()) {
+  if (useOffline()) {
+    if (!el.isConnected || bigMap) return;
+    const om = bigMap = new OMap(el);
+    om.init(go && hasLL(go) ? [+go.lat, +go.lng] : sv ? sv.c : [25, 10], go && hasLL(go) ? 16 : sv ? sv.z : 2)
+      .catch(() => { if (bigMap !== om) return; om.remove(); bigMap = null; localStorage.removeItem('wp:offmap'); toast('The saved map couldn’t open.'); initBigMap(); });
+  } else if (useNative()) {
     if (!el.isConnected || bigMap) return;
     const nm = bigMap = new NMap(el);
-    nm.init(go && hasLL(go) ? [+go.lat, +go.lng] : sv ? sv.c : trip.tz === 'Asia/Tokyo' ? [35.6812, 139.7671] : [25, 10], go && hasLL(go) ? 16 : sv ? sv.z : trip.tz === 'Asia/Tokyo' ? 12 : 2)
+    nm.ready = nm.init(go && hasLL(go) ? [+go.lat, +go.lng] : sv ? sv.c : trip.tz === 'Asia/Tokyo' ? [35.6812, 139.7671] : [25, 10], go && hasLL(go) ? 16 : sv ? sv.z : trip.tz === 'Asia/Tokyo' ? 12 : 2)
+      .then(() => { if (bigMap === nm) mapTouchArea(); })
       .catch(() => { if (bigMap !== nm) return; nm.remove(); bigMap = null; store.set('mapStyle', 'std'); toast('Google’s map didn’t load, so the standard map is shown.'); initBigMap(); });
   } else {
     try { await leaflet(); } catch { el.innerHTML = '<p class="sub" style="padding:140px 16px">The map couldn’t load.</p>'; return; }
     if (!el.isConnected || bigMap) return;
     bigMap = L.map(el, { zoomControl: false, minZoom: 3, worldCopyJump: true });
     bigMap.attributionControl.setPrefix(false);
-    const mp = bigMap;
-    if (mapStyle() === 'google') { try { await gTileSession(); } catch { store.set('mapStyle', 'std'); toast('The Google map didn’t load, so the standard map is shown.'); } }
-    if (bigMap !== mp) return;
-    tileLayer = wpTiles().addTo(bigMap); gBrand(mapStyle() === 'google');
+    tileLayer = wpTiles().addTo(bigMap);
     el.classList.toggle('dk', isDark());
     routeLayer = L.layerGroup().addTo(bigMap); mLayer = L.layerGroup().addTo(bigMap); userLayer = L.layerGroup().addTo(bigMap);
   }
@@ -476,7 +457,6 @@ async function initBigMap() {
   mFly = null;
   bigMap.on('dragstart', () => { mMoved = true; });
   bigMap.on('zoomend', onZoom);
-  bigMap.on('moveend', gCopyright);
   bigMap.on('moveend', () => { if (!bigMap || !mMoved) return; const c = bigMap.getCenter(); store.set('map:' + trip.id, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: bigMap.getZoom() }); });
   bigMap.on('click', e => { if (mOpen) { mOpen = false; mShow(); $('#mq')?.blur(); return; } if (mFor) dropPin(e.latlng); else tapPick(e.latlng, e.poi); });
   bigMap.on('contextmenu', e => dropPin(e.latlng));
@@ -587,7 +567,9 @@ async function autoLocate() {
 // ---- the selected place
 function selectPlace(pl, fly = true) {
   if (mRoute && mRoute.to !== pl) routeClear();
-  mSel = pl; mOpen = false; mShow(); $('#mq')?.blur();
+  // From a page: one history entry for map + place, so Back returns to that page
+  if (view !== 'map') { history.pushState({ wp: 'place' }, '', '#map'); route(); }
+  placeState(true); mSel = pl; mOpen = false; mShow(); $('#mq')?.blur();
   if (mSnap === 'peek' || mSnap === 'hidden') { mSnapBack = mSnap; setSnap('half'); }
   if (desk() && store.get('mSideHide', false)) togglePanel(true);
   if (bigMap && fly) { mMoved = true; bigMap.flyTo([pl.lat, pl.lng], Math.max(bigMap.getZoom(), 16), { duration: .6 }); }
@@ -599,7 +581,7 @@ function selectPlace(pl, fly = true) {
   mapRefresh(); renderPanel();
   if (pl.img === undefined) placeImage(pl).then(im => { pl.img = im; if (mSel === pl) { const b = $('#pl-img'); if (b) b.innerHTML = imgBlock(pl); } });
 }
-function closePlace() { routeClear(); mSel = null; if (mSnapBack) { setSnap(mSnapBack); mSnapBack = null; } mapRefresh(); renderPanel(); }
+function closePlace(fromBack) { if (!fromBack) placeState(false); routeClear(); mSel = null; if (mSnapBack) { setSnap(mSnapBack); mSnapBack = null; } mapRefresh(); renderPanel(); }
 async function placeDetails(pl) {
   const lang = String(trip.lang || 'en').split('-')[0];
   try {
@@ -913,11 +895,11 @@ function mapGo(id) {
   const x = items.find(i => i.id === id); if (!x || !hasLL(x)) return;
   closeSheet();
   if (mFilter !== 'all' && !shown().includes(x)) { mFilter = 'all'; store.set('mFilter', 'all'); document.querySelectorAll('[data-mfilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mfilter === 'all')); }
-  if (view === 'map' && bigMap) { selectPlace(placeOf(x)); return; }
+  if (bigMap) { if (view !== 'map') location.hash = 'map'; selectPlace(placeOf(x)); return; }
   mGo = id; location.hash = 'map';
 }
 function mapFlyTo(bounds) {
   closeSheet(); mSel = null;
-  if (view === 'map' && bigMap) { mMoved = true; bigMap.fitBounds(bounds, { padding: [20, 20] }); renderPanel(); }
+  if (bigMap) { if (view !== 'map') location.hash = 'map'; mMoved = true; bigMap.fitBounds(bounds, { padding: [20, 20] }); renderPanel(); }
   else { mFly = bounds; location.hash = 'map'; }
 }

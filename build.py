@@ -3,6 +3,7 @@
 
     python3 build.py            # build to dist/
     python3 build.py --check    # also syntax-check the bundled JS with node
+    python3 build.py --site     # also build the website into public/ (landing page, join and sign-in relay, policies)
 
 Sources:
   src/shell.html     page shell (head, icon sprite, header, nav, dialogs) with /*CSS*/ and /*JS*/ slots
@@ -13,7 +14,8 @@ import os, shutil, subprocess, sys
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SRC, DIST = os.path.join(ROOT, 'src'), os.path.join(ROOT, 'dist')
-STATIC = ['privacy.html', 'terms.html', 'or.html', 'manifest.webmanifest', 'sw.js', 'icons', 'vendor', 'tiles']
+STATIC = ['privacy.html', 'terms.html', 'icons', 'vendor']
+PUBLIC = os.path.join(ROOT, 'public')
 
 
 def read(*p):
@@ -27,7 +29,7 @@ def build():
     mark = '// ============ BOOT ============'
     app = read('app.js')
     assert mark in app, 'BOOT marker missing from app.js'
-    app = app.replace(mark, '\n'.join(read(f) for f in ('native.js', 'trips.js', 'tap.js', 'weather.js', 'map.js', 'assist.js', 'google.js', 'share.js')) + '\n' + mark, 1)
+    app = app.replace(mark, '\n'.join(read(f) for f in ('native.js', 'trips.js', 'tap.js', 'weather.js', 'map.js', 'offline.js', 'discover.js', 'assist.js', 'google.js', 'share.js')) + '\n' + mark, 1)
     js = '\n'.join([data, read('speak.js'), read('learn.js'), app])
     shell = read('shell.html')
     assert '/*CSS*/' in shell and '/*JS*/' in shell, 'shell.html needs /*CSS*/ and /*JS*/ slots'
@@ -45,7 +47,23 @@ def build():
     return html, '{\n' + js + '\n}'
 
 
+def site():
+    """The website: the app is Android-only now, so GitHub Pages serves a landing page and the few pages the app links to."""
+    if os.path.isdir(PUBLIC):
+        shutil.rmtree(PUBLIC)
+    shutil.copytree(os.path.join(ROOT, 'site'), PUBLIC)
+    for name in ('privacy.html', 'terms.html'):
+        shutil.copy2(os.path.join(ROOT, name), os.path.join(PUBLIC, name))
+    os.makedirs(os.path.join(PUBLIC, 'icons'))
+    for name in ('favicon-64.png', 'icon-192.png', 'google-logo-120.png'):
+        shutil.copy2(os.path.join(ROOT, 'icons', name), os.path.join(PUBLIC, 'icons', name))
+    open(os.path.join(PUBLIC, '.nojekyll'), 'w').close()
+
+
 if __name__ == '__main__':
+    if '--site' in sys.argv:
+        site()
+        print('public/ built')
     html, js = build()
     print(f'dist/index.html {len(html):,} bytes')
     if '--check' in sys.argv:

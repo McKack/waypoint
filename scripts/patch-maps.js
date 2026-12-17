@@ -1,12 +1,16 @@
-// Adds two things @capacitor/google-maps doesn't pass on, on Android: taps on Google's own place icons (POIs)
-// and long presses. Both arrive in the web app as onMapClick events, with `poi: {name, placeId}` or `longPress: true`.
-// Runs after npm install (postinstall); safe to run twice.
+// Patches @capacitor/google-maps on Android. Runs after npm install (postinstall); safe to run twice.
+// 1. Taps on Google's own place icons (POIs) and long presses: both arrive in the web app as onMapClick events,
+//    with `poi: {name, placeId}` or `longPress: true`.
+// 2. setTouchArea({top, bottom, left, right} in CSS px, or {all: true}): the plugin normally takes every touch on the
+//    page, asks the page whether the map is under the finger and hands the touch back later, which breaks the
+//    WebView's own scrolling. With a touch area set, a gesture that starts outside it goes straight to the page.
 const fs = require('fs'), path = require('path');
-const f = path.join(__dirname, '../node_modules/@capacitor/google-maps/android/src/main/java/com/capacitorjs/plugins/googlemaps/CapacitorGoogleMap.kt');
-if (!fs.existsSync(f)) process.exit(0);
-let s = fs.readFileSync(f, 'utf8');
-if (s.includes('onPoiClick')) process.exit(0);
+const dir = path.join(__dirname, '../node_modules/@capacitor/google-maps/android/src/main/java/com/capacitorjs/plugins/googlemaps/');
+if (!fs.existsSync(dir)) process.exit(0);
+let s, f;
 const rep = (a, b) => { if (!s.includes(a)) { console.error('patch-maps: not found: ' + a.slice(0, 60)); process.exit(1); } s = s.replace(a, b); };
+f = dir + 'CapacitorGoogleMap.kt'; s = fs.readFileSync(f, 'utf8');
+if (!s.includes('onPoiClick')) {
 rep('        OnMapClickListener,\n', '        OnMapClickListener,\n        OnPoiClickListener,\n        OnMapLongClickListener,\n');
 rep('this@CapacitorGoogleMap.googleMap?.setOnMapClickListener(this@CapacitorGoogleMap)',
   'this@CapacitorGoogleMap.googleMap?.setOnMapClickListener(this@CapacitorGoogleMap)\n            this@CapacitorGoogleMap.googleMap?.setOnPoiClickListener(this@CapacitorGoogleMap)\n            this@CapacitorGoogleMap.googleMap?.setOnMapLongClickListener(this@CapacitorGoogleMap)');
@@ -34,3 +38,27 @@ rep('    override fun onMarkerClick(marker: Marker): Boolean {', `    override f
     override fun onMarkerClick(marker: Marker): Boolean {`);
 fs.writeFileSync(f, s);
 console.log('patch-maps: POI taps and long presses added');
+}
+
+f = dir + 'CapacitorGoogleMapsPlugin.kt'; s = fs.readFileSync(f, 'utf8');
+if (!s.includes('setTouchArea')) {
+  rep('                    override fun onTouch(v: View?, event: MotionEvent?): Boolean {\n                        if (event != null) {\n',
+    '                    override fun onTouch(v: View?, event: MotionEvent?): Boolean {\n                        if (event != null) {\n' +
+    '                            if (event.actionMasked == MotionEvent.ACTION_DOWN) wpPass = wpArea != null && !wpArea!!.contains(event.x, event.y)\n' +
+    '                            if (wpPass && event.source != -1) return v?.onTouchEvent(event) ?: true\n');
+  rep('    @PluginMethod\n    fun enableTouch(call: PluginCall) {', `    private var wpArea: RectF? = null
+    private var wpPass = false
+
+    @PluginMethod
+    fun setTouchArea(call: PluginCall) {
+        if (call.getBoolean("all", false) == true) { wpArea = null; call.resolve(); return }
+        val d = bridge.webView.resources.displayMetrics.density
+        wpArea = RectF(((call.getFloat("left") ?: 0f) * d), ((call.getFloat("top") ?: 0f) * d), ((call.getFloat("right") ?: 0f) * d), ((call.getFloat("bottom") ?: 0f) * d))
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun enableTouch(call: PluginCall) {`);
+  fs.writeFileSync(f, s);
+  console.log('patch-maps: setTouchArea added');
+}
