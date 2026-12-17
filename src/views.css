@@ -360,3 +360,4 @@ html.mhide .mside [data-mhide] .ic{rotate:-90deg}
 .sayl{display:flex;align-items:flex-start;gap:8px}
 .sayl .big-jp{flex:1;min-width:0}
 .sayl .ib{margin-top:10px;flex:none}
+.mpanel.anim.swap{transition:translate .16s cubic-bezier(.4,0,1,1)}

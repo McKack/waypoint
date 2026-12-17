@@ -105,10 +105,12 @@ V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="applicati
 // ---- panel (overview or a place)
 // Redrawing the content under a finger cancels its touch, so while the panel is being dragged a redraw waits for the
 // end of the drag; a redraw that would give the same HTML is skipped.
-let mDrag = false, mPanelLater = false, mPanelHTML = '';
+let mDrag = false, mDragAt = 0, mPanelLater = false, mPanelHTML = '';
+// A drag whose finger-up never arrived (the map plugin can swallow it) must not hold the drawer's content back
+const dragging = () => { if (mDrag && performance.now() - mDragAt > 900) { mDrag = false; $('.mside')?.classList.remove('drag'); } return mDrag; };
 function renderPanel() {
   const b = $('#mpbody'); if (!b) return;
-  if (mDrag) { mPanelLater = true; return; }
+  if (dragging()) { mPanelLater = true; setTimeout(() => { if (mPanelLater && !dragging()) { mPanelLater = false; renderPanel(); } }, 1000); return; }
   let key, html;
   if (view !== 'map') { key = 'v:' + view; html = V[view](model()); }
   else {
@@ -158,6 +160,15 @@ function setSnap(s, anim = true) {
   const body = $('#mpbody'); if (body) body.style.paddingBottom = desk() ? '' : (navSpace() + 16 + F - h) + 'px';
   applySide();
 }
+// Changing page: the drawer drops away, the new page is put in, and it comes back up (phones; desktop swaps in place)
+let swapT = 0;
+function pageSwap(snap, put) {
+  const p = $('#mpanel'); mDrag = false; mPanelLater = false;
+  const to = () => setSnap(typeof snap === 'function' ? snap() : snap);
+  if (!p || desk() || matchMedia('(prefers-reduced-motion: reduce)').matches) { put(); return to(); }
+  clearTimeout(swapT); p.classList.add('anim', 'swap'); p.style.translate = `0 ${snapPx('full') + 40}px`;
+  swapT = setTimeout(() => { put(); p.classList.remove('swap'); requestAnimationFrame(to); }, 160);
+}
 const slide = h => { const p = $('#mpanel'); if (p) p.style.translate = `0 ${Math.max(0, snapPx('full') - h)}px`; };
 // App map: only touches that start where the map is actually visible go through the map plugin; the drawer, the bars and
 // the search area get their touches straight away, so they scroll natively (patch in scripts/patch-maps.js)
@@ -189,13 +200,13 @@ function attachPanelDrag() {
   let y0 = null, h0 = 0, moved = false, cur = 0, raf = 0, lim = null, vy = 0, ly = 0, lt = 0;
   const shown = () => innerHeight - p.getBoundingClientRect().top; // how much of the panel is on screen
   const start = y => {
-    y0 = ly = y; h0 = cur = shown(); lt = performance.now(); vy = 0; moved = false; mDrag = true; p.classList.remove('anim'); $('.mside')?.classList.add('drag');
+    y0 = ly = y; h0 = cur = shown(); lt = performance.now(); vy = 0; moved = false; mDrag = true; mDragAt = performance.now(); p.classList.remove('anim'); $('.mside')?.classList.add('drag');
     lim = [snapPx('hidden') * .9, snapPx('full')];
   };
   // Pointer and touch moves only record the height; one animation frame applies it (panel and side buttons by transform)
   const frame = () => { raf = 0; slide(cur); const sd = $('.mside'); if (sd) sd.style.translate = `0 ${-cur}px`; panelChrome(cur); };
   const move = y => {
-    const dy = y - y0, now = performance.now(); if (Math.abs(dy) > 5) moved = true;
+    const dy = y - y0, now = performance.now(); mDragAt = now; if (Math.abs(dy) > 5) moved = true;
     if (now > lt) { vy = .6 * (y - ly) / (now - lt) + .4 * vy; ly = y; lt = now; } // recent speed, px/ms
     if (!moved) return;
     cur = Math.max(lim[0], Math.min(lim[1], h0 - dy)); if (!raf) raf = requestAnimationFrame(frame);

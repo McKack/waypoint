@@ -41,7 +41,7 @@ public class DriverCard extends Activity {
         });
         // Say it: the name, the address and "To here, please" read aloud in the trip's language (Android's text-to-speech)
         String lang = p.optString("lang", ja ? "ja-JP" : "");
-        String sep = ja ? "。" : ", ", all = (local.isEmpty() ? name : local) + sep + (addrLocal.isEmpty() ? addr : addrLocal) + (ja ? "。ここまでお願いします。" : "");
+        String sep = ja ? "。" : ", ", all = (local.isEmpty() ? name : local) + sep + (addrLocal.isEmpty() ? addr : addrLocal);
         findViewById(R.id.say).setOnClickListener(v -> say(all, lang));
         findViewById(R.id.done).setOnClickListener(v -> finish());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

@@ -572,13 +572,13 @@ function driverRecent(x) {
 const sayLine = (text, style = '', lang = trip.lang) => `<div class="sayl"><div lang="${esc(lang)}" class="big-jp"${style ? ` style="${style}"` : ''}>${esc(text)}</div><button class="ib" data-jsay="${esc(text)}" aria-label="Listen">${ico('vol', 's')}</button></div>`;
 function driverSheet(x) {
   const ja = isJa(); driverRecent(x);
-  const name = x.local || x.name, addr = x.addrLocal || x.addr || '', all = [name, addr, ja ? 'ここまでお願いします。' : ''].filter(Boolean).join(ja ? '。' : ', ');
+  const name = x.local || x.name, addr = x.addrLocal || x.addr || '', all = [name, addr].filter(Boolean).join(ja ? '。' : ', ');
   openSheet('Show this to the driver', `<div class="stack">
     <button class="btn fill" data-jsay="${esc(all)}">${ico('vol', 's')}Say it all</button>
     ${sayLine(name, 'font-size:30px;margin-top:0')}
     ${x.addrLocal ? `${sayLine(x.addrLocal)}<div class="small muted">${esc(x.addr || '')}</div>` : x.addr ? sayLine(x.addr, 'font-size:24px') : ''}
     ${x.tel ? `<div class="small">${ico('phone', 'xs')} ${esc(x.tel)}</div>` : ''}
-    ${ja ? `${sayLine('ここまでお願いします。', 'font-size:24px', 'ja')}<div class="small muted">Koko made onegaishimasu · “To here, please.”</div>` : ''}
+    ${ja ? `<div lang="ja" class="big-jp" style="font-size:24px">ここまでお願いします。</div><div class="small muted">Koko made onegaishimasu · “To here, please.”</div>` : ''}
     ${ja && !x.addrLocal && x.id ? `<div class="warnbox">${ico('alert', 's')}<span>Drivers read Japanese addresses most easily. Add one under Edit → “Address in local script”.</span></div>` : ''}
     ${x.addr ? `<div class="btns"><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((x.name ? x.name + ', ' : '') + x.addr)}" target="_blank" rel="noopener">${ico('pin', 's')}Open in Maps</a></div>` : ''}</div>`);
 }
@@ -1088,9 +1088,12 @@ function route() {
   view = TITLES[v] ? v : 'map'; if (v === 'today' || !TITLES[v]) history.replaceState(history.state, '', '#map');
   // Pages open the drawer full height; going back to the map brings back the drawer height it had there
   if (was !== view && $('#mpanel') && !blank()) {
-    if (view !== 'map') { if (was === 'map') mapSnap = mSnap; if (mSnap !== 'full') setSnap('full'); }
-    else setSnap(mSel || mFor ? (['peek', 'hidden'].includes(mapSnap) ? 'half' : mapSnap) : mapSnap);
-  } else if (view !== 'map' && mSnap === 'hidden') setSnap('full');
+    if (view !== 'map' && was === 'map') mapSnap = mSnap;
+    // worked out as the drawer comes back up: a place opened from a page is set just after this
+    const snap = () => view !== 'map' ? 'full' : mSel || mFor ? (['peek', 'hidden'].includes(mapSnap) ? 'half' : mapSnap) : mapSnap;
+    return pageSwap(snap, render);
+  }
+  if (view !== 'map' && mSnap === 'hidden') setSnap('full');
   render();
 }
 // ---- the back button: each open dialog and an open place is a history entry, so Back closes them one at a time
