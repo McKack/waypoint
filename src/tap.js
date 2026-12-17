@@ -15,7 +15,7 @@ let fxBusy = false;
 async function fxRefresh(force) {
   if (fxBusy || trip.rateManual || !/^[A-Z]{3}$/.test(trip.cur || '') || !/^[A-Z]{3}$/.test(trip.home || '') || trip.cur === trip.home) return;
   const f = store.get('fx', null);
-  if (!force && f && f.pair === fxPair() && Date.now() - f.at < 864e5) return;
+  if (!force && f && f.pair === fxPair() && Date.now() - f.at < 6 * 36e5) return;
   if (!navigator.onLine) return;
   fxBusy = true;
   try {

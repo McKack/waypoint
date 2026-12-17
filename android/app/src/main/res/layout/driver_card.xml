@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The driver card over the home screen (from the taxi widget): the same content as the app's "Show this to the driver" sheet -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@drawable/widget_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:padding="22dp">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Show this to the driver"
+            android:textColor="@color/w_pri" android:textSize="12sp" android:textStyle="bold" />
+        <TextView android:id="@+id/local" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
+            android:textColor="@color/w_ink" android:textSize="30sp" android:textStyle="bold" android:textIsSelectable="true" />
+        <TextView android:id="@+id/name" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+            android:textColor="@color/w_ink2" android:textSize="14sp" />
+        <TextView android:id="@+id/addrLocal" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp"
+            android:textColor="@color/w_ink" android:textSize="22sp" android:textStyle="bold" android:textIsSelectable="true" />
+        <TextView android:id="@+id/addr" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+            android:textColor="@color/w_ink2" android:textSize="13sp" />
+        <TextView android:id="@+id/tel" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp"
+            android:textColor="@color/w_ink" android:textSize="15sp" />
+        <TextView android:id="@+id/please" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp"
+            android:text="ここまでお願いします。" android:textColor="@color/w_ink" android:textSize="24sp" android:textStyle="bold" />
+        <TextView android:id="@+id/pleaseEn" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="Koko made onegaishimasu · “To here, please.”" android:textColor="@color/w_ink2" android:textSize="12sp" />
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:orientation="horizontal" android:gravity="end">
+            <TextView android:id="@+id/maps" android:layout_width="wrap_content" android:layout_height="44dp" android:background="@drawable/input_field"
+                android:gravity="center" android:paddingStart="20dp" android:paddingEnd="20dp" android:text="Open in Maps"
+                android:textColor="@color/w_pri" android:textSize="15sp" android:textStyle="bold" android:clickable="true" android:focusable="true" />
+            <TextView android:id="@+id/done" android:layout_width="wrap_content" android:layout_height="44dp" android:layout_marginStart="10dp"
+                android:background="@drawable/input_btn" android:gravity="center" android:paddingStart="24dp" android:paddingEnd="24dp" android:text="Done"
+                android:textColor="@color/w_bg" android:textSize="15sp" android:textStyle="bold" android:clickable="true" android:focusable="true" />
+        </LinearLayout>
+    </LinearLayout>
+</ScrollView>

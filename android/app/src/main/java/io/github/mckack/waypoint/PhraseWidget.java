@@ -11,7 +11,7 @@ import org.json.JSONObject;
 /** A Japanese phrase from the phrasebook, a new one each day. The play button opens the app and says it. */
 public class PhraseWidget extends AppWidgetProvider {
     @Override
-    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { draw(c, m, ids); }
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { WidgetData.arm(c); draw(c, m, ids); }
 
     static void draw(Context c, AppWidgetManager m, int[] ids) {
         if (ids == null || ids.length == 0) return;

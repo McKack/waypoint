@@ -11,6 +11,9 @@
     <string name="widget_phrase_desc">A Japanese phrase a day. Tap to hear it</string>
     <string name="widget_no_phrases">Phrases are for trips to Japan</string>
     <string name="widget_map_empty">Nothing on the map yet</string>
+    <string name="widget_taxi_desc">Places you showed a taxi driver. Tap one to show it again</string>
+    <string name="widget_taxi_title">Taxi</string>
+    <string name="widget_taxi_empty">Places you show a driver in Waypoint appear here</string>
     <color name="w_bg">#F4F1FB</color>
     <color name="w_ink">#1B1930</color>
     <color name="w_ink2">#5E5A78</color>

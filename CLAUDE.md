@@ -51,6 +51,11 @@ android/              Capacitor Android project (committed; assets/public is gen
                       from assets icons/pins, tiles cached 7 days in cacheDir/tiles, picture redrawn only when the key changes).
                       StayWidget (`stayCard`: tonight's or the next stay, local-script name/address; tap = driver card),
                       PhraseWidget (`phrases` from SPEAK for Japan trips, one per day; tap = app says it).
+                      TaxiWidget (resizes both ways, 3×2 default: `taxi` = store `drv`, places shown with driverSheet (`driverRecent`,
+                      newest first, max 8); rows that fit the height; tap = DriverCard, a dialog activity over the home screen).
+                      Freshness: WidgetTick (15-min inexact RTC alarm armed by `WidgetData.arm` while any widget exists, plus time zone /
+                      clock / locale changes) redraws all and refetches stale data: weather >30 min (failures retry after 10 min, last
+                      value shown up to 12 h), rate >6 h (retry 15 min). The app refreshes rate, weather and widget data every 10 min while open.
                       Widgets open entries with io.github.mckack.waypoint://open?id=… , ?view=…, ?driver=<stay id> or ?say=<phrase index> (ClockWidget.openApp(c, req, link);
                       handled by nOnAppUrl in native.js → openDetail),
                       GoogleAuth (Android Authorization API: Google blocks web sign-in in WebViews). Release key: private/

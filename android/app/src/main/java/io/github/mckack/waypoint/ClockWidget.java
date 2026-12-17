@@ -19,12 +19,12 @@ import org.json.JSONObject;
 
 /**
  * Destination and home time, with the weather where you're staying and at home. TextClock keeps ticking by itself; the widget
- * redraws when the trip changes and hourly for the weather (MET Norway, the forecasts behind yr.no: free, no key,
- * CC BY 4.0; it asks apps to identify themselves in the User-Agent and to fetch at most about hourly).
+ * redraws when the trip changes and on the 15-minute tick (WidgetTick); weather is fetched when over 30 minutes old (MET Norway, the forecasts behind yr.no: free, no key,
+ * CC BY 4.0; it asks apps to identify themselves in the User-Agent and not to fetch more often than the data changes).
  */
 public class ClockWidget extends AppWidgetProvider {
     @Override
-    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { draw(c, m, ids); }
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { WidgetData.arm(c); draw(c, m, ids); }
 
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { draw(c, m, new int[] { id }); }
@@ -60,25 +60,29 @@ public class ClockWidget extends AppWidgetProvider {
         v.setViewVisibility(text, View.VISIBLE);
     }
 
-    /** The last weather fetched for this spot (key wx = destination, wxh = home), if it's under 3 hours old */
+    /** The last weather fetched for this spot (key wx = destination, wxh = home). Kept up to 12 hours if newer fetches fail, rather than going blank */
     static JSONObject weather(Context c, JSONObject d, String key, String la, String ln) {
         try {
             JSONObject w = new JSONObject(WidgetData.prefs(c).getString(key, "{}"));
-            if (!w.has("t") || System.currentTimeMillis() - w.optLong("at") > 3 * 3600 * 1000L) return null;
+            if (!w.has("t") || System.currentTimeMillis() - w.optLong("at") > 12 * 3600 * 1000L) return null;
             if (Math.abs(w.optDouble("lat") - d.optDouble(la, 999)) > 0.05 || Math.abs(w.optDouble("lng") - d.optDouble(ln, 999)) > 0.05) return null;
             return w;
         } catch (Exception e) { return null; }
     }
 
     private static final java.util.Set<String> fetching = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
-    /** Current temperature and weather symbol from MET Norway, at most every 50 minutes per spot; redraws the clocks when it arrives */
+    private static final java.util.Map<String, Long> tried = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Current temperature and weather symbol from MET Norway when ours is over 30 minutes old (their forecasts update about
+     *  that often); after a failure, tries again in 10 minutes. Redraws the clocks when it arrives */
     static void fetchWeather(Context c, JSONObject d, String key, String la, String ln) {
         if (!d.has(la) || !d.has(ln) || fetching.contains(key)) return;
         double lat = d.optDouble(la), lng = d.optDouble(ln);
         try {
             JSONObject w = new JSONObject(WidgetData.prefs(c).getString(key, "{}"));
-            if (System.currentTimeMillis() - w.optLong("at") < 50 * 60 * 1000L && Math.abs(w.optDouble("lat") - lat) < 0.05 && Math.abs(w.optDouble("lng") - lng) < 0.05) return;
+            if (System.currentTimeMillis() - w.optLong("at") < 30 * 60 * 1000L && Math.abs(w.optDouble("lat") - lat) < 0.05 && Math.abs(w.optDouble("lng") - lng) < 0.05) return;
         } catch (Exception ignored) {}
+        Long t0 = tried.get(key); if (t0 != null && System.currentTimeMillis() - t0 < 10 * 60 * 1000L) return;
+        tried.put(key, System.currentTimeMillis());
         fetching.add(key);
         Context app = c.getApplicationContext();
         new Thread(() -> {

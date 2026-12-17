@@ -18,17 +18,25 @@ import org.json.JSONObject;
 /**
  * One conversion between the trip currency and the home currency, at the daily ECB rate (Frankfurter, free, no key).
  * Tap the left amount to type any amount (RateInput); the middle button swaps the two sides.
- * The app sends the rate whenever it opens; the widget also fetches it itself at most once a day.
+ * The app sends the rate whenever it opens; the widget also fetches it itself when it's over 6 hours old.
  */
 public class RateWidget extends AppWidgetProvider {
     @Override
-    public void onUpdate(Context c, AppWidgetManager m, int[] ids) {
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { WidgetData.arm(c);
         draw(c, m, ids);
+        refresh(c);
+    }
+
+    private static volatile long tried = 0;
+    /** Fetches the ECB rate when it's over 6 hours old (ECB publishes once a working day); after a failure, tries again in 15 minutes */
+    static void refresh(Context c) {
         JSONObject d = WidgetData.get(c);
         String cur = d.optString("cur", ""), home = d.optString("homeCur", "");
-        boolean stale = System.currentTimeMillis() - WidgetData.fetchedAt(c) > 20L * 3600 * 1000;
-        if (!d.optBoolean("live", true) || cur.length() != 3 || home.length() != 3 || cur.equals(home) || !stale) return;
-        final PendingResult pr = goAsync();
+        long now = System.currentTimeMillis();
+        boolean stale = now - WidgetData.fetchedAt(c) > 6L * 3600 * 1000;
+        if (!d.optBoolean("live", true) || cur.length() != 3 || home.length() != 3 || cur.equals(home) || !stale || now - tried < 15 * 60 * 1000L) return;
+        tried = now;
+        Context app = c.getApplicationContext();
         new Thread(() -> {
             try {
                 HttpURLConnection h = (HttpURLConnection) new URL("https://api.frankfurter.dev/v1/latest?base=" + cur + "&symbols=" + home).openConnection();
@@ -38,12 +46,12 @@ public class RateWidget extends AppWidgetProvider {
                 JSONObject j = new JSONObject(sb.toString());
                 double v = j.getJSONObject("rates").getDouble(home);
                 if (v > 0) {
-                    WidgetData.put(c, "rate", v); WidgetData.put(c, "rateDate", j.optString("date", ""));
-                    WidgetData.setFetchedAt(c, System.currentTimeMillis());
-                    draw(c, m, ids);
+                    WidgetData.put(app, "rate", v); WidgetData.put(app, "rateDate", j.optString("date", ""));
+                    WidgetData.setFetchedAt(app, System.currentTimeMillis());
+                    AppWidgetManager m = AppWidgetManager.getInstance(app);
+                    draw(app, m, m.getAppWidgetIds(new android.content.ComponentName(app, RateWidget.class)));
                 }
-            } catch (Exception ignored) {
-            } finally { pr.finish(); }
+            } catch (Exception ignored) {}
         }).start();
     }
 

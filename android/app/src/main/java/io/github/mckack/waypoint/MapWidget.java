@@ -33,7 +33,7 @@ public class MapWidget extends AppWidgetProvider {
     private static final long WEEK = 7L * 24 * 3600 * 1000;
 
     @Override
-    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { drawAsync(c, m, ids, goAsync()); }
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { WidgetData.arm(c); drawAsync(c, m, ids, goAsync()); }
 
     @Override
     public void onAppWidgetOptionsChanged(Context c, AppWidgetManager m, int id, Bundle o) { drawAsync(c, m, new int[] { id }, goAsync()); }

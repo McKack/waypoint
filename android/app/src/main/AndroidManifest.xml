@@ -53,6 +53,21 @@
         <!-- Type an amount for a currency widget: a small dialog over the home screen -->
         <activity android:name=".RateInput" android:exported="false" android:theme="@style/AppTheme.Input"
             android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true" />
+        <!-- A place from the taxi widget, shown to the driver over the home screen -->
+        <activity android:name=".DriverCard" android:exported="false" android:theme="@style/AppTheme.Input"
+            android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true" />
+        <!-- Widget refresh: a 15-minute inexact alarm (set by WidgetData.arm) and time zone, clock or language changes -->
+        <receiver android:name=".WidgetTick" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+            </intent-filter>
+        </receiver>
+        <receiver android:name=".TaxiWidget" android:label="Waypoint taxi" android:exported="false">
+            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_taxi_info" />
+        </receiver>
         <receiver android:name=".ClockWidget" android:label="Waypoint clock" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />

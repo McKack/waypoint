@@ -561,8 +561,14 @@ function openPerson(id) {
 }
 const addrOf = x => x.addr || x.place || (x.cat === 'place' ? [x.name, x.area].filter(Boolean).join(', ') : '');
 const hasAddr = x => !!(x.addrLocal || addrOf(x));
+// Places shown to a driver, newest first: the taxi widget lists them (this device only, any trip)
+function driverRecent(x) {
+  const key = o => [o.local || o.name, o.addrLocal || o.addr].join('|'); if (!(x.local || x.name) || !(x.addrLocal || x.addr)) return;
+  const r = { name: x.name || '', local: x.local || '', addr: x.addr || '', addrLocal: x.addrLocal || '', tel: x.tel || '', ja: isJa(), at: Date.now() };
+  store.set('drv', [r, ...store.get('drv', []).filter(o => key(o) !== key(r))].slice(0, 8)); widgetSync();
+}
 function driverSheet(x) {
-  const ja = isJa();
+  const ja = isJa(); driverRecent(x);
   openSheet('Show this to the driver', `<div class="stack">
     <div lang="${esc(trip.lang)}" class="big-jp" style="font-size:30px;margin-top:0">${esc(x.local || x.name)}</div>
     ${x.addrLocal ? `<div lang="${esc(trip.lang)}" class="big-jp">${esc(x.addrLocal)}</div><div class="small muted">${esc(x.addr || '')}</div>` : x.addr ? `<div class="big-jp" style="font-size:24px">${esc(x.addr)}</div>` : ''}
@@ -1268,4 +1274,5 @@ initDb();
 if ('speechSynthesis' in window) speechSynthesis.getVoices();
 applyTheme();
 route();
-fxRefresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) fxRefresh(); });
+fxRefresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) { fxRefresh(); wxRefresh(); widgetSync(); } });
+setInterval(() => { if (!document.hidden) { fxRefresh(); wxRefresh(); widgetSync(); } }, 10 * 6e4); // open all day: keep rate, weather and widget data current

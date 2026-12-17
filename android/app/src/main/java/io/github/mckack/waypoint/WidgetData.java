@@ -1,6 +1,9 @@
 package io.github.mckack.waypoint;
 
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
+import android.content.Intent;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.SharedPreferences;
@@ -38,5 +41,24 @@ final class WidgetData {
         MapWidget.draw(c, m, m.getAppWidgetIds(new ComponentName(c, MapWidget.class)));
         StayWidget.draw(c, m, m.getAppWidgetIds(new ComponentName(c, StayWidget.class)));
         PhraseWidget.draw(c, m, m.getAppWidgetIds(new ComponentName(c, PhraseWidget.class)));
+        TaxiWidget.draw(c, m, m.getAppWidgetIds(new ComponentName(c, TaxiWidget.class)));
+        arm(c);
+    }
+
+    static final Class<?>[] ALL = { ClockWidget.class, RateWidget.class, NextWidget.class, MapWidget.class, StayWidget.class, PhraseWidget.class, TaxiWidget.class };
+
+    /** The 15-minute refresh tick (WidgetTick) while any widget is on the home screen; set once, until a reboot or no widgets */
+    static void arm(Context c) {
+        Context app = c.getApplicationContext();
+        AppWidgetManager m = AppWidgetManager.getInstance(app);
+        boolean any = false;
+        for (Class<?> k : ALL) if (m.getAppWidgetIds(new ComponentName(app, k)).length > 0) { any = true; break; }
+        Intent i = new Intent(app, WidgetTick.class);
+        AlarmManager am = (AlarmManager) app.getSystemService(Context.ALARM_SERVICE);
+        PendingIntent old = PendingIntent.getBroadcast(app, 0, i, PendingIntent.FLAG_NO_CREATE | PendingIntent.FLAG_IMMUTABLE);
+        if (!any) { if (old != null) { am.cancel(old); old.cancel(); } return; }
+        if (old != null) return;
+        PendingIntent pi = PendingIntent.getBroadcast(app, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+        am.setInexactRepeating(AlarmManager.RTC, System.currentTimeMillis() + AlarmManager.INTERVAL_FIFTEEN_MINUTES, AlarmManager.INTERVAL_FIFTEEN_MINUTES, pi);
     }
 }

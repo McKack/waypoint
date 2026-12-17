@@ -34,6 +34,7 @@ function widgetSync() {
       // Phrase of the day widget (Japan): short phrases without slots; the widget picks one by the date
       d.phrases = typeof SPEAK !== 'undefined' && isJa() ? SPEAK.filter(p => !p.toks.some(t => t.slot) && !/^(num|color|meds)$/.test(p.c)).map(p => ({ i: p.i, jp: p.toks.map(t => t.jp).join(''), kana: p.toks.map(t => t.kana).join(''), ro: p.toks.map(t => t.ro).join(' '), m: p.m })) : [];
     } catch { d.next = []; }
+    d.taxi = store.get('drv', []); // taxi widget: places shown to a driver, newest first
     const s = JSON.stringify(d); if (s === wLast) return; wLast = s;
     NP.widgets.set({ data: s }).catch(() => {});
   }, 800);

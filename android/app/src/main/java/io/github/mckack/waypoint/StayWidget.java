@@ -10,7 +10,7 @@ import org.json.JSONObject;
 /** Where you sleep tonight (or the next stay): its name and local-script address. A tap opens the driver card in the app. */
 public class StayWidget extends AppWidgetProvider {
     @Override
-    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { draw(c, m, ids); }
+    public void onUpdate(Context c, AppWidgetManager m, int[] ids) { WidgetData.arm(c); draw(c, m, ids); }
 
     static void draw(Context c, AppWidgetManager m, int[] ids) {
         if (ids == null || ids.length == 0) return;

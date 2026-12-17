@@ -22,7 +22,7 @@ let wxBusy = false;
 async function wxRefresh() {
   const sp = wxSpot(); if (!sp || wxBusy || navigator.onLine === false) return;
   const c = store.get('wx', null);
-  if (c && c.lat === sp.lat && c.lng === sp.lng && Date.now() - c.at < 60 * 6e4) return;
+  if (c && c.lat === sp.lat && c.lng === sp.lng && Date.now() - c.at < 30 * 6e4) return;
   wxBusy = true;
   try {
     const r = await fetch(`https://api.met.no/weatherapi/locationforecast/2.0/compact?lat=${sp.lat}&lon=${sp.lng}`); if (!r.ok) throw new Error('met ' + r.status);
