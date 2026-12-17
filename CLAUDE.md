@@ -162,7 +162,7 @@ Keys and chats stay in localStorage only, never synced.
 
 ## Testing
 
-Playwright with Chromium headless at 390×844 (iPhone-sized), loading dist/ from a local http server, checking `pageerror` and screenshots. Load a trip file from private/ via `input[data-importfile]` to test with real data. A mock OpenAI-compatible SSE server on 127.0.0.1 was used to test the assistant's tool loop.
+Playwright with Chromium headless at 390×844 (iPhone-sized), loading dist/ from a local http server, checking `pageerror` and screenshots. Load a trip file from private/ via `input[data-importfile]` to test with real data. To run the app's native paths (NATIVE, NMap) in the browser: serve an empty vendor/capacitor-core.js via page.route, and in addInitScript set window.Capacitor = { isNativePlatform: () => true, getPlatform: () => 'android', registerPlugin: name => Proxy of async methods } (AppInfo.info → { mapsKey: true }) and window.capacitorCapacitorGoogleMaps = { GoogleMap: { create: async () => Proxy of async methods } }. Browser-only tests miss app-only crashes. A mock OpenAI-compatible SSE server on 127.0.0.1 was used to test the assistant's tool loop.
 
 ## Open ideas (not started)
 

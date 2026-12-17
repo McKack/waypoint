@@ -167,7 +167,7 @@ function pageSwap(snap, put) {
   const to = () => setSnap(typeof snap === 'function' ? snap() : snap);
   if (!p || desk() || matchMedia('(prefers-reduced-motion: reduce)').matches) { put(); return to(); }
   clearTimeout(swapT); p.classList.add('anim', 'swap'); p.style.translate = `0 ${snapPx('full') + 40}px`;
-  swapT = setTimeout(() => { put(); p.classList.remove('swap'); requestAnimationFrame(to); }, 160);
+  swapT = setTimeout(() => { try { put(); } finally { p.classList.remove('swap'); requestAnimationFrame(to); } }, 160);
 }
 const slide = h => { const p = $('#mpanel'); if (p) p.style.translate = `0 ${Math.max(0, snapPx('full') - h)}px`; };
 // App map: only touches that start where the map is actually visible go through the map plugin; the drawer, the bars and
@@ -448,7 +448,7 @@ async function initBigMap() {
   } else if (useNative()) {
     if (!el.isConnected || bigMap) return;
     const nm = bigMap = new NMap(el);
-    nm.ready = nm.init(go && hasLL(go) ? [+go.lat, +go.lng] : sv ? sv.c : trip.tz === 'Asia/Tokyo' ? [35.6812, 139.7671] : [25, 10], go && hasLL(go) ? 16 : sv ? sv.z : trip.tz === 'Asia/Tokyo' ? 12 : 2)
+    nm.init(go && hasLL(go) ? [+go.lat, +go.lng] : sv ? sv.c : trip.tz === 'Asia/Tokyo' ? [35.6812, 139.7671] : [25, 10], go && hasLL(go) ? 16 : sv ? sv.z : trip.tz === 'Asia/Tokyo' ? 12 : 2)
       .then(() => { if (bigMap === nm) mapTouchArea(); })
       .catch(() => { if (bigMap !== nm) return; nm.remove(); bigMap = null; store.set('mapStyle', 'std'); toast('Google’s map didn’t load, so the standard map is shown.'); initBigMap(); });
   } else {
