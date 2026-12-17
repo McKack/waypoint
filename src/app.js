@@ -268,7 +268,7 @@ function foodCards() {
     const lines = (p.diet || []).filter(k => DIET[k]).map(k => ({ jp: DIET[k][1], en: DIET[k][0] }));
     const al = (p.allergy || []).map(k => ALLERGY[k]).filter(Boolean);
     if (al.length || p.allergyOther) lines.push({ jp: `${al.map(a => a[1]).join('・')}${p.allergyOther ? (al.length ? '・' : '') + p.allergyOther : ''}のアレルギーがあります。少量でも体調が悪くなります。`, en: `Allergic to ${[...al.map(a => a[0]), p.allergyOther].filter(Boolean).join(', ')}. Even small amounts make me ill.` });
-    return `<article class="card"><span class="chip pri">${esc(p.short || p.name)}</span><div lang="ja" class="big-jp">すみません、食事について。</div>${lines.map(l => `<div lang="ja" class="big-jp" style="font-size:22px">${esc(l.jp)}</div><div class="small muted">${esc(l.en)}</div>`).join('')}<div lang="ja" class="big-jp" style="font-size:20px">この料理に入っていますか？ありがとうございます。</div><div class="small muted">Is it in this dish? Thank you.</div></article>`;
+    return `<article class="card"><span class="chip pri">${esc(p.short || p.name)}</span>${sayLine('すみません、食事について。', '', 'ja')}${lines.map(l => `${sayLine(l.jp, 'font-size:22px', 'ja')}<div class="small muted">${esc(l.en)}</div>`).join('')}${sayLine('この料理に入っていますか？ありがとうございます。', 'font-size:20px', 'ja')}<div class="small muted">Is it in this dish? Thank you.</div></article>`;
   }).join('');
 }
 function emergencyCards() {
@@ -565,16 +565,20 @@ const hasAddr = x => !!(x.addrLocal || addrOf(x));
 // Places shown to a driver, newest first: the taxi widget lists them (this device only, any trip)
 function driverRecent(x) {
   const key = o => [o.local || o.name, o.addrLocal || o.addr].join('|'); if (!(x.local || x.name) || !(x.addrLocal || x.addr)) return;
-  const r = { name: x.name || '', local: x.local || '', addr: x.addr || '', addrLocal: x.addrLocal || '', tel: x.tel || '', ja: isJa(), at: Date.now() };
+  const r = { name: x.name || '', local: x.local || '', addr: x.addr || '', addrLocal: x.addrLocal || '', tel: x.tel || '', ja: isJa(), lang: trip.lang || '', at: Date.now() };
   store.set('drv', [r, ...store.get('drv', []).filter(o => key(o) !== key(r))].slice(0, 8)); widgetSync();
 }
+// A line of local-language text to show someone, with a button that reads the whole line aloud
+const sayLine = (text, style = '', lang = trip.lang) => `<div class="sayl"><div lang="${esc(lang)}" class="big-jp"${style ? ` style="${style}"` : ''}>${esc(text)}</div><button class="ib" data-jsay="${esc(text)}" aria-label="Listen">${ico('vol', 's')}</button></div>`;
 function driverSheet(x) {
   const ja = isJa(); driverRecent(x);
+  const name = x.local || x.name, addr = x.addrLocal || x.addr || '', all = [name, addr, ja ? 'ここまでお願いします。' : ''].filter(Boolean).join(ja ? '。' : ', ');
   openSheet('Show this to the driver', `<div class="stack">
-    <div lang="${esc(trip.lang)}" class="big-jp" style="font-size:30px;margin-top:0">${esc(x.local || x.name)}</div>
-    ${x.addrLocal ? `<div lang="${esc(trip.lang)}" class="big-jp">${esc(x.addrLocal)}</div><div class="small muted">${esc(x.addr || '')}</div>` : x.addr ? `<div class="big-jp" style="font-size:24px">${esc(x.addr)}</div>` : ''}
+    <button class="btn fill" data-jsay="${esc(all)}">${ico('vol', 's')}Say it all</button>
+    ${sayLine(name, 'font-size:30px;margin-top:0')}
+    ${x.addrLocal ? `${sayLine(x.addrLocal)}<div class="small muted">${esc(x.addr || '')}</div>` : x.addr ? sayLine(x.addr, 'font-size:24px') : ''}
     ${x.tel ? `<div class="small">${ico('phone', 'xs')} ${esc(x.tel)}</div>` : ''}
-    ${ja ? `<div lang="ja" class="big-jp" style="font-size:24px">ここまでお願いします。</div><div class="small muted">Koko made onegaishimasu · “To here, please.”</div>` : ''}
+    ${ja ? `${sayLine('ここまでお願いします。', 'font-size:24px', 'ja')}<div class="small muted">Koko made onegaishimasu · “To here, please.”</div>` : ''}
     ${ja && !x.addrLocal && x.id ? `<div class="warnbox">${ico('alert', 's')}<span>Drivers read Japanese addresses most easily. Add one under Edit → “Address in local script”.</span></div>` : ''}
     ${x.addr ? `<div class="btns"><a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent((x.name ? x.name + ', ' : '') + x.addr)}" target="_blank" rel="noopener">${ico('pin', 's')}Open in Maps</a></div>` : ''}</div>`);
 }

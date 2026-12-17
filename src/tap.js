@@ -217,16 +217,18 @@ function wordHTML(w, d, more) {
 async function jwPop(t, w) {
   popWord = w;
   const local = glossary().get(w);
-  if (local && (local.m || local.kana)) { popOpen(t, wordHTML(w, local)); return; }
+  // Opening a word's breakdown says the word (its reading when known; the speech engine reads kanji words as written)
+  if (local && (local.m || local.kana)) { popOpen(t, wordHTML(w, local)); speak(local.kana ? String(local.kana).split(' / ')[0] : w); return; }
   popOpen(t, wordHTML(w, null, `<div class="small muted">${navigator.onLine ? 'Looking it up…' : 'Connect to the internet to look this up.'}</div>`));
-  if (!navigator.onLine) return;
+  if (!navigator.onLine) return speak(w);
   try {
     const r = await jotoba(w); if (popWord !== w || popAnchor !== t) return;
     const x = r.words.find(x => x.k === w || x.kana === w) || r.words[0];
+    speak(x && (x.k === w || x.kana === w) && x.kana ? x.kana : w);
     if (!x) return popSet(wordHTML(w, null, `<div class="small muted">No dictionary entry found.</div>`));
     const base = x.k && x.k !== w && x.kana !== w ? x.k : '';
     popSet(wordHTML(w, { kana: x.kana !== w ? x.kana : '', m: x.m.join('; '), base }, `<div class="fine" style="margin-top:6px">${JP_CREDIT}</div>`));
-  } catch { if (popWord === w) popSet(wordHTML(w, null, `<div class="small muted">Couldn’t look it up just now.</div>`)); }
+  } catch { if (popWord === w) { popSet(wordHTML(w, null, `<div class="small muted">Couldn’t look it up just now.</div>`)); speak(w); } }
 }
 async function jkPop(k) {
   const w = popWord || k, L = glossary().get(k), back = `<button class="linkbtn" data-jback>‹ ${esc(w)}</button>`;

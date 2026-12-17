@@ -98,6 +98,7 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Less noise: secondary explanations go in `info()` (i) buttons next to headings instead of `.sub`/`.fine` text. Keep `.fine` for attribution and in-sheet instructions.
 - Flashcards keep a fixed size: answer lines live in a fixed-height `.ans`, all three choices stay (others dimmed), the Next row is reserved with visibility:hidden.
 - Flashcards: three choices, Web Audio ding/fail tones, score per card in localStorage (`fc:<deck>`); a miss sets -1 so it comes back first.
+- Speech: `speak(text)` (nSpeak in the app). Lines to show someone (driver card, food card) use `sayLine()` with a listen button (`data-jsay`); the driver card also has "Say it all" (name, address, ここまでお願いします). Opening a word's breakdown (`jwPop`) says the word; phrasebook tokens say themselves. The taxi widget's DriverCard has its own "Say it" (Android TextToSpeech, `lang` from `drv`).
 - Phrasebook token format: `written|kana as spoken|romaji|literal` joined by `;`, `○○` marks a slot. Optional 5th field: fast-speech variants `jp|kana|romaji|note` joined by `;;`.
 
 ## Map home view (src/map.js)
