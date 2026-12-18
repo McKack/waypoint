@@ -327,8 +327,8 @@ function expensesHTML() {
   </div>`;
 }
 async function receiptPhoto(file) {
-  openSheet('Getting the photo ready', '<div class="row"><div class="spin"></div><span>One moment…</span></div>');
-  let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that photo', '<p>Try another photo.</p>'); }
+  openSheet('Getting it ready', '<div class="row"><div class="spin"></div><span>One moment…</span></div>');
+  let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that file', '<p>Waypoint reads photos and PDFs. Try another one.</p>'); }
   pending = { blob, url: URL.createObjectURL(blob), target: '' }; scanReceipt();
 }
 async function scanReceipt() {
@@ -499,7 +499,7 @@ function detailHTML(x) {
     <div class="btns">
       <button class="btn fill" data-edit="${esc(x.id)}">${ico('edit', 's')}Edit</button>
       ${hasLL(x) ? `<button class="btn" data-mapgo="${esc(x.id)}">${ico('map', 's')}On the map</button>` : ''}
-      <button class="btn" data-addto="${esc(x.id)}">${ico('camera', 's')}Add photo or QR</button>
+      <button class="btn" data-addto="${esc(x.id)}">${ico('camera', 's')}Add photo or file</button>
       ${x.cat === 'task' ? `<button class="btn" data-done="${esc(x.id)}">${ico('check', 's')}${x.done ? 'Mark open' : 'Mark done'}</button>` : ''}
       ${loc ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc)}" target="_blank" rel="noopener">${ico('pin', 's')}Directions</a>` : ''}
       ${hasAddr(x) ? `<button class="btn" data-driver="${esc(x.id)}">${ico('car', 's')}Show driver</button>` : ''}
@@ -768,7 +768,24 @@ function importEvent(eid) {
 }
 
 // ============ SCAN: camera → QR + smart extraction → confirm ============
+// PDFs (tickets, bookings) become a picture of page 1, so the QR reader and the photo reader work on them too
+const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
+let pdfLib;
+async function pdfPage(file) {
+  const base = new URL('vendor/pdfjs/', location.href).href;
+  if (!pdfLib) { pdfLib = await import(base + 'pdf.min.mjs'); pdfLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs'; }
+  const task = pdfLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: base + 'cmaps/', cMapPacked: true, standardFontDataUrl: base + 'standard_fonts/', wasmUrl: base + 'wasm/' });
+  try {
+    const doc = await task.promise;
+    const pg = await doc.getPage(1), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(4, 2000 / Math.max(v1.width, v1.height)) });
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+    await pg.render({ canvas: c, canvasContext: g, viewport: vp }).promise;
+    return await new Promise(r => c.toBlob(r, 'image/jpeg', .9));
+  } finally { task.destroy(); }
+}
 async function downscale(file, max = 1600) {
+  if (isPdf(file)) return pdfPage(file);
   const bmp = await createImageBitmap(file); const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
@@ -807,13 +824,13 @@ async function uploadPhoto(blob) {
 function addSheet(targetId) {
   const t = targetId && items.find(i => i.id === targetId);
   openSheet(t ? `Add to “${t.no || t.name}”` : 'Add to your trip', `
-    <div class="tiles"><label class="tile">${ico('camera')}<b>Take a photo</b><small>${t ? 'Ticket, QR code or document' : 'Ticket, booking, QR code'}</small><input type="file" accept="image/*" capture="environment" data-photo data-target="${esc(targetId || '')}" hidden></label>
-    <label class="tile">${ico('image')}<b>Choose a photo</b><small>Screenshot or saved image</small><input type="file" accept="image/*" data-photo data-target="${esc(targetId || '')}" hidden></label></div>
+    <div class="tiles"><label class="tile">${ico('camera')}<b>Photo</b><small>${NATIVE ? 'Camera or gallery' : 'Ticket, QR code or screenshot'}</small><input type="file" accept="image/*" data-photo data-target="${esc(targetId || '')}" hidden></label>
+    <label class="tile">${ico('doc')}<b>File</b><small>PDF or image, from your files or Drive</small><input type="file" accept="image/*,application/pdf" data-photo data-target="${esc(targetId || '')}" hidden></label></div>
     ${t ? '' : `<h3 style="margin-top:20px">Or add by hand</h3><div class="list">${Object.entries(CATS).map(([k, c]) => `<button class="li" data-new="${k}"><span class="tone">${ico(c.icon, 's')}</span><span><b>New ${esc(c.one)}</b><span>${esc(c.l)}</span></span>${ico('chev', 's')}</button>`).join('')}</div>`}`);
 }
 async function handlePhoto(file, targetId) {
-  openSheet('Getting the photo ready', '<div class="row"><div class="spin"></div><span>One moment…</span></div>');
-  let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that photo', '<p>Try another photo, or a screenshot.</p>'); }
+  openSheet('Getting it ready', '<div class="row"><div class="spin"></div><span>One moment…</span></div>');
+  let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that file', `<p>${isPdf(file) ? 'That PDF couldn’t be read. Try a screenshot of it.' : 'Waypoint reads photos and PDFs. Try another file, or a screenshot.'}</p>`); }
   pending = { blob, url: URL.createObjectURL(blob), target: targetId || '' };
   const pre = `<img class="preview" src="${pending.url}" alt="Your photo">`;
   if (targetId) return openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px"><button class="choice" data-scan="qr">${ico('qr')}<span><b>The QR code for this entry</b><span>Waypoint reads the code and shows it big at the gate</span></span></button><button class="choice" data-scan="photo">${ico('image')}<span><b>A photo for this entry</b><span>Keep the picture with it</span></span></button></div>`);

@@ -35,7 +35,8 @@ src/offline.js        offline map: OMap (MapLibre adapter with NMap's API), wpc:
 src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ added cities, store `dcity:<trip>`), cached `wv:<city>` 7 days
                       (native.js, trips.js, tap.js, weather.js, map.js, offline.js, discover.js, assist.js, google.js, share.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
-vendor/               Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4 (vendored: no CDNs)
+vendor/               Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
+                      loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)
 icons/                app icon, pins (icons/pins), favicon
 privacy.html, terms.html              policies (on the website and in the app; Google's OAuth branding links them);
                       keep them in step when the app starts sending data somewhere new. icons/google-logo-120.png = consent-screen logo
@@ -63,6 +64,8 @@ android/              Capacitor Android project (committed; assets/public is gen
                       value shown up to 12 h), rate >6 h (retry 15 min). The app refreshes rate, weather and widget data every 10 min while open.
                       Widgets open entries with io.github.mckack.waypoint://open?id=… , ?view=…, ?driver=<stay id> or ?say=<phrase index> (ClockWidget.openApp(c, req, link);
                       handled by nOnAppUrl in native.js → openDetail),
+                      PhotoChromeClient (set in MainActivity): a photo input (accept image/* only) opens one menu with camera + gallery;
+                      other inputs ("File": image/*,application/pdf) open the system file picker (folders, Drive).
                       GoogleAuth (Android Authorization API: Google blocks web sign-in in WebViews). Release key: private/
                       waypoint-release.jks (gitignored; same key forever or updates won't install). Local build needs
                       ANDROID_HOME and WP_KEYSTORE / WP_KEYSTORE_PASS / WP_VERSION_CODE
@@ -92,7 +95,7 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Header, footer and FAB hide on scroll down and reveal on scroll up (`html.barsoff`).
 - Theme: oklch tokens with `light-dark()`, a per-trip hue (`--h`), glass only on chrome (header, nav), Material 3 style tonal surfaces, system font.
 - Times are stored as ISO with offset; `wallToIso` / `isoToWall`; airport time zones come from `AIRPORTS`.
-- Expenses: entries with cat `expense` (amount, cur = trip or home currency, date, kind). Money tab lists them with totals in both currencies; "Receipt photo" (or the (+) photo choice "A receipt") reads the total with `visionJSON`, then opens the editor prefilled with the photo attached (`edPreset`).
+- Expenses: entries with cat `expense` (amount, cur = trip or home currency, date, kind). Money tab lists them with totals in both currencies; the add sheet has Photo (camera or gallery) and File (PDF or image; PDFs go through `downscale` → `pdfPage`); "Receipt photo" (or the (+) photo choice "A receipt") reads the total with `visionJSON`, then opens the editor prefilled with the photo attached (`edPreset`).
 - Prices: `price()` and any trip-currency amount in text (`moneyRegex`) show the local amount; tapping one opens a popover with the home-currency value. No global currency toggle (it made pages jump). `rate()` = live ECB rate from Frankfurter (store `fx`, refreshed at most daily) unless `trip.rateManual`.
 - Japanese text anywhere (outside buttons, inputs, the flashcards) is split into words (`jpUnits`: Intl.Segmenter + okurigana merge) and made tappable: phrasebook/kanji deck first, then Jotoba (jotoba.de, keyless, CORS ok; cached in store `jd`); multi-kanji words list each kanji as a chip.
 - Less noise: secondary explanations go in `info()` (i) buttons next to headings instead of `.sub`/`.fine` text. Keep `.fine` for attribution and in-sheet instructions.

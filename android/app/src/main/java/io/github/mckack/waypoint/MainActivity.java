@@ -16,6 +16,8 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(AppInfo.class);
         Intent s = fromShare(getIntent()); if (s != null) setIntent(s);
         super.onCreate(savedInstanceState);
+        // Photo inputs: one menu with the camera and the gallery
+        bridge.getWebView().setWebChromeClient(new PhotoChromeClient(bridge));
         EdgeToEdge.enable(this);
     }
 
