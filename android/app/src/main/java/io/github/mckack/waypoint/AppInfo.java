@@ -61,6 +61,39 @@ public class AppInfo extends Plugin {
             .addOnFailureListener(e -> { call.reject(e.getMessage() != null ? e.getMessage() : "Text reader not ready"); r.close(); });
     }
 
+    static final String[] LOOKS = { "navy", "midnight", "sunset", "forest", "white", "purple" };
+
+    /** icon: which app icon look is on (the enabled launcher alias). */
+    @PluginMethod
+    public void icon(PluginCall call) {
+        PackageManager pm = getContext().getPackageManager();
+        String on = "navy";
+        for (String k : LOOKS) {
+            int st = pm.getComponentEnabledSetting(alias(k));
+            boolean enabled = st == PackageManager.COMPONENT_ENABLED_STATE_ENABLED || (st == PackageManager.COMPONENT_ENABLED_STATE_DEFAULT && k.equals("navy"));
+            if (enabled) { on = k; break; }
+        }
+        JSObject o = new JSObject(); o.put("name", on); call.resolve(o);
+    }
+
+    /** setIcon: switches the launcher icon. The launcher may take a moment, and moves or removes a pinned shortcut. */
+    @PluginMethod
+    public void setIcon(PluginCall call) {
+        String want = call.getString("name", "navy");
+        boolean known = false; for (String k : LOOKS) if (k.equals(want)) known = true;
+        if (!known) { call.reject("Unknown icon"); return; }
+        PackageManager pm = getContext().getPackageManager();
+        // enable the new one first, so the app never has no launcher entry
+        pm.setComponentEnabledSetting(alias(want), PackageManager.COMPONENT_ENABLED_STATE_ENABLED, PackageManager.DONT_KILL_APP);
+        for (String k : LOOKS) if (!k.equals(want))
+            pm.setComponentEnabledSetting(alias(k), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        call.resolve();
+    }
+
+    private android.content.ComponentName alias(String k) {
+        return new android.content.ComponentName(getContext().getPackageName(), "io.github.mckack.waypoint.Icon" + Character.toUpperCase(k.charAt(0)) + k.substring(1));
+    }
+
     @PluginMethod
     public void resolve(PluginCall call) {
         String start = call.getString("url", "");

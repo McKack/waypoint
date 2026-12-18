@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="icon_navy_bg">#14284b</color>
+    <color name="icon_midnight_bg">#15161f</color>
+    <color name="icon_sunset_bg">#ff7a45</color>
+    <color name="icon_forest_bg">#123d33</color>
+    <color name="icon_white_bg">#f6f6fb</color>
+    <color name="icon_purple_bg">#7b4ff0</color>
+</resources>

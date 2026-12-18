@@ -109,6 +109,14 @@ async function nGoogleToken(interactive) {
 // (setView, flyTo, fitBounds, getCenter, getZoom, getBounds, on, remove), plus setMarkers / setUser for the pins.
 // Needs a Maps SDK key restricted to this app (manifest placeholder from WP_MAPS_KEY); without one the app keeps Leaflet.
 let nGMap = false;
+// App icon looks (Android launcher aliases, AppInfo.icon / setIcon); previews in icons/app
+const APP_ICONS = [['navy', 'Navy'], ['midnight', 'Midnight'], ['sunset', 'Sunset'], ['forest', 'Forest'], ['white', 'White'], ['purple', 'Purple']];
+if (NATIVE) setTimeout(() => nPlug('AppInfo').icon().then(r => { if (r && r.name && r.name !== store.get('appIcon', 'navy')) { store.set('appIcon', r.name); if (view === 'settings') render(true); } }).catch(() => {}), 1500);
+async function setAppIcon(k) {
+  if (!NATIVE || k === store.get('appIcon', 'navy')) return;
+  try { await nPlug('AppInfo').setIcon({ name: k }); store.set('appIcon', k); render(true); toast('App icon changed. Your home screen may take a moment to update.'); }
+  catch { toast('Couldn’t change the app icon'); }
+}
 // Text in a picture, read on the phone (ML Kit via Play services; AppInfo.ocr). '' when unavailable.
 async function nOcr(blob) {
   if (!NATIVE) return '';

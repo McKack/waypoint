@@ -39,7 +39,8 @@ src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ add
 src/app.css, views.css styles (concatenated)
 vendor/               Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
                       loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)
-icons/                app icon (flat: indigo, lighter indigo disc, white plane and a bold gold (complementary) dotted arc; Android mipmaps and splash made from the same SVG), pins (icons/pins), favicon
+icons/                app icons from scripts/make-icons.js (plane on a diagonal: solid line behind, dots or dashes ahead; six looks navy (default),
+                      midnight, sunset, forest, white, purple; previews icons/app/<look>.png), pins (icons/pins), favicon
 privacy.html, terms.html              policies (on the website and in the app; Google's OAuth branding links them);
                       keep them in step when the app starts sending data somewhere new. icons/google-logo-120.png = consent-screen logo
 .github/workflows/pages.yml           builds and deploys public/ (the landing site) to GitHub Pages on push to the default branch
@@ -66,6 +67,8 @@ android/              Capacitor Android project (committed; assets/public is gen
                       value shown up to 12 h), rate >6 h (retry 15 min). The app refreshes rate, weather and widget data every 10 min while open.
                       Widgets open entries with io.github.mckack.waypoint://open?id=… , ?view=…, ?driver=<stay id> or ?say=<phrase index> (ClockWidget.openApp(c, req, link);
                       handled by nOnAppUrl in native.js → openDetail),
+                      App icon looks: activity-aliases .Icon<Look> (only one enabled; MainActivity has no LAUNCHER filter), switched by
+                      AppInfo.setIcon from Settings → App icon (`setAppIcon`, store `appIcon`).
                       PhotoChromeClient (set in MainActivity): a photo input (accept image/* only) opens one menu with camera + gallery;
                       other inputs ("File": image/*,application/pdf) open the system file picker (folders, Drive).
                       GoogleAuth (Android Authorization API: Google blocks web sign-in in WebViews). Release key: private/

@@ -371,3 +371,7 @@ html.mhide .mside [data-mhide] .ic{rotate:-90deg}
 .attc>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}.attc .spin{width:14px;height:14px}.attc.err{color:var(--bad,#b3261e)}
 .attc button{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:none;border:0;color:inherit}
 .bub .files{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.bub .files span{font-size:12.5px;padding:2px 8px;border-radius:999px;background:rgb(255 255 255/.18)}
+.iconpick{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.iconpick button{display:grid;justify-items:center;gap:6px;padding:10px 6px;border-radius:18px;border:2px solid transparent;background:var(--sf2);color:var(--ink);font-weight:600;font-size:13.5px}
+.iconpick img{width:56px;height:56px;border-radius:14px}
+.iconpick button[aria-pressed="true"]{border-color:var(--pri);background:var(--sf3,var(--sf2))}
