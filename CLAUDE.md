@@ -39,7 +39,7 @@ src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ add
 src/app.css, views.css styles (concatenated)
 vendor/               Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
                       loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)
-icons/                app icon (indigo, white dotted route, orange pin; Android mipmaps and splash made from the same SVG), pins (icons/pins), favicon
+icons/                app icon (flat: indigo, lighter indigo disc, white plane and bold dotted arc; Android mipmaps and splash made from the same SVG), pins (icons/pins), favicon
 privacy.html, terms.html              policies (on the website and in the app; Google's OAuth branding links them);
                       keep them in step when the app starts sending data somewhere new. icons/google-logo-120.png = consent-screen logo
 .github/workflows/pages.yml           builds and deploys public/ (the landing site) to GitHub Pages on push to the default branch
