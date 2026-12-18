@@ -914,3 +914,25 @@ function mapFlyTo(bounds) {
   if (bigMap) { if (view !== 'map') location.hash = 'map'; mMoved = true; bigMap.fitBounds(bounds, { padding: [20, 20] }); renderPanel(); }
   else { mFly = bounds; location.hash = 'map'; }
 }
+
+// Frosted map (app only): the WebView can't blur the native map drawn beneath it, so while a sheet is open we fade in a small
+// snapshot of the map (wpSnapshot, patched into the maps plugin), blurred and scaled up in CSS. The map doesn't move under a
+// sheet, so the still picture looks the same as a live blur.
+let mShotT = 0;
+async function mShot(on) {
+  const el = $('#mshot'); if (!el) return;
+  clearTimeout(mShotT);
+  if (!on) { el.classList.remove('on'); return; }
+  if (!NATIVE || !bigMap || !bigMap.native || !bigMap.m) return;
+  try {
+    const r = await nPlug('CapacitorGoogleMaps').wpSnapshot({ id: bigMap.m.id, scale: 6 });
+    if (!r || !r.data || !anyDlg()) return;
+    el.style.backgroundImage = `url(data:image/jpeg;base64,${r.data})`;
+    el.classList.add('on');
+  } catch (e) {}
+}
+const anyDlg = () => ['sheet', 'ai'].some(id => $('#' + id)?.open);
+(() => {
+  const mo = new MutationObserver(() => mShot(anyDlg()));
+  ['sheet', 'ai'].forEach(id => { const d = document.getElementById(id); if (d) mo.observe(d, { attributes: true, attributeFilter: ['open'] }); });
+})();

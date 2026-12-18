@@ -359,12 +359,14 @@ function fcSetOpts() {
   for (const i of cards.map((_, i) => i).sort(() => Math.random() - .5)) { const a = fcAnswer(cards[i]); if (!seen.has(a)) { seen.add(a); wrong.push(i); } if (wrong.length === 2) break; }
   fcOpts = [fcCur, ...wrong].sort(() => Math.random() - .5); fcAns = null;
 }
-// Soft synthesized feedback: a bright two-note ding, or a low mellow fall
+// Soft synthesized feedback: a bright two-note ding that climbs with the combo (up to an octave), a fanfare at milestones,
+// or a low mellow fall
 let actx;
-function fcTone(ok) {
+function fcTone(ok, combo = 0, fanfare = false) {
   try {
     actx = actx || new (window.AudioContext || window.webkitAudioContext)(); if (actx.state === 'suspended') actx.resume();
-    const t0 = actx.currentTime, notes = ok ? [[880, 0], [1318.5, .09]] : [[293.7, 0], [220, .16]];
+    const up = 2 ** (Math.min(combo, 24) / 24), t0 = actx.currentTime;
+    const notes = fanfare ? [[523.3, 0], [659.3, .08], [784, .16], [1046.5, .24], [1318.5, .34]].map(([f, d]) => [f * up, d]) : ok ? [[880 * up, 0], [1318.5 * up, .09]] : [[293.7, 0], [220, .16]];
     for (const [f, d] of notes) {
       const o = actx.createOscillator(), g = actx.createGain();
       o.type = ok ? 'sine' : 'triangle'; o.frequency.value = f;
@@ -374,6 +376,34 @@ function fcTone(ok) {
   } catch {}
 }
 const fcState = () => store.get('fc:' + deck, {});
+// ---- game layer: combo (x2 … x100), points, levels and a daily streak. Kept on this device (fc:game).
+let fcCombo = 0, fcFx = null, fcAuto = 0;
+const FC_MILES = [5, 10, 25, 50, 75, 100];
+const fcGame = () => store.get('fc:game', { xp: 0, best: 0, day: '', days: 0 });
+const fcLevel = xp => Math.floor((Math.sqrt(1 + 8 * xp / 100) - 1) / 2) + 1; // level n starts at 100·n(n−1)/2 points
+const fcLevelXp = n => 100 * n * (n - 1) / 2;
+const fcTier = c => c >= 100 ? 6 : c >= 50 ? 5 : c >= 25 ? 4 : c >= 10 ? 3 : c >= 5 ? 2 : c >= 2 ? 1 : 0;
+function fcScore(ok) {
+  const g = fcGame(), today = ymd(Date.now(), trip.tz);
+  if (g.day !== today) { const y = ymd(Date.now() - 864e5, trip.tz); g.days = g.day === y ? g.days + 1 : 1; g.day = today; }
+  if (!ok) { fcFx = { ok: false, lost: fcCombo }; fcCombo = 0; try { navigator.vibrate && navigator.vibrate([35, 50, 35]); } catch {} store.set('fc:game', g); return; }
+  fcCombo++; const c = Math.min(fcCombo, 100), lv = fcLevel(g.xp);
+  const gain = 10 + 5 * Math.floor(c / 5); g.xp += gain; g.best = Math.max(g.best || 0, fcCombo);
+  const mile = FC_MILES.includes(fcCombo) ? fcCombo : 0, up = fcLevel(g.xp) > lv ? fcLevel(g.xp) : 0;
+  fcFx = { ok: true, gain, mile, up, best: fcCombo === g.best && fcCombo >= 5 };
+  try { navigator.vibrate && navigator.vibrate(mile || up ? [20, 40, 20, 40, 60] : [8 + Math.min(30, c / 3)]); } catch {}
+  store.set('fc:game', g);
+  fcTone(true, c, !!(mile || up));
+}
+// Sparks and confetti: more of them, and farther, as the combo grows
+function fcBurst(n, far, cls = 'sp') {
+  let h = ''; for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, r = far * (.55 + Math.random() * .6); h += `<i class="${cls}" style="--dx:${Math.round(Math.cos(a) * r)}px;--dy:${Math.round(Math.sin(a) * r)}px;--h:${Math.round(Math.random() * 360)};--d:${(Math.random() * .12).toFixed(2)}s"></i>`; }
+  return h;
+}
+function fcGameHTML() {
+  const g = fcGame(), lv = fcLevel(g.xp), a = fcLevelXp(lv), b = fcLevelXp(lv + 1), live = g.day === ymd(Date.now(), trip.tz) || g.day === ymd(Date.now() - 864e5, trip.tz);
+  return `<div class="fcbar"><span class="lvl">Lv ${lv}</span><div class="xp" title="${g.xp - a} of ${b - a} points to level ${lv + 1}"><i style="width:${Math.round((g.xp - a) / (b - a) * 100)}%"></i></div><span class="small muted">${live && g.days > 1 ? `${g.days}-day streak · ` : ''}best x${g.best || 0}</span></div>`;
+}
 function fcNext() {
   const st = fcState(), cards = DECKS[deck].cards;
   const scored = cards.map((c, i) => ({ i, s: (st[c.k] || 0) * 10 + Math.random() * 6 })).filter(x => x.i !== fcLast).sort((a, b) => a.s - b.s);
@@ -388,9 +418,13 @@ function learnHTML() {
     <button class="ib" data-fcmode="${fcMode === 'chart' ? 'cards' : 'chart'}" aria-label="${fcMode === 'chart' ? 'Show flashcards' : 'Show chart'}" title="${fcMode === 'chart' ? 'Flashcards' : 'Chart'}">${ico(fcMode === 'chart' ? 'cards' : 'grid')}</button></div>`;
   const prog = `<div class="row between small"><span>${esc(D.sub)}</span><span class="muted">${learned} of ${D.cards.length} learned</span></div><div class="prog"><i style="width:${Math.round(learned / D.cards.length * 100)}%"></i></div>`;
   if (fcMode === 'chart') return chips + prog + `<div class="fcgrid" lang="ja" style="margin-top:12px">${D.cards.map((x, i) => `<button data-fcpick="${i}" data-b="${Math.max(0, Math.min(4, st[x.k] || 0))}" aria-label="${esc(x.k)} ${esc(x.r)}"><span>${esc(x.k)}</span><small>${esc(kanji ? x.m.split(',')[0] : x.r)}</small></button>`).join('')}</div>`;
-  const done = fcAns != null, ok = done && fcAns === fcCur;
+  const done = fcAns != null, ok = done && fcAns === fcCur, fx = fcFx; fcFx = null;
+  const c100 = Math.min(fcCombo, 100), tier = fcTier(fcCombo), still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const combo = fcCombo >= 2 ? `<span class="combo t${tier}${fx && fx.ok ? ' hit' : ''}" style="--c:${c100}" aria-label="Combo ${fcCombo}"><small>x</small>${c100}${fcCombo >= 100 ? '<small> max</small>' : ''}</span>` : '';
+  const fxh = !fx || still ? '' : fx.ok ? `<span class="gain">+${fx.gain}</span>${fcBurst(4 + Math.round(c100 / 5), 60 + c100 * 1.4)}${fx.mile || fx.up ? `${fcBurst(28, 190, 'cf')}<span class="mile">${fx.up ? `Level ${fx.up}!` : `x${fx.mile} combo!`}</span>` : fx.best ? '<span class="mile sm">New best!</span>' : ''}`
+    : fx.lost >= 3 ? `<span class="mile lost">x${Math.min(fx.lost, 100)} combo lost</span>` : '';
   // Same size before and after answering: the answer lines are always there (hidden until answered), all three choices stay, and Next keeps its place
-  return chips + prog + `<div class="fc${done ? (ok ? ' ok' : ' bad') : ''}" style="margin-top:12px">
+  return chips + fcGameHTML() + prog + `<div class="fc${done ? (ok ? ' ok' : ' bad') : ''}${fx && !still ? (fx.ok ? ' bump' : ' shake') : ''} t${tier}" style="margin-top:12px;--c:${c100}">${combo}${fxh}
     <span class="K" lang="ja">${esc(c.k)}</span>
     <div class="ans">${done ? `${kanji ? `<span class="small muted" lang="ja">${esc(c.kanaAll)}</span><span class="rm">${esc(c.r)}</span><span class="mn">${esc(c.m)}</span>` : `<span class="rm">${esc(c.r)}</span>`}${c.n ? `<span class="hint">${esc(c.n)}</span>` : ''}` : `<span class="hint q">${kanji ? 'What does it mean?' : 'How is it read?'}</span>`}</div>
     <button class="ib fcsay" data-fcsay aria-label="Listen"${done ? '' : ' hidden'}>${ico('vol', 's')}</button>
@@ -1267,8 +1301,14 @@ document.addEventListener('click', async e => {
   else if (d.aiclear != null) { AI.msgs = []; AI.pending = []; saveMsgs(); toast('Chat cleared'); }
   else if (d.deck) { deck = d.deck; store.set('deck', deck); fcCur = null; fcLast = null; render(true); }
   else if (d.fcmode) { fcMode = d.fcmode; store.set('fcMode', fcMode); render(true); }
-  else if (d.fcans != null) { if (fcAns != null) return; fcAns = +d.fcans; const ok = fcAns === fcCur, st = fcState(), c = DECKS[deck].cards[fcCur]; st[c.k] = ok ? Math.min(5, (st[c.k] || 0) + 1) : -1; store.set('fc:' + deck, st); fcTone(ok); setTimeout(() => speak(c.kana), ok ? 450 : 650); render(true); }
-  else if (d.fcnext != null) { fcLast = fcCur; fcNext(); render(true); }
+  else if (d.fcans != null) {
+    if (fcAns != null) return; fcAns = +d.fcans; const ok = fcAns === fcCur, st = fcState(), c = DECKS[deck].cards[fcCur], cur = fcCur;
+    st[c.k] = ok ? Math.min(5, (st[c.k] || 0) + 1) : -1; store.set('fc:' + deck, st);
+    fcScore(ok); if (!ok) fcTone(false); setTimeout(() => speak(c.kana), ok ? 450 : 650); render(true);
+    // keep the run going: a right answer moves on by itself
+    clearTimeout(fcAuto); if (ok) fcAuto = setTimeout(() => { if (fcCur === cur && fcAns != null && $('.fc')) { fcLast = fcCur; fcNext(); render(true); } }, 1500);
+  }
+  else if (d.fcnext != null) { clearTimeout(fcAuto); fcLast = fcCur; fcNext(); render(true); }
   else if (d.fcsay != null) speak(DECKS[deck].cards[fcCur].kana);
   else if (d.fcpick) { fcCur = +d.fcpick; fcSetOpts(); fcMode = 'cards'; store.set('fcMode', fcMode); render(true); scrollTo(0, 0); }
   else if (d.restore != null) confirmBox('Remove all entries and reset trip settings? Save a trip file first if you might want them back.', 'Clear', 'data-restoreok');

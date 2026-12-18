@@ -62,3 +62,39 @@ if (!s.includes('setTouchArea')) {
   fs.writeFileSync(f, s);
   console.log('patch-maps: setTouchArea added');
 }
+
+// 3. wpSnapshot({id, scale}): a small JPEG of the map (base64), for the web app's frosted glass and blur over the
+//    native map (the WebView can't blur what's drawn beneath it).
+f = dir + 'CapacitorGoogleMap.kt'; s = fs.readFileSync(f, 'utf8');
+if (!s.includes('wpSnapshot')) {
+  rep('    override fun onMarkerClick(marker: Marker): Boolean {', `    fun wpSnapshot(scale: Int, cb: (String?) -> Unit) {
+        val gm = googleMap
+        if (gm == null) { cb(null); return }
+        gm.snapshot { bmp ->
+            if (bmp == null) { cb(null) } else {
+                val small = android.graphics.Bitmap.createScaledBitmap(bmp, maxOf(1, bmp.width / scale), maxOf(1, bmp.height / scale), true)
+                val out = java.io.ByteArrayOutputStream()
+                small.compress(android.graphics.Bitmap.CompressFormat.JPEG, 72, out)
+                cb(android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP))
+            }
+        }
+    }
+
+    override fun onMarkerClick(marker: Marker): Boolean {`);
+  fs.writeFileSync(f, s);
+  f = dir + 'CapacitorGoogleMapsPlugin.kt'; s = fs.readFileSync(f, 'utf8');
+  rep('    @PluginMethod\n    fun enableTouch(call: PluginCall) {', `    @PluginMethod
+    fun wpSnapshot(call: PluginCall) {
+        val map = maps[call.getString("id") ?: ""]
+        if (map == null) { call.reject("Map not found"); return }
+        val scale = call.getInt("scale") ?: 6
+        CoroutineScope(Dispatchers.Main).launch {
+            map.wpSnapshot(scale) { d -> if (d == null) call.reject("No snapshot") else { val o = JSObject(); o.put("data", d); call.resolve(o) } }
+        }
+    }
+
+    @PluginMethod
+    fun enableTouch(call: PluginCall) {`);
+  fs.writeFileSync(f, s);
+  console.log('patch-maps: wpSnapshot added');
+}

@@ -375,3 +375,42 @@ html.mhide .mside [data-mhide] .ic{rotate:-90deg}
 .iconpick button{display:grid;justify-items:center;gap:6px;padding:10px 6px;border-radius:18px;border:2px solid transparent;background:var(--sf2);color:var(--ink);font-weight:600;font-size:13.5px}
 .iconpick img{width:56px;height:56px;border-radius:14px}
 .iconpick button[aria-pressed="true"]{border-color:var(--pri);background:var(--sf3,var(--sf2))}
+
+/* ---- flashcard game layer */
+.fcbar{display:flex;align-items:center;gap:10px;margin:10px 0 4px}
+.fcbar .lvl{font:800 13px/1 system-ui;padding:5px 9px;border-radius:999px;background:var(--pri);color:var(--on-pri)}
+.fcbar .xp{flex:1;height:8px;border-radius:99px;background:var(--sf2);overflow:hidden}.fcbar .xp i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#ffb020,#ff6a3d);transition:width .5s cubic-bezier(.2,.9,.3,1.3)}
+.fc{overflow:visible}
+.fc.t3{box-shadow:0 0 0 2px #ffb02066,0 0 calc(var(--c)*.5px + 8px) #ffb02055,var(--lift)}
+.fc.t4,.fc.t5,.fc.t6{box-shadow:0 0 0 2px #ff6a3d88,0 0 calc(var(--c)*.6px + 10px) #ff6a3d66,var(--lift)}
+.fc.t6{animation:fcglow 1.6s linear infinite}
+@keyframes fcglow{to{filter:hue-rotate(360deg)}}
+.combo{position:absolute;top:10px;left:14px;font:900 calc(22px + var(--c)*.14px)/1 system-ui;letter-spacing:-.02em;color:var(--pri);transform-origin:30% 60%;z-index:2;pointer-events:none}
+.combo small{font-size:.55em;font-weight:800}
+.combo.t2{color:#e8a400}.combo.t3{color:#ff8a1e}.combo.t4{color:#ff5a2e}.combo.t5{color:#ff2e63}
+.combo.t6{background:linear-gradient(90deg,#ff2e63,#ffb020,#3ddc84,#3d9bff,#b04dff,#ff2e63);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:fcrain 1.2s linear infinite}
+.combo.t3,.combo.t4,.combo.t5{animation:fcwob calc(1.1s - var(--c)*.006s) ease-in-out infinite}
+.combo.hit{animation:fcpop .5s cubic-bezier(.2,1.6,.4,1)}
+.combo.t6.hit{animation:fcpop .5s cubic-bezier(.2,1.6,.4,1),fcrain 1.2s linear infinite}
+@keyframes fcpop{0%{transform:scale(calc(1.5 + var(--c)*.012)) rotate(calc(var(--c)*-.15deg))}35%{transform:scale(.92) rotate(calc(var(--c)*.12deg)) translateY(calc(var(--c)*-.08px - 2px))}100%{transform:none}}
+@keyframes fcwob{0%,100%{transform:rotate(0)}25%{transform:rotate(calc(var(--c)*.06deg + 1deg)) translateY(-1px)}75%{transform:rotate(calc(var(--c)*-.06deg - 1deg))}}
+@keyframes fcrain{to{background-position:200% 0}}
+.fc.bump{animation:fcbump calc(.25s + var(--c)*.003s) ease-out}
+@keyframes fcbump{0%{transform:none}20%{transform:translate(calc(var(--c)*.05px + 1px),calc(var(--c)*-.06px - 1px)) rotate(calc(var(--c)*.012deg))}45%{transform:translate(calc(var(--c)*-.05px - 1px),calc(var(--c)*.03px)) rotate(calc(var(--c)*-.012deg))}70%{transform:translate(calc(var(--c)*.03px),0)}100%{transform:none}}
+.fc.shake{animation:fcshake .45s cubic-bezier(.36,.07,.19,.97)}
+@keyframes fcshake{10%,90%{transform:translateX(-2px)}20%,80%{transform:translateX(4px)}30%,50%,70%{transform:translateX(-7px)}40%,60%{transform:translateX(7px)}}
+.fc .gain{position:absolute;left:72%;top:58%;font:900 26px/1 system-ui;color:#ff8a1e;text-shadow:0 2px 0 #fff8;pointer-events:none;animation:fcgain .9s ease-out forwards}
+@keyframes fcgain{0%{opacity:0;transform:translate(-50%,10px) scale(.6)}20%{opacity:1;transform:translate(-50%,-10px) scale(1.15)}100%{opacity:0;transform:translate(-50%,-70px) scale(1)}}
+.fc .sp,.fc .cf{position:absolute;left:50%;top:45%;width:9px;height:9px;border-radius:50%;background:hsl(var(--h) 95% 60%);pointer-events:none;opacity:0;animation:fcsp .7s var(--d) cubic-bezier(.1,.8,.3,1) forwards}
+.fc .cf{width:8px;height:14px;border-radius:2px;animation:fccf 1.3s var(--d) cubic-bezier(.1,.7,.3,1) forwards}
+@keyframes fcsp{0%{opacity:1;transform:translate(-50%,-50%) scale(1.2)}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy))) scale(.2)}}
+@keyframes fccf{0%{opacity:1;transform:translate(-50%,-50%) rotate(0)}70%{opacity:1}100%{opacity:0;transform:translate(calc(-50% + var(--dx)),calc(-50% + var(--dy) + 90px)) rotate(540deg)}}
+.fc .mile{position:absolute;left:50%;top:22%;font:900 30px/1.1 system-ui;white-space:nowrap;color:#ff5a2e;text-shadow:0 3px 0 #fff,0 6px 18px #ff6a3d66;pointer-events:none;animation:fcmile 1.4s cubic-bezier(.2,1.4,.4,1) forwards;z-index:3}
+.fc .mile.sm{font-size:20px;color:#e8a400}.fc .mile.lost{color:var(--ink2);font-size:18px;text-shadow:none;animation-name:fclost}
+@keyframes fcmile{0%{opacity:0;transform:translate(-50%,0) scale(.3) rotate(-8deg)}25%{opacity:1;transform:translate(-50%,0) scale(1.15) rotate(3deg)}40%{transform:translate(-50%,0) scale(1) rotate(0)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,-24px) scale(1)}}
+@keyframes fclost{0%{opacity:0;transform:translate(-50%,-6px)}20%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,8px)}}
+@media (prefers-reduced-motion:reduce){.combo,.fc{animation:none!important}}
+/* frosted map snapshot under open sheets (app only, see mShot in map.js) */
+#mshot{position:fixed;inset:0;z-index:1000;pointer-events:none;opacity:0;background:center/cover no-repeat;filter:blur(14px) saturate(1.15);scale:1.08;transition:opacity .28s ease}
+#mshot.on{opacity:1}
+html:not(.nmap) #mshot{display:none}
