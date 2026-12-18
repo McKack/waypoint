@@ -109,6 +109,12 @@ async function nGoogleToken(interactive) {
 // (setView, flyTo, fitBounds, getCenter, getZoom, getBounds, on, remove), plus setMarkers / setUser for the pins.
 // Needs a Maps SDK key restricted to this app (manifest placeholder from WP_MAPS_KEY); without one the app keeps Leaflet.
 let nGMap = false;
+// Text in a picture, read on the phone (ML Kit via Play services; AppInfo.ocr). '' when unavailable.
+async function nOcr(blob) {
+  if (!NATIVE) return '';
+  try { const ja = /^ja/.test(trip.lang || '') || /[\u3040-\u30ff\u4e00-\u9fff]/.test(trip.place || ''); const r = await nPlug('AppInfo').ocr({ data: await blobB64(blob), ja }); return String(r && r.text || '').trim(); }
+  catch { return ''; }
+}
 const nInfo = NATIVE ? (async () => { try { const r = await nPlug('AppInfo').info(); nGMap = !!(r && r.mapsKey); } catch {} return nGMap; })() : Promise.resolve(false);
 async function nMapsLib() {
   if (window.capacitorCapacitorGoogleMaps) return window.capacitorCapacitorGoogleMaps;

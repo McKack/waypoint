@@ -33,14 +33,14 @@ public class PhotoChromeClient extends BridgeWebChromeClient {
         launcher = bridge.registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
             ValueCallback<Uri[]> c = cb; cb = null;
             if (c == null) return;
-            Uri got = null;
+            java.util.ArrayList<Uri> got = new java.util.ArrayList<>();
             Intent d = r.getData();
             if (r.getResultCode() == android.app.Activity.RESULT_OK) {
-                if (d != null && d.getData() != null) got = d.getData();
-                else if (d != null && d.getClipData() != null && d.getClipData().getItemCount() > 0) got = d.getClipData().getItemAt(0).getUri();
-                if (got == null && shot != null && shot.length() > 0) got = shotUri;
+                if (d != null && d.getClipData() != null) for (int k = 0; k < d.getClipData().getItemCount(); k++) got.add(d.getClipData().getItemAt(k).getUri());
+                else if (d != null && d.getData() != null) got.add(d.getData());
+                if (got.isEmpty() && shot != null && shot.length() > 0) got.add(shotUri);
             }
-            c.onReceiveValue(got != null ? new Uri[] { got } : null);
+            c.onReceiveValue(got.isEmpty() ? null : got.toArray(new Uri[0]));
         });
     }
 
@@ -49,13 +49,14 @@ public class PhotoChromeClient extends BridgeWebChromeClient {
         String[] types = params.getAcceptTypes();
         boolean images = types.length > 0;
         for (String t : types) if (!t.startsWith("image/")) images = false;
-        if (params.isCaptureEnabled() || params.getMode() != FileChooserParams.MODE_OPEN || types.length == 0 || types[0].isEmpty()) {
+        boolean many = params.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE;
+        if (params.isCaptureEnabled() || (params.getMode() != FileChooserParams.MODE_OPEN && !many) || types.length == 0 || types[0].isEmpty()) {
             return super.onShowFileChooser(view, callback, params);
         }
         try {
             if (cb != null) cb.onReceiveValue(null);
             cb = callback; shot = null; shotUri = null;
-            if (images) {
+            if (images && !many) {
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
                 Intent chooser = Intent.createChooser(pick, "Photo");
                 Intent cam = camera();
@@ -64,7 +65,13 @@ public class PhotoChromeClient extends BridgeWebChromeClient {
             } else {
                 // The system file picker (folders, Drive, Downloads), limited to the accepted types
                 Intent pick = new Intent(Intent.ACTION_GET_CONTENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
-                pick.putExtra(Intent.EXTRA_MIME_TYPES, types);
+                java.util.ArrayList<String> mt = new java.util.ArrayList<>();
+                for (String t : types) {
+                    if (t.startsWith(".")) { String m = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(t.substring(1)); if (m != null) mt.add(m); }
+                    else mt.add(t);
+                }
+                pick.putExtra(Intent.EXTRA_MIME_TYPES, mt.toArray(new String[0]));
+                if (many) pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
                 launcher.launch(pick);
             }
             return true;

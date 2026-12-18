@@ -75,12 +75,13 @@
 <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></symbol>
 <symbol id="i-locate" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></symbol>
 <symbol id="i-compass" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/></symbol>
-<symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol></svg>
+<symbol id="i-agent" viewBox="0 0 48 48"><path d="M24 46C21.5 39 9 32 9 19.5a15 15 0 0 1 30 0C39 32 26.5 39 24 46z" fill="#ff8a4c"/><path d="M10.2 14.6A15 15 0 0 1 37.8 14.6z" fill="#3a3fc4"/><path d="M8.5 14.6H43.5" stroke="#3a3fc4" stroke-width="3" stroke-linecap="round"/><circle cx="24" cy="9.6" r="1.6" fill="#fff"/><ellipse cx="18.6" cy="21" rx="2.3" ry="2.9" fill="#1c1d4a"/><ellipse cx="29.4" cy="21" rx="2.3" ry="2.9" fill="#1c1d4a"/><circle cx="19.3" cy="20" r=".8" fill="#fff"/><circle cx="30.1" cy="20" r=".8" fill="#fff"/><path d="M20.5 27.2Q24 30.4 27.5 27.2" fill="none" stroke="#1c1d4a" stroke-width="2" stroke-linecap="round"/><circle cx="15" cy="26" r="2" fill="#fff" fill-opacity=".35"/><circle cx="33" cy="26" r="2" fill="#fff" fill-opacity=".35"/></symbol>
+<symbol id="i-clip" viewBox="0 0 24 24"><path d="M21 11.5l-8.6 8.6a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol></svg>
 <header class="top" id="top">
   <a class="pill glass" id="tripchip" href="#settings"></a>
   <span class="ttl" id="ttl">Today</span>
   <button class="pill glass" id="clock" data-wx aria-label="Local time and weather">--:--</button>
-  <button class="ib glass" data-ai aria-label="Ask Waypoint"><svg class="ic s"><use href="#i-spark"/></svg></button>
+  <button class="ib glass" data-ai aria-label="Travel Agent"><svg class="mascot" aria-hidden="true"><use href="#i-agent"/></svg></button>
   <a class="ib glass" href="#settings" aria-label="Settings"><svg class="ic s"><use href="#i-gear"/></svg></a>
 </header>
 <main id="main" aria-live="polite"><h1>Loading…</h1></main>
@@ -94,7 +95,7 @@
 <button class="fab" id="fab" data-add aria-label="Add or scan"><svg class="ic"><use href="#i-plus"/></svg></button>
 <div id="snack" role="status"></div>
 <dialog id="sheet" class="sheet"><div class="grab"></div><div class="dh"><b id="sheet-t">Details</b><button class="ib" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div><div id="sheet-b"></div></dialog>
-<dialog id="ai" class="sheet ai"><div class="grab"></div><div class="dh"><b>Assistant</b><a class="chip" id="ai-prov" href="#settings" data-go="settings" data-aiset>On this phone</a><button class="ib" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div><div id="ai-log" class="ailog" aria-live="polite"></div><form id="ai-form" class="aicomp"><input id="ai-in" placeholder="Ask about your trip…" autocomplete="off" enterkeyhint="send"><button class="ib fill" type="submit" aria-label="Send"><svg class="ic s"><use href="#i-chev"/></svg></button></form></dialog>
+<dialog id="ai" class="sheet ai"><div class="grab"></div><div class="dh"><b class="aititle"><svg class="mascot" aria-hidden="true"><use href="#i-agent"/></svg>Travel Agent</b><a class="chip" id="ai-prov" href="#settings" data-go="settings" data-aiset>On this phone</a><button class="ib" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div><div id="ai-log" class="ailog" aria-live="polite"></div><div id="ai-att" class="aiatt"></div><form id="ai-form" class="aicomp"><label class="ib" aria-label="Attach files"><svg class="ic s"><use href="#i-clip"/></svg><input type="file" multiple accept="image/*,application/pdf,text/plain,text/calendar,.ics,.eml,.txt" data-aifile hidden></label><input id="ai-in" placeholder="Ask about your trip…" autocomplete="off" enterkeyhint="send"><button class="ib fill" type="submit" aria-label="Send"><svg class="ic s"><use href="#i-chev"/></svg></button></form></dialog>
 <dialog id="mapdlg" class="full glass"><div class="dh"><b id="mapdlg-t">Floor plan</b><button class="ib" data-close aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div><div id="mapdlg-b" style="flex:1;display:flex;min-height:0"></div></dialog>
 <!-- Android app only: Capacitor's core (registerPlugin, the plugin bridge). The app injects window.Capacitor before the page loads. -->
 <script>if (window.Capacitor || window.androidBridge) document.write('<script src="vendor/capacitor-core.js"><\/script>')</script>

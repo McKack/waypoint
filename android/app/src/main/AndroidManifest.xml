@@ -51,6 +51,7 @@
         </provider>
         <!-- Google Maps SDK key: from WP_MAPS_KEY at build time (a key restricted to this app's package and signing key) -->
         <meta-data android:name="com.google.android.geo.API_KEY" android:value="${mapsKey}" />
+        <meta-data android:name="com.google.mlkit.vision.DEPENDENCIES" android:value="ocr,ocr_ja" />
         <!-- Type an amount for a currency widget: a small dialog over the home screen -->
         <activity android:name=".RateInput" android:exported="false" android:theme="@style/AppTheme.Input"
             android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true" />

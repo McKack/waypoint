@@ -2,6 +2,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ico = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+const mascot = (c = '') => `<svg class="mascot ${c}" aria-hidden="true"><use href="#i-agent"/></svg>`;
 const store = {
   get(k, d) { try { const v = localStorage.getItem('wp:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('wp:' + k, JSON.stringify(v)); } catch {} }
@@ -215,7 +216,7 @@ function overviewHTML(M) {
   const span = M.flights.length ? `${fmt(M.start, trip.homeTz, { day: 'numeric', month: 'short' })} – ${fmt(M.end, trip.homeTz, { day: 'numeric', month: 'short' })}` : '';
   return `<div class="tstat"><div class="row between" style="gap:10px"><b>${esc(head)}</b>${span ? `<span class="small muted">${esc(span)}</span>` : ''}</div><div class="small muted tline">${esc([names().join(' & '), home].filter(Boolean).join(' · '))}</div>${M.flights.length ? `<div class="prog"><i style="width:${Math.round(p * 100)}%"></i></div>` : ''}</div>
     ${startHTML}${nextHTML}
-    <div class="qrow"><button class="qb" data-add>${ico('camera', 's')}Add or scan</button><button class="qb" data-ai>${ico('spark', 's')}Ask</button>${hasFood() ? `<button class="qb" data-foodcard>${ico('food', 's')}Food card</button>` : ''}<button class="qb" data-go="local" data-ltab="help">${ico('sos', 's')}Help & SOS</button><button class="qb" data-go="local" data-ltab="speak">${ico('chat', 's')}Speak</button></div>
+    <div class="qrow"><button class="qb" data-add>${ico('camera', 's')}Add or scan</button><button class="qb" data-ai>${mascot()}Travel Agent</button>${hasFood() ? `<button class="qb" data-foodcard>${ico('food', 's')}Food card</button>` : ''}<button class="qb" data-go="local" data-ltab="help">${ico('sos', 's')}Help & SOS</button><button class="qb" data-go="local" data-ltab="speak">${ico('chat', 's')}Speak</button></div>
     ${travelerWarnings(M)}${stayHTML}${favHTML}
     ${open.length ? `<h2>To-do</h2><div class="stack">${open.map(taskRow).join('')}</div>` : ''}
     ${tix.length ? `<h2>Tickets & codes</h2><div class="stack">${tix.map(x => actLine(x, !x.ms)).join('')}</div>` : ''}
@@ -329,15 +330,16 @@ function expensesHTML() {
 async function receiptPhoto(file) {
   openSheet('Getting it ready', '<div class="row"><div class="spin"></div><span>One moment…</span></div>');
   let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that file', '<p>Waypoint reads photos and PDFs. Try another one.</p>'); }
-  pending = { blob, url: URL.createObjectURL(blob), target: '' }; scanReceipt();
+  pending = { blob, file, url: URL.createObjectURL(blob), target: '' }; scanReceipt();
 }
 async function scanReceipt() {
   const p = pending; if (!p) return;
   openSheet('Reading the receipt', `<img class="preview" src="${p.url}" alt=""><div class="row" style="margin-top:14px"><div class="spin"></div><span>Looking for the total…</span></div>`);
   const today = ymd(Date.now(), trip.tz);
-  const v = await visionJSON(`You read one photo of a receipt or bill from a trip (local currency ${trip.cur}, home currency ${trip.home}; today is ${today}).
+  const text = await docText(p.file, p.blob);
+  const v = await readDoc(`You read one receipt or bill from a trip (local currency ${trip.cur}, home currency ${trip.home}; today is ${today}).
 Return only JSON: {"shop":string|null,"what":string|null,"total":number|null,"currency":"ISO 4217 code"|null,"date":"YYYY-MM-DD"|null,"kind":"food|transport|stay|fun|shop|other"}
-"total" is the final amount paid, tax included (合計, お会計, お支払, TOTAL), as a plain number without separators. "what" is a short English description, 1 to 3 words. Use null for anything you can't see; never guess.`, p.blob).catch(() => ({ err: 'Couldn’t read the photo this time.' }));
+"total" is the final amount paid, tax included (合計, お会計, お支払, TOTAL), as a plain number without separators. "what" is a short English description, 1 to 3 words. Use null for anything you can't see; never guess.`, p.blob, text).catch(() => ({ err: 'Couldn’t read the photo this time.' }));
   if (pending !== p) return;
   const ph = await uploadPhoto(p.blob); pending = null;
   const e = v && !v.err ? v : {}, total = +String(e.total ?? '').replace(/[^\d.]/g, '');
@@ -433,7 +435,7 @@ V.settings = M => {
   <h2>Travellers ${info(`Details power the food card, the Help page and passport reminders. ${db ? 'Anyone you share Waypoint with can see them.' : 'They stay on this device and in trip files you save.'}`)}</h2><div class="card"><div class="list">${people.map(p => `<button class="li" data-person="${esc(p.id)}"><span class="tone">${ico('user', 's')}</span><span><b>${esc(p.name || p.short)}</b><span>${esc([p.role === 'child' ? 'Child' : p.role === 'infant' ? 'Infant' : 'Adult', (p.diet || []).length + (p.allergy || []).length ? 'food card' : '', p.insurer ? 'insurance' : '', p.passportExp ? 'passport ' + p.passportExp : ''].filter(Boolean).join(' · '))}</span></span>${ico('edit', 's')}</button>`).join('')}</div>
     <div class="btns"><button class="btn" data-person="new">${ico('plus', 's')}Add traveller</button></div></div>
   <h2>What’s in this trip</h2><div class="stack">${Object.keys(CATS).map(c => catList(c, M)).join('')}</div>
-  <h2>Assistant</h2>${aiSettingsHTML()}
+  <h2>Travel Agent</h2>${aiSettingsHTML()}
   ${inClaude ? '' : '<!--'}<h2>Connections</h2><div class="stack">
     <article class="card"><div class="row"><div class="tone">${ico('cal')}</div><div><b>Google Calendar</b><div class="small muted">${cal.state === 'live' ? 'Two-way: reads your trip dates; add, update or remove events from any entry.' : cal.state === 'off' ? (inClaude ? 'Not available in this view.' : 'Not in the web version yet. Calendar sync works when Waypoint runs inside Claude.') : esc(cal.msg || 'Waiting for access.')}</div></div></div>${mcp ? `<div class="btns"><button class="btn" data-sync>${ico('sync', 's')}Refresh now</button></div>` : ''}</article>
     <article class="card"><div class="row"><div class="tone">${ico('check')}</div><div><b>Google Tasks</b><div class="small muted">There’s no Google Tasks connector for Claude yet. To-dos live in Waypoint and sync between your devices, and any to-do with a due date can go to Google Calendar as a reminder.</div></div></div></article>
@@ -771,10 +773,35 @@ function importEvent(eid) {
 // PDFs (tickets, bookings) become a picture of page 1, so the QR reader and the photo reader work on them too
 const isPdf = f => f && (f.type === 'application/pdf' || /\.pdf$/i.test(f.name || ''));
 let pdfLib;
-async function pdfPage(file) {
+async function pdfOpen(file) {
   const base = new URL('vendor/pdfjs/', location.href).href;
   if (!pdfLib) { pdfLib = await import(base + 'pdf.min.mjs'); pdfLib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.mjs'; }
-  const task = pdfLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: base + 'cmaps/', cMapPacked: true, standardFontDataUrl: base + 'standard_fonts/', wasmUrl: base + 'wasm/' });
+  return pdfLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()), cMapUrl: base + 'cmaps/', cMapPacked: true, standardFontDataUrl: base + 'standard_fonts/', wasmUrl: base + 'wasm/' });
+}
+// The text a PDF carries (most e-tickets and booking mails have real text), up to 12 pages
+async function pdfText(file) {
+  const task = await pdfOpen(file);
+  try {
+    const doc = await task.promise; let out = '';
+    for (let i = 1; i <= Math.min(doc.numPages, 12); i++) {
+      const tc = await (await doc.getPage(i)).getTextContent();
+      out += tc.items.map(t => (t.str || '') + (t.hasEOL ? '\n' : ' ')).join('') + '\n\n';
+    }
+    return out.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  } finally { task.destroy(); }
+}
+// Text for the model: a PDF's own text, a text file, or the text the phone reads in a picture ('' if none)
+const isTextFile = f => /^text\/|json|calendar|rfc822/.test(f.type || '') || /\.(txt|ics|eml|json|csv|md|html?)$/i.test(f.name || '');
+async function docText(file, blob) {
+  try {
+    if (file && isPdf(file)) { const t = await pdfText(file); if (t.replace(/\s/g, '').length > 40) return t; }
+    if (file && isTextFile(file)) { let t = await file.text(); if (/html/.test(file.type) || /\.html?$/i.test(file.name)) t = new DOMParser().parseFromString(t, 'text/html').body.innerText || ''; return t.slice(0, 30000).trim(); }
+    if (!blob && file && /^image\//.test(file.type)) blob = await downscale(file, 2000);
+    return blob ? await nOcr(blob) : '';
+  } catch { return ''; }
+}
+async function pdfPage(file) {
+  const task = await pdfOpen(file);
   try {
     const doc = await task.promise;
     const pg = await doc.getPage(1), v1 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: Math.min(4, 2000 / Math.max(v1.width, v1.height)) });
@@ -804,13 +831,13 @@ async function decodeQR(blob) {
   return '';
 }
 let sample = null;
-async function extractInfo(blob) {
+async function extractInfo(blob, text) {
   const M = model();
-  const prompt = `You read one photo of a travel document: a ticket, booking confirmation, boarding pass, e-ticket screenshot, QR ticket, receipt or sign. The traveller is on a trip to ${trip.name} (${trip.place}) from ${ymd(M.start, trip.homeTz)} to ${ymd(M.end, trip.homeTz)}; local currency ${trip.cur}.
+  const prompt = `You read one travel document (a photo, screenshot or PDF): a ticket, booking confirmation, boarding pass, e-ticket, QR ticket, receipt or sign. The traveller is on a trip to ${trip.name} (${trip.place}) from ${ymd(M.start, trip.homeTz)} to ${ymd(M.end, trip.homeTz)}; local currency ${trip.cur}.
 Return only JSON with this shape (use null for anything not visible; never guess codes or dates):
 {"category":"flight|stay|plan|place|note","title":string|null,"date":"YYYY-MM-DD"|null,"time":"HH:MM"|null,"endDate":"YYYY-MM-DD"|null,"endTime":"HH:MM"|null,"place":string|null,"address":string|null,"price":number|null,"currency":string|null,"codes":[{"label":string,"code":string}],"flight":{"no":string,"from":"IATA","to":"IATA","dep":"YYYY-MM-DDTHH:MM","arr":"YYYY-MM-DDTHH:MM"}|null,"notes":string|null}
 Use "plan" for event, museum, tour, transport or attraction tickets. Times are local to the place. Codes are booking references, ticket numbers, confirmation numbers or seat info, copied exactly.`;
-  const v = await visionJSON(prompt, blob);
+  const v = await readDoc(prompt, blob, text);
   return v && typeof v === 'object' ? v : { err: 'Nothing readable found.' };
 }
 async function uploadPhoto(blob) {
@@ -831,7 +858,7 @@ function addSheet(targetId) {
 async function handlePhoto(file, targetId) {
   openSheet('Getting it ready', '<div class="row"><div class="spin"></div><span>One moment…</span></div>');
   let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that file', `<p>${isPdf(file) ? 'That PDF couldn’t be read. Try a screenshot of it.' : 'Waypoint reads photos and PDFs. Try another file, or a screenshot.'}</p>`); }
-  pending = { blob, url: URL.createObjectURL(blob), target: targetId || '' };
+  pending = { blob, file, url: URL.createObjectURL(blob), target: targetId || '' };
   const pre = `<img class="preview" src="${pending.url}" alt="Your photo">`;
   if (targetId) return openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px"><button class="choice" data-scan="qr">${ico('qr')}<span><b>The QR code for this entry</b><span>Waypoint reads the code and shows it big at the gate</span></span></button><button class="choice" data-scan="photo">${ico('image')}<span><b>A photo for this entry</b><span>Keep the picture with it</span></span></button></div>`);
   openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px">
@@ -858,7 +885,9 @@ async function attach(mode, id) {
 }
 async function scanNew() {
   openSheet('Reading your photo', `<img class="preview" src="${pending.url}" alt=""><div class="row" style="margin-top:14px"><div class="spin"></div><span>Looking for a QR code and the booking details…</span></div>`);
-  const [qr, ext] = await Promise.all([decodeQR(pending.blob).catch(() => ''), extractInfo(pending.blob)]);
+  const p0 = pending, text = await docText(p0.file, p0.blob);
+  const [qr, ext] = await Promise.all([decodeQR(p0.blob).catch(() => ''), extractInfo(p0.blob, text)]);
+  if (pending !== p0) return;
   pending.qr = qr; const e = ext && !ext.err ? ext : {}; const f = e.flight || {};
   const cat = ['flight', 'stay', 'plan', 'place', 'note'].includes(e.category) ? e.category : 'plan';
   const row = (k, label, v, type = 'text') => `<div class="keep"><input type="checkbox" name="keep-${k}"${v ? ' checked' : ''} aria-label="Keep ${esc(label)}"><label>${esc(label)}${type === 'textarea' ? `<textarea name="${k}">${esc(v || '')}</textarea>` : `<input type="${type}" name="${k}" value="${esc(v || '')}">`}</label></div>`;
@@ -1158,7 +1187,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
+const ACT = '[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1232,6 +1261,7 @@ document.addEventListener('click', async e => {
   else if (d.aiskip != null) { AI.pending.splice(+d.aiskip, 1); aiRefresh(); }
   else if (d.orin != null) orSignIn();
   else if (d.orout != null) { AI.or.key = ''; store.set('ai:or:key', ''); toast('Signed out of OpenRouter. Revoke the key on openrouter.ai if you like.'); render(true); }
+  else if (d.aiattx != null) { AI.att.splice(+d.aiattx, 1); aiAttRender(); }
   else if (d.aiclear != null) { AI.msgs = []; AI.pending = []; saveMsgs(); toast('Chat cleared'); }
   else if (d.deck) { deck = d.deck; store.set('deck', deck); fcCur = null; fcLast = null; render(true); }
   else if (d.fcmode) { fcMode = d.fcmode; store.set('fcMode', fcMode); render(true); }
@@ -1276,6 +1306,7 @@ document.addEventListener('change', e => {
   if (t.matches('[data-plkind]')) t.form.querySelectorAll('[data-plk]').forEach(x => x.hidden = x.dataset.plk !== t.value);
   if (t.matches('[data-importfile]')) { const f = t.files && t.files[0]; if (f) readTripFile(f); t.value = ''; }
   if (t.matches('[data-gopt]')) { store.set('g:' + t.dataset.gopt + 'On', t.checked); gSchedule(500); }
+  if (t.matches('[data-aifile]')) { aiAttach([...(t.files || [])]); t.value = ''; }
   if (t.matches('[data-receipt]')) { const f = t.files && t.files[0]; if (f) receiptPhoto(f); t.value = ''; }
   if (t.matches('[data-photo]')) { const f = t.files && t.files[0]; if (f) handlePhoto(f, t.dataset.target); t.value = ''; }
   if (t.name === 'aiprov') { AI.prov = t.value; store.set('ai:prov', t.value); if (t.value === 'openrouter' && AI.or.key && !AI.or.models.length) orModels(); render(true); }

@@ -52,6 +52,9 @@ dependencies {
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
     implementation "com.google.android.gms:play-services-auth:22.0.0"
+    // On-device text reading for photos (models come through Play services, not in the APK)
+    implementation "com.google.android.gms:play-services-mlkit-text-recognition:19.0.2"
+    implementation "com.google.android.gms:play-services-mlkit-text-recognition-japanese:16.0.2"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

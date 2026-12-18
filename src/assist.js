@@ -9,7 +9,7 @@ const PROVIDERS = {
   byok: { l: 'Your own API key', d: 'Any OpenAI-compatible API (OpenAI, Gemini, Groq, Mistral, a local Ollama) or Anthropic. Usage is billed to your key.' }
 };
 const AI = {
-  prov: store.get('ai:prov', '') === 'local' ? '' : store.get('ai:prov', ''), msgs: store.get('ai:msgs', []), busy: false, pending: [],
+  prov: store.get('ai:prov', '') === 'local' ? '' : store.get('ai:prov', ''), msgs: store.get('ai:msgs', []), busy: false, pending: [], att: [],
   or: { key: store.get('ai:or:key', ''), model: store.get('ai:or:model', ''), models: [] },
   byok: store.get('ai:byok', { kind: 'openai', base: 'https://api.openai.com/v1', key: '', model: '' })
 };
@@ -19,7 +19,8 @@ const provReady = p => p === 'claude' ? !!claudeSample : p === 'openrouter' ? !!
 const curProv = () => AI.prov || (claudeSample ? 'claude' : 'openrouter');
 // The on-device model was removed (too weak and too slow on phones): free its downloaded files once
 if (store.get('ai:localOk', false)) { store.set('ai:localOk', false); try { caches.keys().then(ks => ks.filter(k => /transformers/i.test(k)).forEach(k => caches.delete(k))); } catch {} }
-const saveMsgs = () => store.set('ai:msgs', AI.msgs.slice(-30));
+// Attached file text is kept only for the last few messages, so stored chats stay small
+const saveMsgs = () => store.set('ai:msgs', AI.msgs.slice(-30).map((m, i, a) => m.files && i < a.length - 6 ? { ...m, text: m.show } : m));
 
 // ---------- shared trip actions (tools) ----------
 const ENTRY_LINE = x => {
@@ -54,13 +55,19 @@ function proposeAct(act, id, extra = {}) {
   AI.pending.push({ act, ref: id, ...extra });
   return `Suggested. The user must tap the button to ${act === 'map' ? 'see it on the map' : 'apply it'}.`;
 }
-function propose(it) { const p = { id: uid(), ...it }; Object.keys(p).forEach(k => (p[k] === '' || p[k] == null) && delete p[k]); AI.pending.push(p); return `Suggested ${CATS[it.cat].one} “${it.name}”. The user must tap Add to save it.`; }
+const CODES = { type: 'array', description: 'Booking references, ticket or confirmation numbers, copied exactly', items: { type: 'object', properties: { label: { type: 'string' }, code: { type: 'string' } }, required: ['code'] } };
+const codesIn = c => { const l = (Array.isArray(c) ? c : []).filter(x => x && x.code).map(x => ({ l: String(x.label || ''), c: String(x.code) })); return l.length ? l : ''; };
+function propose(it) { const p = { id: uid(), ...it }; Object.keys(p).forEach(k => (p[k] === '' || p[k] == null) && delete p[k]); AI.pending.push(p); return `Suggested ${CATS[it.cat].one} “${it.name || it.no}”. The user must tap Add to save it.`; }
 const TOOLS = [
   { name: 'find_entries', description: 'Search the trip’s flights, stays, bookings, places, to-dos and notes. Returns one line per entry with dates and local times.', schema: { type: 'object', properties: { query: { type: 'string', description: 'Words to match; empty for everything' }, from: { type: 'string', description: 'Earliest date YYYY-MM-DD (optional)' }, to: { type: 'string', description: 'Latest date YYYY-MM-DD (optional)' } } }, run: a => findEntries(a) },
   { name: 'find_phrases', description: 'Look up Japanese words and phrases in the phrasebook, with romaji and literal word-by-word meaning.', schema: { type: 'object', properties: { query: { type: 'string', description: 'English words, e.g. "pharmacy painkiller"' } }, required: ['query'] }, run: a => findPhrases(a.query) },
   { name: 'convert_currency', description: `Convert between ${trip.cur} and ${trip.home} at the user’s saved rate.`, schema: { type: 'object', properties: { amount: { type: 'number' }, from: { type: 'string', enum: [trip.cur, trip.home] } }, required: ['amount', 'from'] }, run: a => { const r = rate(); return a.from === trip.home ? `${a.amount} ${trip.home} ≈ ${Math.round(a.amount / r)} ${trip.cur}` : `${a.amount} ${trip.cur} ≈ ${Math.round(a.amount * r)} ${trip.home}`; } },
   { name: 'propose_todo', description: 'Suggest a to-do. Nothing is saved until the user taps Add.', schema: { type: 'object', properties: { name: { type: 'string' }, due: { type: 'string', description: 'YYYY-MM-DD, optional' }, note: { type: 'string' } }, required: ['name'] }, run: a => propose({ cat: 'task', name: a.name, due: a.due, note: a.note }) },
-  { name: 'propose_booking', description: 'Suggest a ticket, booking or activity entry. Nothing is saved until the user taps Add.', schema: { type: 'object', properties: { name: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' }, time: { type: 'string', description: 'HH:MM local' }, place: { type: 'string' }, note: { type: 'string' } }, required: ['name'] }, run: a => propose({ cat: 'plan', name: a.name, date: a.date, time: a.time, place: a.place, note: a.note }) },
+  { name: 'propose_booking', description: 'Suggest a ticket, booking, tour, train or activity entry. Nothing is saved until the user taps Add.', schema: { type: 'object', properties: { name: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD' }, time: { type: 'string', description: 'HH:MM local' }, place: { type: 'string' }, price: { type: 'number', description: `In ${trip.cur}` }, codes: CODES, note: { type: 'string' } }, required: ['name'] }, run: a => propose({ cat: 'plan', name: a.name, date: a.date, time: a.time, place: a.place, price: +a.price || '', codes: codesIn(a.codes), note: a.note }) },
+  { name: 'propose_stay', description: 'Suggest a hotel or other stay. Nothing is saved until the user taps Add.', schema: { type: 'object', properties: { name: { type: 'string' }, address: { type: 'string' }, checkin: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:MM local' }, checkout: { type: 'string', description: 'YYYY-MM-DD or YYYY-MM-DDTHH:MM local' }, codes: CODES, note: { type: 'string' } }, required: ['name'] },
+    run: a => { const dt = (v, h) => /^\d{4}-\d\d-\d\d/.test(v || '') ? wallToIso(String(v).length > 10 ? String(v).slice(0, 16) : v + 'T' + h, trip.tz) : ''; return propose({ cat: 'stay', name: a.name, addr: a.address, in: dt(a.checkin, '15:00'), out: dt(a.checkout, '11:00'), datesOnly: !/T/.test(a.checkin || '') || undefined, codes: codesIn(a.codes), note: a.note }); } },
+  { name: 'propose_flight', description: 'Suggest a flight. Nothing is saved until the user taps Add.', schema: { type: 'object', properties: { no: { type: 'string', description: 'Flight number, e.g. AB 123' }, from: { type: 'string', description: 'IATA code' }, to: { type: 'string', description: 'IATA code' }, dep: { type: 'string', description: 'YYYY-MM-DDTHH:MM local at departure airport' }, arr: { type: 'string', description: 'YYYY-MM-DDTHH:MM local at arrival airport' }, codes: CODES, note: { type: 'string' } }, required: ['no', 'from', 'to'] },
+    run: a => { const f = String(a.from || '').toUpperCase(), t = String(a.to || '').toUpperCase(), dt = (v, ap) => /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(v || '') ? wallToIso(String(v).slice(0, 16), AP(ap).tz) : ''; return propose({ cat: 'flight', no: String(a.no || '').toUpperCase(), from: f, to: t, dep: dt(a.dep, f), arr: dt(a.arr, t), codes: codesIn(a.codes), note: a.note }); } },
   { name: 'propose_edit', description: 'Suggest changes to an existing entry (get its id from find_entries). Only include fields that change. Nothing changes until the user taps Apply.', schema: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' }, date: { type: 'string', description: 'YYYY-MM-DD (bookings)' }, time: { type: 'string', description: 'HH:MM local (bookings)' }, place: { type: 'string', description: 'Where (bookings)' }, addr: { type: 'string', description: 'Address (stays, places)' }, area: { type: 'string' }, due: { type: 'string', description: 'YYYY-MM-DD (to-dos)' }, note: { type: 'string' } }, required: ['id'] },
     run: a => { const ch = {}; for (const k of Object.keys(EDITABLE)) if (a[k] != null && a[k] !== '') ch[k] = String(a[k]); return Object.keys(ch).length ? proposeAct('edit', a.id, { ch }) : 'Nothing to change.'; } },
   { name: 'mark_done', description: 'Suggest ticking off a to-do (or un-ticking it with done=false). Get its id from find_entries. Nothing changes until the user taps the button.', schema: { type: 'object', properties: { id: { type: 'string' }, done: { type: 'boolean' } }, required: ['id'] }, run: a => { const x = items.find(i => i.id === a.id); return x && x.cat !== 'task' ? 'Only to-dos can be marked done.' : proposeAct('done', a.id, { done: a.done !== false }); } },
@@ -78,8 +85,10 @@ function snapshot(short) {
   return [`Now: ${dayLabel(now, trip.tz)} ${hm(now, trip.tz)} in ${trip.place} (${trip.tz}).`, stay ? `Staying at: ${stay.name}${stay.addr ? ', ' + stay.addr : ''}${stay.near ? ' (' + stay.near + ')' : ''}.` : '', up.length ? 'Coming up:\n- ' + up.join('\n- ') : '', todos.length ? 'Open to-dos: ' + todos.join('; ') : '', `Money: ${trip.cur} local, ${trip.home} at home, 1 ${trip.cur} = ${rate()} ${trip.home}.`].filter(Boolean).join('\n');
 }
 function systemPrompt(withTools) {
-  return `You are the travel assistant inside Waypoint, a trip app used by ${names().join(' and ') || 'the travellers'} on a trip to ${trip.name}. Be brief, warm and practical; short paragraphs or a few bullets. Reply in the user’s language.
-${withTools ? 'Use find_entries to check the itinerary before answering questions about it, and never invent bookings, times, codes or addresses. To add anything, use a propose_ tool. To change an entry use propose_edit, mark_done or set_location with the [id] from find_entries; to point at one use show_on_map. These only suggest: the user approves each one.' : 'Only state trip facts that appear below. If something isn’t listed, say you don’t see it.'}
+  return `You are the Travel Agent inside Waypoint, a trip app used by ${names().join(' and ') || 'the travellers'} on a trip to ${trip.name}. Be brief, warm and practical; short paragraphs or a few bullets. Reply in the user’s language.
+${withTools ? 'Use find_entries to check the itinerary before answering questions about it, and never invent bookings, times, codes or addresses. To add anything, use a propose_ tool (booking, stay, flight, place, todo). To change an entry use propose_edit, mark_done or set_location with the [id] from find_entries; to point at one use show_on_map. These only suggest: the user approves each one.' : 'Only state trip facts that appear below. If something isn’t listed, say you don’t see it.'}
+Files the user attaches arrive in their message as [Attached file: name] and the file's text (often read from a photo, so it may contain misread characters). When they hold flights, stays, bookings or plans, first check find_entries, then propose each one that's missing (propose_booking and the like) with its exact dates, times, places and booking codes, and propose_edit for entries whose details differ. Never make up what the file doesn't say.
+You can't open Google Drive or other apps yourself; the user can attach files with the paperclip (the file picker reaches Drive).
 When teaching ${trip.lang && trip.lang.startsWith('ja') ? 'Japanese' : 'the local language'}, give the phrase, its romaji and the meaning.
 
 Trip snapshot:
@@ -153,7 +162,7 @@ async function claudeChat(history, onText) {
   const r = await claudeSample(input, { tools, onText: ({ text }) => onText(text), cache: false, modelTier: 'default' });
   return r.text;
 }
-const httpMsg = (s, body) => s === 401 || s === 403 ? 'The key was refused. Check it in Settings → Assistant.' : s === 429 ? 'All the free models tried are busy right now. Try again in a minute.' : s === 402 ? 'The provider says this needs credits on your account.' : `The provider answered with an error (${s}). ${String(body).slice(0, 140)}`;
+const httpMsg = (s, body) => s === 401 || s === 403 ? 'The key was refused. Check it in Settings → Travel Agent.' : s === 429 ? 'All the free models tried are busy right now. Try again in a minute.' : s === 402 ? 'The provider says this needs credits on your account.' : `The provider answered with an error (${s}). ${String(body).slice(0, 140)}`;
 
 // ---------- OpenRouter sign-in (OAuth PKCE, no secret) ----------
 const b64url = b => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -220,7 +229,7 @@ async function visionJSON(prompt, blob) {
       return jsonIn(((await r.json()).content || []).filter(b => b.type === 'text').map(b => b.text).join(''));
     } catch (e) { return { err: e && e.message && e.message.length > 12 ? e.message : 'Your model couldn’t read the photo. It may not take images.' }; }
   }
-  if (!AI.or.key) return { err: 'To read photos, sign in to OpenRouter in Settings → Assistant (free).' };
+  if (!AI.or.key) return { err: 'To read photos, sign in to OpenRouter in Settings → Travel Agent (free).' };
   let ids = []; try { ids = await orVisionModels(); } catch {}
   const pref = store.get('ai:or:visok', ''); if (pref && ids.includes(pref)) ids = [pref, ...ids.filter(i => i !== pref)];
   let last = '';
@@ -230,6 +239,52 @@ async function visionJSON(prompt, blob) {
   }
   return { err: ids.length ? (/rate-limiting/.test(last) ? 'The free photo models are busy. Try again in a minute.' : 'Couldn’t read the photo this time.') : 'No free model that reads photos is available right now.' };
 }
+// ---------- reading documents as text (far more reliable than free photo models) ----------
+// One plain completion with the chat provider; OpenRouter tries its free models in turn like the chat does.
+async function textJSON(prompt) {
+  if (claudeSample) {
+    try { return claudeSample.json ? await claudeSample.json(prompt, { modelTier: 'default' }) : jsonIn((await claudeSample(prompt)).text); }
+    catch { return { err: 'Couldn’t read it this time.' }; }
+  }
+  const ask = async (base, key, model, extra = {}, headers = {}) => {
+    const r = await fetch(base + '/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + key, ...headers },
+      body: JSON.stringify({ model, ...extra, messages: [{ role: 'user', content: prompt }], temperature: 0 }) });
+    if (!r.ok) throw Object.assign(new Error(httpMsg(r.status, await r.text().catch(() => ''))), { status: r.status });
+    const j = await r.json(); if (j.error) throw Object.assign(new Error(j.error.message || 'error'), { status: 502 });
+    return jsonIn(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content);
+  };
+  const p = curProv();
+  try {
+    if (p === 'byok' && provReady('byok')) {
+      if (AI.byok.kind !== 'anthropic') return await ask(AI.byok.base.replace(/\/$/, ''), AI.byok.key, AI.byok.model);
+      const r = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-api-key': AI.byok.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: AI.byok.model, max_tokens: 2048, messages: [{ role: 'user', content: prompt }] }) });
+      if (!r.ok) throw new Error(httpMsg(r.status, await r.text().catch(() => '')));
+      return jsonIn(((await r.json()).content || []).filter(b => b.type === 'text').map(b => b.text).join(''));
+    }
+  } catch (e) { return { err: e && e.message || 'Couldn’t read it this time.' }; }
+  if (!AI.or.key) return { err: 'To read documents, sign in to OpenRouter in Settings → Travel Agent (free).' };
+  if (!AI.or.models.length) await orModels();
+  const ok = store.get('ai:or:txtok', '') || store.get('ai:or:ok', '');
+  const order = [ok, AI.or.model, ...AI.or.models.map(m => m.id)].filter((m, i, a) => m && a.indexOf(m) === i).slice(0, 6);
+  let last = null;
+  for (let a = 0; a < Math.min(4, order.length); a++) {
+    if (a) await new Promise(z => setTimeout(z, 600 * a));
+    try { const v = await ask('https://openrouter.ai/api/v1', AI.or.key, order[a], { models: order.slice(a, a + 3) }, { 'X-Title': 'Waypoint' }); store.set('ai:or:txtok', order[a]); return v; }
+    catch (e) { last = e; if (e.status && !RETRY.has(e.status) && e.status !== 404 && e.status !== 400) break; }
+  }
+  return { err: last && /busy|rate/.test(last.message) ? 'The free models are busy. Try again in a minute.' : 'Couldn’t read it this time.' };
+}
+// A document for `prompt`: its text when there is some (PDF text, or read on the phone), else the picture itself
+async function readDoc(prompt, blob, text) {
+  text = String(text || '').trim();
+  if (text.replace(/\s/g, '').length >= 20) {
+    const v = await textJSON(`${prompt}\n\nThe document's text (read automatically, so expect odd line breaks and the odd misread character):\n"""\n${text.slice(0, 14000)}\n"""`);
+    if (v && typeof v === 'object' && !v.err) return v;
+    if (!blob) return v;
+  }
+  return blob ? visionJSON(prompt, blob) : { err: 'Nothing readable found.' };
+}
 orFinish();
 nOnAppUrl(u => { const m = /^io\.github\.mckack\.waypoint:\/\/openrouter\b.*[?&]code=([^&#]+)/.exec(u || ''); if (m) orFinish(decodeURIComponent(m[1])); });
 
@@ -237,11 +292,11 @@ nOnAppUrl(u => { const m = /^io\.github\.mckack\.waypoint:\/\/openrouter\b.*[?&]
 function md(t) { return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/^[-•] (.*)$/gm, '<span class="li2">• $1</span>').replace(/\n/g, '<br>'); }
 function aiLogHTML() {
   const p = curProv(), ready = provReady(p);
-  const intro = !AI.msgs.length ? `<div class="aiintro"><div class="tone">${ico('spark')}</div><b>Ask about your trip</b><span class="small muted">${esc(PROVIDERS[p].l)} · ${esc(PROVIDERS[p].d)}</span>
-    ${!ready ? `<button class="btn" data-go="settings" data-aiset>${ico('gear', 's')}Set up the assistant</button>` : ''}
+  const intro = !AI.msgs.length ? `<div class="aiintro">${mascot('big')}<b>Your Travel Agent</b><span class="small">Ask about the trip, or attach tickets and booking PDFs to add them.</span><span class="small muted">${esc(PROVIDERS[p].l)} · ${esc(PROVIDERS[p].d)}</span>
+    ${!ready ? `<button class="btn" data-go="settings" data-aiset>${ico('gear', 's')}Set up the Travel Agent</button>` : ''}
     <div class="chips" style="justify-content:center;flex-wrap:wrap">${['What’s next today?', 'How do I say “I’m allergic to buckwheat”?', 'What do I need for the airport on Jan 15?', 'Add a to-do to buy Ghibli tickets'].map(s => `<button data-aiq="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>` : '';
-  return intro + AI.msgs.map((m, i) => `<div class="bub ${m.role}">${m.role === 'assistant' ? md(m.text) : esc(m.text)}</div>`).join('') +
-    AI.pending.map((x, i) => x.act ? actCardHTML(x, i) : `<div class="propose card"><span class="chip pri">${ico(CATS[x.cat].icon, 'xs')}New ${esc(CATS[x.cat].one)}</span><b>${esc(x.name)}</b><span class="small muted">${esc([x.date || x.due, x.time, x.place || x.area].filter(Boolean).join(' · '))}</span><div class="btns" style="margin-top:6px"><button class="btn fill" data-aiadd="${i}">${ico('plus', 's')}Add</button><button class="btn" data-aiskip="${i}">Discard</button></div></div>`).join('') +
+  return intro + AI.msgs.map((m, i) => `<div class="bub ${m.role}">${m.role === 'assistant' ? md(m.text) : esc(m.show ?? m.text)}${m.files && m.files.length ? `<div class="files">${m.files.map(n => `<span>${ico('clip', 'xs')} ${esc(n)}</span>`).join('')}</div>` : ''}</div>`).join('') +
+    AI.pending.map((x, i) => x.act ? actCardHTML(x, i) : `<div class="propose card"><span class="chip pri">${ico(CATS[x.cat].icon, 'xs')}New ${esc(CATS[x.cat].one)}</span><b>${esc(x.name || (x.no + ' ' + x.from + '→' + x.to))}</b><span class="small muted">${esc([x.date || x.due, x.time, x.in && isoToWall(x.in, trip.tz).replace('T', ' ') + (x.out ? ' → ' + isoToWall(x.out, trip.tz).slice(0, 10) : ''), x.dep && isoToWall(x.dep, AP(x.from).tz).replace('T', ' '), x.place || x.area || x.addr, x.codes && x.codes.map(c => c.c).join(', ')].filter(Boolean).join(' · '))}</span><div class="btns" style="margin-top:6px"><button class="btn fill" data-aiadd="${i}">${ico('plus', 's')}Add</button><button class="btn" data-aiskip="${i}">Discard</button></div></div>`).join('') +
     (AI.busy ? '' : '');
 }
 function actCardHTML(a, i) {
@@ -273,12 +328,37 @@ function aiRefresh(progressOnly) {
   $('#ai-prov').textContent = PROVIDERS[curProv()].l;
 }
 function openAI() { if (AI.or.key && !AI.or.models.length) orModels(); const d = $('#ai'); if (!d.open) { d.showModal(); document.documentElement.classList.add('lock'); } aiRefresh(); setTimeout(() => $('#ai-in')?.focus({ preventScroll: true }), 250); }
+// ---------- attachments: files become text in the message (PDF text, text files, or text read on the phone) ----------
+function aiAttRender() {
+  const el = $('#ai-att'); if (!el) return;
+  el.innerHTML = AI.att.map((a, i) => `<span class="attc${a.err ? ' err' : ''}">${a.busy ? '<span class="spin"></span>' : ico(a.err ? 'alert' : 'clip', 'xs')}<span>${esc(a.err ? a.name + ': ' + a.err : a.name)}</span><button type="button" data-aiattx="${i}" aria-label="Remove ${esc(a.name)}">${ico('x', 'xs')}</button></span>`).join('');
+}
+async function aiAttach(files) {
+  for (const f of files.slice(0, 3)) {
+    const a = { name: f.name || 'File', busy: true, text: '' }; AI.att.push(a); aiAttRender();
+    let t = await docText(f);
+    if (!t && /^image\/|pdf/.test(f.type || '') || !t && isPdf(f)) {
+      // No text on the phone (browser, or the reader isn't ready): ask a model that sees pictures to copy it out
+      try { const v = await visionJSON('Copy out all the text in this document or picture, keeping dates, times, names, addresses and codes exactly. Return only JSON: {"text": string}', await downscale(f, 2000)); t = v && v.text ? String(v.text) : ''; } catch {}
+    }
+    a.busy = false; a.text = t.slice(0, 20000); if (!a.text) a.err = 'no text found'; aiAttRender();
+  }
+}
 async function aiSend(text) {
-  text = String(text || '').trim(); if (!text || AI.busy) return;
+  text = String(text || '').trim();
+  const att = AI.att.filter(a => !a.busy && a.text);
+  if ((!text && !att.length) || AI.busy) return;
+  if (AI.att.some(a => a.busy)) return toast('Still reading the files…');
+  let show = null, files = null;
+  if (att.length) {
+    show = text || 'Add what’s in these files to the trip.'; files = att.map(a => a.name);
+    text = show + '\n\n' + att.map(a => `[Attached file: ${a.name}]\n${a.text}`).join('\n\n');
+    AI.att = []; aiAttRender();
+  }
   const p = curProv();
-  if (framed && p !== 'claude') { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: claudeSample ? 'Inside Claude, pages can’t reach other AI services. Pick “Claude (inside Claude)” in Settings → Assistant, or use this one in the installed app.' : 'This assistant only works in the installed Waypoint app.' }); saveMsgs(); return aiRefresh(); }
-  if (!provReady(p)) { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: 'This assistant isn’t set up yet. Open Settings → Assistant.' }); saveMsgs(); return aiRefresh(); }
-  AI.msgs.push({ role: 'user', text }); AI.busy = true; aiRefresh();
+  if (framed && p !== 'claude') { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: claudeSample ? 'Inside Claude, pages can’t reach other AI services. Pick “Claude (inside Claude)” in Settings → Travel Agent, or use this one in the installed app.' : 'The Travel Agent only works in the installed Waypoint app.' }); saveMsgs(); return aiRefresh(); }
+  if (!provReady(p)) { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: 'The Travel Agent isn’t set up yet. Open Settings → Travel Agent.' }); saveMsgs(); return aiRefresh(); }
+  AI.msgs.push(files ? { role: 'user', text, show, files } : { role: 'user', text }); AI.busy = true; aiRefresh();
   const log = $('#ai-log'); const b = document.createElement('div'); b.className = 'bub assistant'; b.innerHTML = '<span class="spin"></span>'; log.append(b); log.scrollTop = log.scrollHeight;
   const onText = t => { b.textContent = t; log.scrollTop = log.scrollHeight; };
   const hist = AI.msgs.slice(-12);

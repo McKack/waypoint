@@ -7,6 +7,14 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.util.Base64;
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
@@ -31,6 +39,26 @@ public class AppInfo extends Plugin {
         } catch (Exception ignored) {}
         o.put("mapsKey", key != null && key.length() > 10);
         call.resolve(o);
+    }
+
+    /**
+     * ocr: reads the text in a picture on the phone (ML Kit through Google Play services: free, offline once its
+     * model is downloaded). data = base64 JPEG/PNG, ja = use the Japanese model (it reads Latin text too).
+     */
+    @PluginMethod
+    public void ocr(PluginCall call) {
+        String data = call.getString("data", "");
+        boolean ja = Boolean.TRUE.equals(call.getBoolean("ja", false));
+        Bitmap bmp;
+        try {
+            byte[] b = Base64.decode(data.replaceFirst("^data:[^,]*,", ""), Base64.DEFAULT);
+            bmp = BitmapFactory.decodeByteArray(b, 0, b.length);
+        } catch (Exception e) { bmp = null; }
+        if (bmp == null) { call.reject("Not a picture"); return; }
+        TextRecognizer r = TextRecognition.getClient(ja ? new JapaneseTextRecognizerOptions.Builder().build() : TextRecognizerOptions.DEFAULT_OPTIONS);
+        r.process(InputImage.fromBitmap(bmp, 0))
+            .addOnSuccessListener(t -> { JSObject o = new JSObject(); o.put("text", t.getText()); call.resolve(o); r.close(); })
+            .addOnFailureListener(e -> { call.reject(e.getMessage() != null ? e.getMessage() : "Text reader not ready"); r.close(); });
     }
 
     @PluginMethod

@@ -23,7 +23,9 @@ src/map.js            the home view: map, panel (trip overview or a place), sear
 src/app.js            the app: state, views, sheets, trip files, photos, cloud sync, calendar, scan, address lookup, map, routing, events, BOOT
 src/weather.js        header clock + weather chip and popover: MET Norway locationforecast (api.met.no, keyless, CORS, CC BY 4.0;
                       at most hourly, store `wx`, spot = current/next stay rounded to 0.01°)
-src/assist.js         AI assistant; also `visionJSON(prompt, blob)` for reading photos (Claude sample, own key, or free OpenRouter
+src/assist.js         the Travel Agent (AI assistant; mascot = symbol #i-agent, `mascot()`); chat attachments (paperclip: `aiAttach` → `docText`,
+                      text sent inside the user message, `show`/`files` for display); `readDoc(prompt, blob, text)` = text model (`textJSON`) when
+                      there is text, else `visionJSON(prompt, blob)` for reading photos (Claude sample, own key, or free OpenRouter
                       image models from /models with input_modalities image, last working one in store `ai:or:visok`)
 src/share.js          shared trips: trip code (16 chars Crockford base32, 80 bits, `trip.share`) → PBKDF2 → secp256k1 key +
                       AES-GCM + HMAC; one NIP-78 kind 30078 event per entry ('t', 'i:<id>', 'p:<id>', deletions x:1) on public Nostr relays
@@ -37,7 +39,7 @@ src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ add
 src/app.css, views.css styles (concatenated)
 vendor/               Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
                       loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)
-icons/                app icon, pins (icons/pins), favicon
+icons/                app icon (indigo, white dotted route, orange pin; Android mipmaps and splash made from the same SVG), pins (icons/pins), favicon
 privacy.html, terms.html              policies (on the website and in the app; Google's OAuth branding links them);
                       keep them in step when the app starts sending data somewhere new. icons/google-logo-120.png = consent-screen logo
 .github/workflows/pages.yml           builds and deploys public/ (the landing site) to GitHub Pages on push to the default branch
@@ -95,6 +97,9 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Header, footer and FAB hide on scroll down and reveal on scroll up (`html.barsoff`).
 - Theme: oklch tokens with `light-dark()`, a per-trip hue (`--h`), glass only on chrome (header, nav), Material 3 style tonal surfaces, system font.
 - Times are stored as ISO with offset; `wallToIso` / `isoToWall`; airport time zones come from `AIRPORTS`.
+- Reading documents: `docText(file, blob)` = PDF text (`pdfText`, pdf.js), text files, or on-device OCR (`nOcr` → AppInfo.ocr, ML Kit via Play services,
+  Latin or Japanese model, `com.google.mlkit.vision.DEPENDENCIES` ocr,ocr_ja). Scans and receipts send that text to a text model first (free text models
+  are far more reliable than free vision models), then fall back to the picture.
 - Expenses: entries with cat `expense` (amount, cur = trip or home currency, date, kind). Money tab lists them with totals in both currencies; the add sheet has Photo (camera or gallery) and File (PDF or image; PDFs go through `downscale` → `pdfPage`); "Receipt photo" (or the (+) photo choice "A receipt") reads the total with `visionJSON`, then opens the editor prefilled with the photo attached (`edPreset`).
 - Prices: `price()` and any trip-currency amount in text (`moneyRegex`) show the local amount; tapping one opens a popover with the home-currency value. No global currency toggle (it made pages jump). `rate()` = live ECB rate from Frankfurter (store `fx`, refreshed at most daily) unless `trip.rateManual`.
 - Japanese text anywhere (outside buttons, inputs, the flashcards) is split into words (`jpUnits`: Intl.Segmenter + okurigana merge) and made tappable: phrasebook/kanji deck first, then Jotoba (jotoba.de, keyless, CORS ok; cached in store `jd`); multi-kanji words list each kanji as a chip.
@@ -144,14 +149,14 @@ Standalone replacements (`inClaude` is false):
 - Google (src/google.js): sign-in through Android's Authorization API (GoogleAuth plugin); the web GIS flow, client ID override and web map key are gone. Project waypoint-313305. Scopes: drive.appdata (one file `waypoint.json` in appDataFolder = backupData() + `tomb` + calendar/list ids), calendar.app.created (a "Waypoint" calendar; events carry `extendedProperties.private.wp` = entry id), tasks (only the "Waypoint" list). Merge: per entry/traveller by `updated`, trip settings by `trip.updated`; deletions are tombstones in store `tomb` (`tombAdd`, kept 90 days; `untomb` on import). Link fields on items: gev/gevu/gcalh, gtask/gtu/gtaskh, noCal (event deleted in Google). Plans edited in Google update the entry; events/tasks made in Google become plans/to-dos in the open trip. Tokens last 1 h and can't refresh silently, so after that "Sync now" reconnects. Sync runs on open, 4 s after changes (store.set hook), on return to the tab and every 5 min.
 - Not yet: photo text extraction (needs a model; QR decoding works offline). Shared trips with other people: src/share.js (Nostr relays, no accounts). Photos are not shared.
 
-## AI assistant (src/assist.js)
+## Travel Agent (AI assistant, src/assist.js)
 
 Providers, all chosen to be allowed under each provider's terms:
 - `openrouter` (default outside Claude): OAuth PKCE sign-in giving a user-owned key; lists free models with tool support. The website uses its own URL as the callback; the Android app uses `or.html` on the website, which hands the code back via `io.github.mckack.waypoint://openrouter?code=` (intent filter on MainActivity, Capacitor App plugin `appUrlOpen` / `getLaunchUrl` in `nOnAppUrl`); the app keeps the PKCE verifier.
 - Removed: the on-device model (Qwen2.5 0.5B via transformers.js) failed on phones and was too weak for tool use; its cached files are deleted once on upgrade.
 - `byok`: user's own key, OpenAI-compatible or Anthropic (browser header `anthropic-dangerous-direct-browser-access`).
 - `claude`: only inside Claude, through `sample`.
-Tools: find_entries (lines start with [id]), find_phrases, convert_currency, propose_todo, propose_booking, propose_place, propose_edit, mark_done, show_on_map, set_location. Everything that changes data waits for the user: cards in `AI.pending` (new entries, or `{act: edit|done|map|loc, ref}`), applied by `aiApply`.
+Tools: find_entries (lines start with [id]), find_phrases, convert_currency, propose_todo, propose_booking, propose_stay, propose_flight (with codes), propose_place, propose_edit, mark_done, show_on_map, set_location. Everything that changes data waits for the user: cards in `AI.pending` (new entries, or `{act: edit|done|map|loc, ref}`), applied by `aiApply`.
 Deliberately excluded: Claude.ai subscription login or OAuth tokens (Anthropic terms forbid third-party apps using them), ChatGPT plan sign-in (loopback-only redirect: a possible desktop build later), OpenCode Zen (terms limit it to own internal use).
 Keys and chats stay in localStorage only, never synced.
 

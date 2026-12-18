@@ -361,3 +361,13 @@ html.mhide .mside [data-mhide] .ic{rotate:-90deg}
 .sayl .big-jp{flex:1;min-width:0}
 .sayl .ib{margin-top:10px;flex:none}
 .mpanel.anim.swap{transition:translate .16s cubic-bezier(.4,0,1,1)}
+
+.mascot{width:24px;height:24px;flex:none;fill:none;stroke:none;overflow:visible}
+.ib .mascot{width:26px;height:26px}.qb .mascot{width:20px;height:20px}
+.aititle{display:flex;align-items:center;gap:8px}.aititle .mascot{width:30px;height:30px}
+.aiintro .mascot.big{width:76px;height:76px;filter:drop-shadow(0 6px 10px rgb(0 0 0/.15))}
+.aiatt{display:flex;flex-wrap:wrap;gap:6px}.aiatt:empty{display:none}.aiatt{padding:8px 0 0}
+.attc{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:4px 6px 4px 10px;border-radius:999px;background:var(--sf2);font-size:13px;font-weight:600}
+.attc>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:200px}.attc .spin{width:14px;height:14px}.attc.err{color:var(--bad,#b3261e)}
+.attc button{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:none;border:0;color:inherit}
+.bub .files{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}.bub .files span{font-size:12.5px;padding:2px 8px;border-radius:999px;background:rgb(255 255 255/.18)}
