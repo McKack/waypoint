@@ -22,4 +22,6 @@
             android:background="@drawable/input_btn" android:gravity="center" android:paddingStart="22dp" android:paddingEnd="22dp"
             android:text="Convert" android:textColor="@color/w_bg" android:textSize="15sp" android:textStyle="bold" android:clickable="true" android:focusable="true" />
     </LinearLayout>
+    <TextView android:id="@+id/tax" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp"
+        android:visibility="gone" android:textColor="@color/w_ink2" android:textSize="14sp" android:fontFeatureSettings="tnum" android:lineSpacingExtra="3dp" />
 </LinearLayout>

@@ -95,6 +95,7 @@ dialog .plan svg.fp{aspect-ratio:auto;height:100%}
 .conv input{width:100%;font:700 28px/1.2 system-ui,sans-serif;padding:12px 14px;border-radius:16px;border:1.5px solid var(--line);background:var(--sf2);color:var(--ink)}
 .conv input:focus{outline:none;border-color:var(--pri)}
 .conv .out{font-size:34px;font-weight:780;letter-spacing:-.02em;color:var(--pri)}
+.taxl{display:grid;gap:4px;font-size:15px}.taxl:empty{display:none}
 .qt{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
 .qt div{padding:10px 12px;border-radius:14px;background:var(--sf2);font-variant-numeric:tabular-nums}
 .qt b{display:block}

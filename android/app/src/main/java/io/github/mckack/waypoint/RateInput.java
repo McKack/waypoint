@@ -19,19 +19,25 @@ public class RateInput extends Activity {
     int id;
     double r;
     String toSym;
-    TextView out;
+    TextView out, tax;
+    boolean sw, jpy;
+    double rate;
+    String yen, homeSym;
 
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         id = getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, -1);
         JSONObject d = WidgetData.get(this);
-        double rate = d.optDouble("rate", 0);
+        rate = d.optDouble("rate", 0);
         if (id == -1 || rate <= 0) { finish(); return; }
         SharedPreferences p = WidgetData.prefs(this);
-        boolean sw = p.getBoolean("swap_" + id, false);
+        sw = p.getBoolean("swap_" + id, false);
         String cur = d.optString("cur", ""), home = d.optString("homeCur", "");
         r = sw ? 1 / rate : rate;
+        jpy = "JPY".equals(cur);
+        yen = d.optString("curSym", cur);
+        homeSym = d.optString("homeSym", home);
         toSym = sw ? d.optString("curSym", cur) : d.optString("homeSym", home);
         String toCode = sw ? cur : home;
         setContentView(R.layout.rate_input);
@@ -39,6 +45,7 @@ public class RateInput extends Activity {
         ((TextView) findViewById(R.id.code)).setText(toCode);
         EditText in = findViewById(R.id.amount);
         out = findViewById(R.id.out);
+        tax = findViewById(R.id.tax);
         View ok = findViewById(R.id.ok);
         double amt = RateWidget.amount(this, id, r);
         in.setText(amt == Math.floor(amt) ? String.valueOf((long) amt) : String.valueOf(amt));
@@ -70,6 +77,13 @@ public class RateInput extends Activity {
     void show(String s) {
         double v = parse(s);
         out.setText(v > 0 ? "≈ " + RateWidget.money(toSym, v * r) : "");
+        // Japan: shop prices include 10% consumption tax, so the tax is 1/11 of the price
+        if (!jpy || v <= 0) { tax.setVisibility(View.GONE); return; }
+        double y = sw ? v * r : v, back = y / 11, net = y - back;
+        tax.setText("Without tax  " + RateWidget.money(yen, net) + " · " + RateWidget.money(homeSym, net * rate)
+            + "\nTax back (10%)  " + RateWidget.money(yen, back) + " · " + RateWidget.money(homeSym, back * rate)
+            + (net < 5000 ? "\nTax-free starts at " + RateWidget.money(yen, 5000) + " before tax, one shop, one day" : ""));
+        tax.setVisibility(View.VISIBLE);
     }
 
     static double parse(String s) {

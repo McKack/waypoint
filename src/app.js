@@ -305,7 +305,7 @@ V.local = () => {
 V.money = () => {
   let sub = '', body = '';
     sub = `Convert ${trip.cur} to ${trip.home}. 1 ${trip.cur} = ${fmtRate(rate())} ${trip.home}: ${fxLine()}. You can set your card’s own rate in Settings.`;
-    body = `<article class="card conv"><label class="small muted" for="amt">Amount in ${esc(trip.cur)}</label><input id="amt" inputmode="decimal" autocomplete="off" value="${esc(store.get('amt', '1000'))}"><div><span class="small muted">≈ ${esc(trip.home)}</span><div class="out" id="amtout">${esc(conv(store.get('amt', '1000')))}</div></div><div class="small muted">1 ${esc(trip.curSym)} = ${rate()} ${esc(trip.home)}</div></article><div class="qt" id="qt" style="margin-top:12px">${qtable()}</div>`;
+    body = `<article class="card conv"><label class="small muted" for="amt">Amount in ${esc(trip.cur)}</label><input id="amt" inputmode="decimal" autocomplete="off" value="${esc(store.get('amt', '1000'))}"><div><span class="small muted">≈ ${esc(trip.home)}</span><div class="out" id="amtout">${esc(conv(store.get('amt', '1000')))}</div></div><div class="taxl" id="amttax">${taxLines(store.get('amt', '1000'))}</div><div class="small muted">1 ${esc(trip.curSym)} = ${rate()} ${esc(trip.home)}</div></article><div class="qt" id="qt" style="margin-top:12px">${qtable()}</div>`;
   return `<h1>Money ${info(esc(sub))}</h1><div data-nojw>${body}</div>${expensesHTML()}`;
 };
 // ---- expenses: amounts in the trip currency or the home currency; totals in both
@@ -434,6 +434,12 @@ function learnHTML() {
 }
 
 const num = v => parseFloat(String(v).replace(/[\s,]/g, '').replace(/[^\d.]/g, ''));
+// Japan: shop prices include 10% consumption tax, so the tax (what tax-free shopping gives back) is 1/11 of the price
+function taxLines(v) {
+  const y = num(v); if (trip.cur !== 'JPY' || !Number.isFinite(y) || y <= 0) return '';
+  const back = y / 11, net = y - back, row = (l, n) => `<div class="row between"><span>${l}</span><b>${esc(fmtL(Math.round(n)))} · ${esc(fmtH(n))}</b></div>`;
+  return row('Without tax', net) + row('Tax back (10%)', back) + (net < 5000 ? `<div class="small muted">Tax-free starts at ${esc(fmtL(5000))} before tax, one shop, one day</div>` : '');
+}
 const conv = v => { const n = num(v); return Number.isFinite(n) ? Math.round(n * rate()).toLocaleString('nb-NO') : '—'; };
 const qtable = () => [100, 500, 1000, 3000, 5000, 10000].map(n => `<div><b>${trip.curSym}${n.toLocaleString('en')}</b><span class="small muted">${trip.home} ${Math.round(n * rate()).toLocaleString('nb-NO')}</span></div>`).join('');
 
@@ -1379,7 +1385,7 @@ document.addEventListener('input', e => {
   if (t.id === 'mq') mSearch(t.value);
   if (t.matches('[data-dq]')) { dQ = t.value; const st = dState[dCity] || {}, l = dList(), el = $('.dlist'); if (el) el.innerHTML = l.slice(0, 80).map(x => dCard(x, (st.list || []).indexOf(x))).join(''); }
   if (t.id === 'speakq') { speakQ = t.value; $('#speaklist').innerHTML = speakList(); }
-  if (t.id === 'amt') { store.set('amt', t.value); $('#amtout').textContent = conv(t.value); }
+  if (t.id === 'amt') { store.set('amt', t.value); $('#amtout').textContent = conv(t.value); const tx = $('#amttax'); if (tx) tx.innerHTML = taxLines(t.value); }
   if (t.matches('[data-trip=hue]')) { trip.hue = +t.value; applyHue(); }
   const kp = t.closest('.keep'); if (kp && t.type !== 'checkbox') { const cb = kp.querySelector(':scope > input[type=checkbox]'); if (cb) cb.checked = !!t.value; }
 });
