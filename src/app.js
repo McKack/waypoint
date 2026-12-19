@@ -434,11 +434,12 @@ function learnHTML() {
 }
 
 const num = v => parseFloat(String(v).replace(/[\s,]/g, '').replace(/[^\d.]/g, ''));
+const TAXFREE = 'Since 1 November 2026 tax-free shops charge the full price and refund the tax after customs confirms you take the goods out of Japan. Register how you want the refund (card, bank, app or cash at the airport) when you buy: each shop says how. At the airport, scan your passport at a tax-free kiosk (or online with Visit Japan Web at Narita) before you check in bags, within 90 days of buying, with every item on the receipt: if one is used or missing, that whole receipt gets nothing back. Food, drinks and cosmetics count as used if opened. From ¥5,000 before tax per shop per day. Takeaway food is taxed 8%, so the refund there is a bit less. Refund companies may keep a fee.';
 // Japan: shop prices include 10% consumption tax, so the tax (what tax-free shopping gives back) is 1/11 of the price
 function taxLines(v) {
   const y = num(v); if (trip.cur !== 'JPY' || !Number.isFinite(y) || y <= 0) return '';
   const back = y / 11, net = y - back, row = (l, n) => `<div class="row between"><span>${l}</span><b>${esc(fmtL(Math.round(n)))} · ${esc(fmtH(n))}</b></div>`;
-  return row('Without tax', net) + row('Tax back (10%)', back) + (net < 5000 ? `<div class="small muted">Tax-free starts at ${esc(fmtL(5000))} before tax, one shop, one day</div>` : '');
+  return row('Without tax', net) + row(`Tax back (10%) ${info(TAXFREE)}`, back) + (net < 5000 ? `<div class="small muted">Tax-free starts at ${esc(fmtL(5000))} before tax, one shop, one day</div>` : '');
 }
 const conv = v => { const n = num(v); return Number.isFinite(n) ? Math.round(n * rate()).toLocaleString('nb-NO') : '—'; };
 const qtable = () => [100, 500, 1000, 3000, 5000, 10000].map(n => `<div><b>${trip.curSym}${n.toLocaleString('en')}</b><span class="small muted">${trip.home} ${Math.round(n * rate()).toLocaleString('nb-NO')}</span></div>`).join('');
