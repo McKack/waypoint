@@ -1,5 +1,5 @@
 // ============ MAP: the home view ============
-// A full-screen map of the trip (stays, plans, places, favourites) with a panel over it that holds the trip overview
+// A full-screen map of the trip (stays, plans, places of interest) with a panel over it that holds the trip overview
 // or the selected place. In the app it's Google's native map (native.js NMap); without a Maps key, or with no
 // connection and a saved offline map (offline.js OMap), it's the fallback below: Leaflet with OpenStreetMap's tiles.
 // Search as you type: Photon (komoot, OpenStreetMap data, built for autocomplete; Nominatim's policy forbids that).
@@ -7,7 +7,7 @@
 const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
 let bigMap = null, mLayer = null, userLayer = null, routeLayer = null, userPos = null, mMoved = false;
-let mapSnap = store.get('mSnap', 'peek') === 'full' ? 'half' : store.get('mSnap', 'peek'), mSel = null, mGo = null, mFly = null, mFor = null, mFilter = store.get('mFilter', 'all');
+let mapSnap = store.get('mSnap', 'peek') === 'full' ? 'half' : store.get('mSnap', 'peek'), mSel = null, mGo = null, mFly = null, mFor = null, mFilter = store.get('mFilter', 'all') === 'place' ? 'fav' : store.get('mFilter', 'all');
 let mq = '', mState = null, mOpen = false, mList = [], mAbort = null, mT = null;
 let mSnap = store.get('mSnap', 'peek'), mSnapBack = null, panelKey = '';
 
@@ -63,7 +63,7 @@ const kmTxt = m => m < 950 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : m < 
 const origin = () => userPos && Date.now() - userPos.at < 15 * 6e4 ? { lat: userPos.lat, lng: userPos.lng, you: true } : bigMap ? (c => ({ lat: c.lat, lng: c.lng }))(bigMap.getCenter()) : null;
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 const MAPCATS = ['stay', 'plan', 'place'];
-const favs = () => items.filter(x => x.fav && hasLL(x));
+const favs = () => items.filter(x => isSaved(x) && hasLL(x));
 const mapped = () => items.filter(x => hasLL(x) && MAPCATS.includes(x.cat));
 const unmapped = () => items.filter(x => MAPCATS.includes(x.cat) && !hasLL(x));
 const placeOf = x => ({ name: x.name || 'Place', lat: +x.lat, lng: +x.lng, addr: x.addr || x.place || '', addrLocal: x.addrLocal || '', local: x.local || '', area: x.area || '', sub: x.area || cap(CATS[x.cat].one), osm: x.osm || '', itemId: x.id });
@@ -77,7 +77,7 @@ function onToday(x, now) {
 }
 function shown() {
   const now = Date.now();
-  return mapped().filter(x => mFilter === 'all' || (mFilter === 'fav' ? x.fav : mFilter === 'today' ? onToday(x, now) : x.cat === mFilter));
+  return mapped().filter(x => mFilter === 'all' || (mFilter === 'fav' || mFilter === 'place' ? isSaved(x) : mFilter === 'today' ? onToday(x, now) : x.cat === mFilter));
 }
 function photonPlace(f) {
   const p = f.properties || {}, c = (f.geometry && f.geometry.coordinates) || [], lng = +c[0], lat = +c[1];
@@ -90,7 +90,7 @@ function photonPlace(f) {
 }
 
 // ---- view
-const FILTERS = [['all', 'All'], ['today', 'Today'], ['stay', 'Stays'], ['plan', 'Plans'], ['place', 'Places'], ['fav', 'Favourites']];
+const FILTERS = [['all', 'All'], ['today', 'Today'], ['stay', 'Stays'], ['plan', 'Plans'], ['fav', 'Places']];
 const filterChips = () => FILTERS.map(([k, l]) => `<button class="mchip glass" data-mfilter="${k}" aria-pressed="${mFilter === k}">${k === 'fav' ? ico('star', 'xs') : ''}${l}${k === 'fav' ? ` <b>${favs().length}</b>` : ''}</button>`).join('');
 V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="application" aria-label="Trip map"></div>
   <div class="msearch">
@@ -363,7 +363,7 @@ async function overpass(pq, o, signal) {
 // ---- search
 function mRow(pl, i, o) {
   const it = matchItem(pl), d = o ? distM(o, pl) : null;
-  return `<button class="li mr" data-mpick="${i}"><span class="tone${it && it.fav ? ' fav' : ''}">${ico(it && it.fav ? 'star' : it ? CATS[it.cat].icon : 'pin', 's')}</span><span><b>${esc(pl.name)}</b><span>${esc([pl.sub || pl.area || '', pl.hours ? hoursTxt(pl.hours) : ''].filter(Boolean).join(' · '))}</span></span>${d != null ? `<span class="small muted">${kmTxt(d)}</span>` : ''}</button>`;
+  return `<button class="li mr" data-mpick="${i}"><span class="tone${isSaved(it) ? ' fav' : ''}">${ico(isSaved(it) ? 'star' : it ? CATS[it.cat].icon : 'pin', 's')}</span><span><b>${esc(pl.name)}</b><span>${esc([pl.sub || pl.area || '', pl.hours ? hoursTxt(pl.hours) : ''].filter(Boolean).join(' · '))}</span></span>${d != null ? `<span class="small muted">${kmTxt(d)}</span>` : ''}</button>`;
 }
 function mShow() {
   const box = $('#mres'); if (!box) return;
@@ -503,7 +503,7 @@ const pinIcon = (kind, sel, label) => L.divIcon({ className: 'mpinw', html: `<sp
 function mapRefresh() {
   if (bigMap && bigMap.native) {
     const sel = mSel && matchItem(mSel);
-    const list = shown().map(x => { const isSel = sel && sel.id === x.id; return { lat: +x.lat, lng: +x.lng, kind: x.fav ? 'fav' : x.cat, sel: isSel, title: x.name, z: isSel ? 600 : x.cat === 'stay' ? 300 : x.fav ? 200 : 0, onClick: () => selectPlace(placeOf(x), false) }; });
+    const list = shown().map(x => { const isSel = sel && sel.id === x.id; return { lat: +x.lat, lng: +x.lng, kind: isSaved(x) ? 'fav' : x.cat, sel: isSel, title: x.name, z: isSel ? 600 : x.cat === 'stay' ? 300 : isSaved(x) ? 200 : 0, onClick: () => selectPlace(placeOf(x), false) }; });
     if (mSel && !sel) list.push({ lat: mSel.lat, lng: mSel.lng, kind: 'res', sel: true, title: mSel.name, z: 700, onClick: () => renderPanel() });
     bigMap.setMarkers(list);
     const c = $('[data-mfilter="fav"] b'); if (c) c.textContent = favs().length;
@@ -514,7 +514,7 @@ function mapRefresh() {
   const sel = mSel && matchItem(mSel), z = bigMap.getZoom();
   for (const x of shown()) {
     const isSel = sel && sel.id === x.id;
-    const m = L.marker([+x.lat, +x.lng], { icon: pinIcon(x.fav ? 'fav' : x.cat, isSel, z >= 14 || isSel || x.cat === 'stay' ? x.name : ''), title: x.name, keyboard: true, zIndexOffset: isSel ? 600 : x.cat === 'stay' ? 300 : x.fav ? 200 : 0 });
+    const m = L.marker([+x.lat, +x.lng], { icon: pinIcon(isSaved(x) ? 'fav' : x.cat, isSel, z >= 14 || isSel || x.cat === 'stay' ? x.name : ''), title: x.name, keyboard: true, zIndexOffset: isSel ? 600 : x.cat === 'stay' ? 300 : isSaved(x) ? 200 : 0 });
     m.on('click', () => selectPlace(placeOf(x), false)); m.addTo(mLayer);
   }
   if (mSel && !sel) { const m = L.marker([mSel.lat, mSel.lng], { icon: pinIcon('res', true, mSel.name), title: mSel.name, zIndexOffset: 700 }); m.on('click', () => renderPanel()); m.addTo(mLayer); }
@@ -722,11 +722,11 @@ const addrBlock = pl => `${pl.local ? `<div lang="${esc(trip.lang)}" style="font
 const dirUrl = (pl, from, mode) => `https://www.google.com/maps/dir/?api=1${from ? `&origin=${from.lat},${from.lng}` : ''}&destination=${pl.lat},${pl.lng}&travelmode=${mode === 'foot' ? 'walking' : mode === 'car' ? 'driving' : 'transit'}`;
 const gmapsUrl = pl => pl.gpid ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(pl.name)}&query_place_id=${encodeURIComponent(pl.gpid)}` : `https://www.google.com/maps/search/?api=1&query=${pl.lat},${pl.lng}`;
 function placeCardHTML(pl) {
-  const o = origin(), d = o ? distM(o, pl) : null, it = matchItem(pl), fav = !!(it && it.fav), forIt = mFor && items.find(i => i.id === mFor);
+  const o = origin(), d = o ? distM(o, pl) : null, it = matchItem(pl), fav = isSaved(it), forIt = mFor && items.find(i => i.id === mFor);
   const when = it && it.cat === 'plan' && it.date ? labelYmd(it.date) + (it.time ? ', ' + it.time : '') : it && it.cat === 'stay' ? (n => Number.isFinite(n.i) ? `${dayLabel(n.i, itemTz(it))} → ${dayLabel(n.o, itemTz(it))}` : '')(norm(it)) : '';
   return `<div class="pchead"><h2>${esc(it ? it.name : pl.name)}</h2><button class="ib" data-pclose aria-label="Close">${ico('x', 's')}</button></div>
   <div class="stack">
-    <div class="row wrap" style="gap:6px">${it ? `<span class="chip pri">${ico(fav ? 'star' : CATS[it.cat].icon, 'xs')}${esc(fav && it.cat === 'place' ? 'Favourite' : cap(CATS[it.cat].one))}</span>` : pl.sub ? `<span class="chip">${esc(pl.sub)}</span>` : ''}${when ? `<span class="chip">${esc(when)}</span>` : ''}${(h => h ? `<span class="chip ${h.open ? 'ok' : ''}">${esc(hoursTxt(h))}</span>` : '')(pl.tags && hoursNow(pl.tags.opening_hours, trip.tz))}${d != null && d > 5 ? `<span class="chip">${kmTxt(d)} ${o.you ? 'from you' : 'from the map centre'}</span>` : ''}</div>
+    <div class="row wrap" style="gap:6px">${it ? `<span class="chip pri">${ico(CATS[it.cat].icon, 'xs')}${esc(cap(CATS[it.cat].one))}</span>` : pl.sub ? `<span class="chip">${esc(pl.sub)}</span>` : ''}${when ? `<span class="chip">${esc(when)}</span>` : ''}${(h => h ? `<span class="chip ${h.open ? 'ok' : ''}">${esc(hoursTxt(h))}</span>` : '')(pl.tags && hoursNow(pl.tags.opening_hours, trip.tz))}${d != null && d > 5 ? `<span class="chip">${kmTxt(d)} ${o.you ? 'from you' : 'from the map centre'}</span>` : ''}</div>
     ${forIt && (!it || it.id !== forIt.id) ? `<button class="btn fill" data-pset>${ico('pin', 's')}Use as the spot for “${esc(forIt.name)}”</button>` : ''}
     <div id="pl-img">${imgBlock(pl)}</div>
     <div id="pl-addr" class="stack" style="gap:4px">${addrBlock(pl)}</div>
@@ -833,14 +833,15 @@ async function routeTo(pl, mode) {
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === '' || v === null ? undefined : v));
 async function toggleFav() {
   const pl = mSel; if (!pl) return; const it = matchItem(pl);
-  if (it && it.fav) {
+  if (it && it.cat === 'place' && it.src !== 'fav') return confirmBox(`Remove “${it.name}” from your places of interest?`, 'Remove', `data-delok="${esc(it.id)}"`);
+  if (isSaved(it)) {
     if (it.src === 'fav') { await deleteItem(it.id); pl.itemId = null; } else await saveItem({ ...it, fav: false }, true);
-    toast('Removed from favourites');
-  } else if (it) { await saveItem({ ...it, fav: true }, true); toast('Saved to favourites'); }
+    toast('Removed from places of interest');
+  } else if (it) { await saveItem({ ...it, fav: true }, true); toast('Saved'); }
   else {
     if (pl.details && !pl.done) await pl.details;
     const x = clean({ id: uid(), cat: 'place', name: pl.name, area: pl.area, addr: pl.addr, addrLocal: pl.addrLocal, local: pl.local, lat: +pl.lat.toFixed(6), lng: +pl.lng.toFixed(6), osm: pl.osm, fav: true, src: 'fav' });
-    await saveItem(x, true); pl.itemId = x.id; toast('Saved to favourites');
+    await saveItem(x, true); pl.itemId = x.id; toast('Saved to places of interest');
   }
   mapRefresh(); renderPanel();
 }

@@ -31,7 +31,7 @@ const CATS = {
   plan: { l: 'Tickets & bookings', one: 'booking', icon: 'ticket', fields: [
     ['name', 'Name', 'text'], ['date', 'Date', 'date'], ['time', 'Time', 'time'], ['place', 'Place or address', 'text'], ['addrLocal', 'Address in local script (for drivers)', 'text'], ['near', 'Nearest station', 'text'],
     ['price', 'Price (local currency)', 'num'], ['codes', 'Ticket codes', 'codes'], ['note', 'Note', 'textarea']] },
-  place: { l: 'Places to visit', one: 'place', icon: 'pin', fields: [
+  place: { l: 'Places of interest', one: 'place of interest', icon: 'star', fields: [
     ['name', 'Name', 'text'], ['area', 'Area', 'text'], ['addr', 'Address', 'text'], ['addrLocal', 'Address in local script (for drivers)', 'text'], ['near', 'Nearest station', 'text'], ['why', 'Why go', 'textarea'], ['price', 'Typical price (local)', 'num'], ['when', 'Best time', 'text']] },
   task: { l: 'To-dos', one: 'to-do', icon: 'check', fields: [
     ['name', 'What to do', 'text'], ['due', 'Due', 'date'], ['who', 'Who', 'who'], ['note', 'Note', 'textarea']] },

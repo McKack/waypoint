@@ -291,13 +291,13 @@ function entryAct(d) {
   return true;
 }
 
-// ---- change an entry's type (a suggestion imported as a booking → a place to visit or a favourite, and back)
-const TYPES = [['plan', 'Ticket or booking'], ['place', 'Place to visit'], ['fav', 'Favourite place'], ['stay', 'Stay'], ['flight', 'Flight'], ['task', 'To-do'], ['note', 'Note'], ['expense', 'Expense']];
+// ---- change an entry's type (a suggestion imported as a booking → a place of interest, and back)
+const TYPES = [['plan', 'Ticket or booking'], ['place', 'Place of interest'], ['stay', 'Stay'], ['flight', 'Flight'], ['task', 'To-do'], ['note', 'Note'], ['expense', 'Expense']];
 const WHEN_KEYS = ['date', 'time', 'in', 'out', 'dep', 'arr', 'due', 'tz', 'datesOnly', 'fromTz', 'toTz'];
-const typeOf = x => x.cat === 'place' && x.fav ? 'fav' : x.cat;
+const typeOf = x => x.cat;
 function convertEntry(x, type) {
-  const cat = type === 'fav' ? 'place' : type;
-  if (cat === x.cat) return { ...x, fav: type === 'fav' ? true : x.cat === 'place' ? false : x.fav };
+  const cat = type;
+  if (cat === x.cat) return { ...x };
   const keep = ['id', 'qr', 'photos', 'local', 'osm', 'geo', 'src', 'done', 'who', 'cal', ...G_LINK];
   const o = { cat }; keep.forEach(k => { if (x[k] != null && x[k] !== '') o[k] = x[k]; });
   o.name = x.name || (x.cat === 'flight' ? [x.no, x.from && x.to ? `${x.from} → ${x.to}` : ''].filter(Boolean).join(' ') : '') || CATS[x.cat].one;
@@ -307,24 +307,22 @@ function convertEntry(x, type) {
   if (cat === 'expense') { if (x.price && o.amount == null) o.amount = +x.price; o.cur = o.cur || trip.cur; if (x.date || x.due) o.date = x.date || x.due; }
   if (cat === 'place' && x.place && !o.addr) o.addr = x.place;
   if (cat === 'place' && x.area) o.area = x.area;
-  if (type === 'fav') o.fav = true;
-  if (x.fav && cat !== 'place') o.fav = false;
   return clean(o);
 }
 function typeSheet(id) {
   const x = items.find(i => i.id === id); if (!x) return; const cur = typeOf(x);
-  openSheet('Change type', `<div class="list">${TYPES.map(([k, l]) => `<button class="li" data-retype="${esc(id)}" data-to="${k}"${k === cur ? ' aria-current="true"' : ''}><span class="tone">${ico(k === 'fav' ? 'star' : CATS[k].icon, 's')}</span><span><b>${esc(l)}</b>${k === cur ? '<span>Now</span>' : ''}</span>${k === cur ? ico('check', 's') : ''}</button>`).join('')}</div>`);
+  openSheet('Change type', `<div class="list">${TYPES.map(([k, l]) => `<button class="li" data-retype="${esc(id)}" data-to="${k}"${k === cur ? ' aria-current="true"' : ''}><span class="tone">${ico(CATS[k].icon, 's')}</span><span><b>${esc(l)}</b>${k === cur ? '<span>Now</span>' : ''}</span>${k === cur ? ico('check', 's') : ''}</button>`).join('')}</div>`);
 }
 async function retype(id, type) {
   const x = items.find(i => i.id === id); if (!x) return;
   if (typeOf(x) === type) return openDetail(id);
   const o = convertEntry(x, type); await saveItem(o, true);
-  toast(`Now ${type === 'fav' ? 'a favourite place' : 'a ' + CATS[o.cat].one}`); openDetail(id);
+  toast(`Now a ${CATS[o.cat].one}`); openDetail(id);
 }
 // The editor's Type box: turn what's typed so far into the other type and redraw the form
 function edRetype(sel) {
   const f = sel.form, cat = f.dataset.cat, id = f.dataset.id, base = id ? clone(items.find(i => i.id === id) || {}) : { cat };
-  const now = readForm(f, CATS[cat].fields, { ...base, cat }); if (base.fav != null) now.fav = base.fav;
+  const now = readForm(f, CATS[cat].fields, { ...base, cat });
   const o = convertEntry(now, sel.value);
   openEditor(o.cat, id, o, o);
 }

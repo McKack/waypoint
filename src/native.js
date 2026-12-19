@@ -21,7 +21,7 @@ function widgetSync() {
       d.next = M.items.filter(x => isUpcoming(x, now, today)).slice(0, 8).map(x => ({ id: x.id || '', t: itemTitle(x), ms: x.allDay ? 0 : x.ms, day: x.allDay ? x.day : '', tz: x.k === 'fl' ? x.f.F.tz : trip.tz, ic: x.k === 'fl' ? 'fl' : x.k === 'act' ? 'act' : x.k === 'cal' ? 'cal' : 'stay' }));
       if (M.flights.length) { d.start = +M.start; d.end = +M.end; }
       // Map widget: upcoming entries that are on the map (the first one is the focus) and where you're staying
-      const seen = new Set(), pin = (x, it) => ({ id: it.id, lat: +it.lat, lng: +it.lng, kind: it.fav ? 'fav' : it.cat === 'stay' ? 'stay' : it.cat === 'place' ? 'place' : 'plan', t: x ? itemTitle(x) : it.name, ms: x && !x.allDay ? x.ms : 0, day: x && x.allDay ? x.day : '' });
+      const seen = new Set(), pin = (x, it) => ({ id: it.id, lat: +it.lat, lng: +it.lng, kind: isSaved(it) ? 'fav' : it.cat === 'stay' ? 'stay' : it.cat === 'place' ? 'place' : 'plan', t: x ? itemTitle(x) : it.name, ms: x && !x.allDay ? x.ms : 0, day: x && x.allDay ? x.day : '' });
       d.pins = M.items.filter(x => isUpcoming(x, now, today) && x.k !== 'fl').map(x => [x, items.find(i => i.id === x.id)]).filter(([x, it]) => it && hasLL(it) && !seen.has(it.id) && seen.add(it.id)).slice(0, 5).map(([x, it]) => pin(x, it));
       const st = M.stays.find(s => s.i <= now && now < s.o && hasLL(s)) || M.stays.find(s => s.i > now && hasLL(s));
       d.stay = st ? pin(null, items.find(i => i.id === st.id) || st) : null;

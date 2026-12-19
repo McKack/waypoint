@@ -207,8 +207,8 @@ function overviewHTML(M) {
     <div class="btns">${stay.addr ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(stay.name + ', ' + stay.addr)}" target="_blank" rel="noopener">${ico('pin', 's')}Directions</a>` : ''}${hasAddr(stay) ? `<button class="btn" data-driver="${esc(stay.id)}">${ico('car', 's')}Show driver</button>` : ''}${stay.tel ? `<a class="btn" href="tel:${esc(stay.tel.replace(/\s/g, ''))}">${ico('phone', 's')}Call</a>` : ''}${hasLL(stay) ? `<button class="btn" data-mapgo="${esc(stay.id)}">${ico('map', 's')}On the map</button>` : ''}</div></article>` : '';
   const open = M.tasks.filter(t => !t.done).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1).slice(0, 4);
   const tix = M.plans.filter(x => (x.codes && x.codes.length || x.qr) && (!x.date || x.date >= today));
-  const fv = items.filter(x => x.fav);
-  const favHTML = fv.length ? `<h2>Favourites</h2><div class="favs">${fv.map(x => `<button class="favchip tap" ${hasLL(x) ? `data-mapgo` : 'data-open'}="${esc(x.id)}">${ico('star', 'xs')}${esc(x.name)}</button>`).join('')}</div>` : '';
+  const fv = items.filter(isSaved);
+  const favHTML = fv.length ? `<h2>Places of interest</h2><div class="favs">${fv.map(x => `<button class="favchip tap" ${hasLL(x) ? `data-mapgo` : 'data-open'}="${esc(x.id)}">${ico('star', 'xs')}${esc(x.name)}</button>`).join('')}</div>` : '';
   const startHTML = items.length ? '' : `<h2>Get started</h2><article class="card"><p style="margin:0 2px">Plan a trip from scratch, or load a trip file or backup you saved before.</p><div class="btns"><button class="btn fill" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}<button class="btn" data-shjoin>${ico('users', 's')}Join a shared trip</button></div><p class="fine" style="margin-bottom:0">Or <button class="linkbtn" data-add>add a flight, stay or ticket</button> to this one.</p></article>`;
   const unl = unmapped();
   const lostHTML = unl.length ? `<h2>Not on the map yet</h2><div class="list">${unl.map(x => `<button class="li" data-pfind="${esc(x.id)}"><span class="tone">${ico(CATS[x.cat].icon, 's')}</span><span><b>${esc(x.name || 'Untitled')}</b><span>${autoNow.has(x.id) ? 'Looking up the address…' : 'Tap to find it on the map'}</span></span>${ico('search', 's')}</button>`).join('')}</div>` : '';
@@ -226,7 +226,7 @@ V.plan = M => {
   const { now } = M, today = ymd(now, trip.tz);
   const tabs = [['timeline', 'Timeline'], ['places', 'Places'], ['todos', 'To-dos'], ['notes', 'Notes']];
   const head = `<h1>Itinerary</h1><p class="sub">${esc(trip.ref || '')}${trip.ref ? ' · ' : ''}${esc(names().join(' & '))}</p><div class="chips" role="group" aria-label="Section">${tabs.map(([k, l]) => `<button data-ptab="${k}" aria-pressed="${planTab === k}">${l}</button>`).join('')}</div>`;
-  if (planTab === 'places') return head + (M.places.length ? `<div class="stack" style="margin-top:10px">${M.places.map(x => `<article class="card ev tap" data-open="${esc(x.id)}" tabindex="0"><div class="tone t">${ico(x.fav ? 'star' : 'pin')}</div><div><b>${esc(x.name)}</b><span class="small muted">${esc([x.area, x.when].filter(Boolean).join(' · '))}</span>${x.why ? `<div class="small" style="margin-top:4px">${esc(x.why)}</div>` : ''}${x.price ? `<div style="margin-top:6px">${price(x.price)}</div>` : ''}</div></article>`).join('')}</div><div class="btns"><button class="btn" data-new="place">${ico('plus', 's')}Add place</button></div>` : empty('Save places you want to see, with why and when to go.', 'place'));
+  if (planTab === 'places') return head + (M.places.length ? `<div class="stack" style="margin-top:10px">${M.places.map(x => `<article class="card ev tap" data-open="${esc(x.id)}" tabindex="0"><div class="tone t">${ico('star')}</div><div><b>${esc(x.name)}</b><span class="small muted">${esc([x.area, x.when].filter(Boolean).join(' · '))}</span>${x.why ? `<div class="small" style="margin-top:4px">${esc(x.why)}</div>` : ''}${x.price ? `<div style="margin-top:6px">${price(x.price)}</div>` : ''}</div></article>`).join('')}</div><div class="btns"><button class="btn" data-new="place">${ico('plus', 's')}Add place</button></div>` : empty('Save places you want to see, with why and when to go.', 'place'));
   if (planTab === 'todos') { const t = [...M.tasks].sort((a, b) => (a.done - b.done) || ((a.due || '9') < (b.due || '9') ? -1 : 1)); return head + (t.length ? `<div class="stack" style="margin-top:10px">${t.map(taskRow).join('')}</div><div class="btns"><button class="btn" data-new="task">${ico('plus', 's')}Add to-do</button></div>` : empty('Things to book, buy or remember. Shared between your devices.', 'task')); }
   if (planTab === 'notes') return head + (M.notes.length ? `<div class="stack" style="margin-top:10px">${M.notes.map(x => `<article class="card ev tap" data-open="${esc(x.id)}" tabindex="0"><div class="tone">${ico('doc')}</div><div><b>${esc(x.name)}</b>${x.text ? `<div class="small muted">${esc(x.text.slice(0, 140))}</div>` : ''}<div class="row wrap" style="gap:6px;margin-top:6px">${badges(x)}</div></div></article>`).join('')}</div><div class="btns"><button class="btn" data-new="note">${ico('plus', 's')}Add note</button></div>` : empty('Keep photos of documents, receipts and anything else here.', 'note'));
   const list = M.items.filter(x => planFilter === 'all' || !isPast(x, now, today));
@@ -533,7 +533,7 @@ function detailHTML(x) {
   const loc = x.cat === 'stay' ? (x.name + ', ' + (x.addr || '')) : x.place || (x.cat === 'place' ? x.name + ' ' + (x.area || '') : '');
   const canCal = mcp && ['flight', 'stay', 'plan', 'task'].includes(x.cat) && (x.cat !== 'plan' || x.date) && (x.cat !== 'task' || x.due);
   return `<div class="stack">
-    <div class="row wrap"><button class="chip pri" data-typesheet="${esc(x.id)}" aria-label="Type: ${esc(x.fav ? 'favourite place' : c.one)}. Change">${ico(x.fav ? 'star' : c.icon, 'xs')}${esc(x.fav ? 'favourite' : c.one)}${ico('chev', 'xs')}</button>${x.status === 'cancelled' ? '<span class="chip err">Cancelled</span>' : ''}${x.tag ? `<span class="chip">${esc(x.tag)}</span>` : ''}${x.cal ? '<span class="chip ok">In Google Calendar</span>' : ''}</div>
+    <div class="row wrap"><button class="chip pri" data-typesheet="${esc(x.id)}" aria-label="Type: ${esc(c.one)}. Change">${ico(c.icon, 'xs')}${esc(c.one)}${ico('chev', 'xs')}</button>${x.status === 'cancelled' ? '<span class="chip err">Cancelled</span>' : ''}${x.tag ? `<span class="chip">${esc(x.tag)}</span>` : ''}${x.cal ? '<span class="chip ok">In Google Calendar</span>' : ''}</div>
     ${['plan', 'place'].includes(x.cat) && !x.addrLocal && !(x.cat === 'place' ? x.addr : x.place) ? `<div class="warnbox" style="margin-top:0;align-items:center"><span style="flex:1">No address yet.</span><button class="btn" data-findaddr="${esc(x.id)}">${ico('search', 's')}Find address</button></div>` : ['plan', 'place', 'stay'].includes(x.cat) && !x.addrLocal && isJa() ? `<div class="row between" style="gap:8px"><span class="small muted">No Japanese address for drivers yet.</span><button class="btn plain" data-findaddr="${esc(x.id)}">${ico('search', 's')}Look it up</button></div>` : ''}
     ${x.qr ? `<div class="qrbox" data-qr="${esc(x.qr)}"><div class="spin"></div></div><p class="fine" style="text-align:center">Turn your screen brightness up at the gate.</p>` : ''}
     ${rows.filter(r => r[1]).map(([k, v]) => `<div>${k ? `<div class="small muted">${esc(k)}</div>` : ''}<div style="white-space:pre-wrap">${esc(v)}</div></div>`).join('')}
@@ -560,6 +560,8 @@ async function renderQRs(root) {
 }
 function openDetail(id) { const x = items.find(i => i.id === id); if (!x) return; openSheet(x.no || x.name || 'Entry', detailHTML(x)); renderQRs($('#sheet-b')); hydratePhotos($('#sheet-b')); }
 
+// Places of interest (saved, starred): every place entry, plus anything else starred on the map (a booking you like)
+const isSaved = x => !!x && (x.cat === 'place' || !!x.fav);
 // Editor
 function fieldHTML([k, label, type, opt], o, ctxTz) {
   const v = o[k] ?? '';
@@ -579,7 +581,7 @@ function openEditor(cat, id, preset = {}, over) {
   edPreset = id ? null : preset;
   const o = over || (id ? clone(items.find(i => i.id === id) || {}) : { cat, ...preset });
   const fields = CATS[o.cat || cat].fields;
-  openSheet(`${id ? 'Edit' : 'New'} ${CATS[o.cat || cat].one}`, `<form class="fm" id="edform" data-cat="${esc(o.cat || cat)}" data-id="${esc(id || '')}" data-fav="${o.fav ? 1 : ''}"><label>Type<select data-edtype>${TYPES.map(([k, l]) => `<option value="${k}"${k === typeOf({ ...o, cat: o.cat || cat }) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>${fields.map(f => fieldHTML(f, o, itemTz(o))).join('')}
+  openSheet(`${id ? 'Edit' : 'New'} ${CATS[o.cat || cat].one}`, `<form class="fm" id="edform" data-cat="${esc(o.cat || cat)}" data-id="${esc(id || '')}"><label>Type<select data-edtype>${TYPES.map(([k, l]) => `<option value="${k}"${k === typeOf({ ...o, cat: o.cat || cat }) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>${fields.map(f => fieldHTML(f, o, itemTz(o))).join('')}
     ${o.qr ? `<div class="small muted">${ico('qr', 'xs')} QR code attached</div>` : ''}${o.photos && o.photos.length ? `<div class="small muted">${o.photos.length} photo(s) attached</div>` : ''}
     <div class="btns"><button class="btn fill" type="submit">${ico('check', 's')}Save</button><button class="btn" type="button" data-close>Cancel</button></div></form>`);
   pending = pending && pending.forNew ? pending : null;
@@ -1399,7 +1401,6 @@ document.addEventListener('submit', async e => {
     const o = readForm(f, CATS[cat].fields, { ...baseItem, id: baseItem.id || uid(), cat });
     if (CATS[cat].fields.some(x => x[2] === 'codes') && !o.codes) delete o.codes;
     if (cat !== baseItem.cat && id) Object.keys(o).forEach(k => !['id', 'cat', 'qr', 'photos', 'local', 'osm', 'geo', 'src', 'done', 'cal', 'lat', 'lng', 'updated', ...WHEN_KEYS, ...G_LINK].includes(k) && !CATS[cat].fields.some(x => x[0] === k) && delete o[k]);
-    if (cat === 'place') o.fav = !!f.dataset.fav; else delete o.fav;
     if (o.qr === undefined && baseItem.qr) o.qr = baseItem.qr; if (baseItem.photos) o.photos = baseItem.photos; else if (!id && edPreset && edPreset.photos) o.photos = edPreset.photos; if (baseItem.cal) o.cal = baseItem.cal;
     closeSheet(); await saveItem(o);
     if (o.cal && mcp && toCal(o)) calAction('up', o.id);
