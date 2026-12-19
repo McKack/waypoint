@@ -39,6 +39,8 @@ src/entry.js          entries in and out: "Send" on an entry = readable text + l
                       each row's best matches by `likeness` shown as `matchPct` (≥60% preselected), merged with `fillPlan`: blanks filled, codes/notes added, nothing replaced), map links → `sharedPlace`, anything else → `quickParse` (codes, flight no, address, phone, date) merged
                       with the model's `extractInfo` into the scan form. "Add to an entry already there" (scan form, shared entry, place card `data-pmerge`,
                       "Add info" on an entry) → `pickMerge` (ranked by `likeness`) → `mergeSheet` (fill blanks ticked, replacements unticked, codes/notes added)
+                      Change type: the type chip on an entry (`data-typesheet` → `typeSheet` → `retype`) or the editor's Type box (`data-edtype` → `edRetype`);
+                      `convertEntry` maps fields with `adapt`; types = CATS + 'fav' (place with fav); dates the new type can't show stay hidden (`WHEN_KEYS`) so changing back restores them
 src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ added cities, store `dcity:<trip>`), cached `wv:<city>` 7 days
                       (native.js, trips.js, tap.js, weather.js, map.js, offline.js, discover.js, assist.js, google.js, share.js, entry.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)

@@ -524,6 +524,7 @@ function detailHTML(x) {
   const rows = [];
   if (x.cat === 'flight') { rows.push(['Route', `${x.from} ${n.F.city} → ${x.to} ${n.T.city}`]); if (Number.isFinite(n.d)) rows.push(['Departs', `${dayLabel(n.d, n.F.tz)} ${hm(n.d, n.F.tz)} local`]); if (Number.isFinite(n.a)) rows.push(['Arrives', `${dayLabel(n.a, n.T.tz)} ${hm(n.a, n.T.tz)} local`]); rows.push(['Airline', x.by], ['Terminals', [x.fromT, x.toT].filter(Boolean).join(' → ')]); }
   if (x.cat === 'stay') { rows.push(['Check-in', Number.isFinite(n.i) ? dayLabel(n.i, itemTz(x)) + (x.datesOnly ? '' : ' ' + hm(n.i, itemTz(x))) : ''], ['Check-out', Number.isFinite(n.o) ? dayLabel(n.o, itemTz(x)) + (x.datesOnly ? '' : ' ' + hm(n.o, itemTz(x))) : ''], ['Address', x.addr], ['Station', x.near], ['Phone', x.tel]); }
+  if (x.cat === 'place' && x.date) rows.push(['Planned for', labelYmd(x.date) + (x.time ? ', ' + x.time : '')]);
   if (x.cat === 'plan') rows.push(['When', x.date ? labelYmd(x.date) + (x.time ? ', ' + x.time : '') : 'No date yet'], ['Where', x.place], ['In Japanese', x.addrLocal], ['Station', x.near]);
   if (x.cat === 'place') rows.push(['Area', x.area], ['Address', x.addr], ['In Japanese', x.addrLocal], ['Station', x.near], ['Why', x.why], ['When', x.when]);
   if (x.cat === 'task') rows.push(['Due', x.due ? labelYmd(x.due) : ''], ['Who', people.find(p => p.id === x.who)?.short || 'Everyone'], ['Status', x.done ? 'Done' : 'Open']);
@@ -532,7 +533,7 @@ function detailHTML(x) {
   const loc = x.cat === 'stay' ? (x.name + ', ' + (x.addr || '')) : x.place || (x.cat === 'place' ? x.name + ' ' + (x.area || '') : '');
   const canCal = mcp && ['flight', 'stay', 'plan', 'task'].includes(x.cat) && (x.cat !== 'plan' || x.date) && (x.cat !== 'task' || x.due);
   return `<div class="stack">
-    <div class="row wrap"><span class="chip pri">${ico(c.icon, 'xs')}${esc(c.one)}</span>${x.status === 'cancelled' ? '<span class="chip err">Cancelled</span>' : ''}${x.tag ? `<span class="chip">${esc(x.tag)}</span>` : ''}${x.cal ? '<span class="chip ok">In Google Calendar</span>' : ''}</div>
+    <div class="row wrap"><button class="chip pri" data-typesheet="${esc(x.id)}" aria-label="Type: ${esc(x.fav ? 'favourite place' : c.one)}. Change">${ico(x.fav ? 'star' : c.icon, 'xs')}${esc(x.fav ? 'favourite' : c.one)}${ico('chev', 'xs')}</button>${x.status === 'cancelled' ? '<span class="chip err">Cancelled</span>' : ''}${x.tag ? `<span class="chip">${esc(x.tag)}</span>` : ''}${x.cal ? '<span class="chip ok">In Google Calendar</span>' : ''}</div>
     ${['plan', 'place'].includes(x.cat) && !x.addrLocal && !(x.cat === 'place' ? x.addr : x.place) ? `<div class="warnbox" style="margin-top:0;align-items:center"><span style="flex:1">No address yet.</span><button class="btn" data-findaddr="${esc(x.id)}">${ico('search', 's')}Find address</button></div>` : ['plan', 'place', 'stay'].includes(x.cat) && !x.addrLocal && isJa() ? `<div class="row between" style="gap:8px"><span class="small muted">No Japanese address for drivers yet.</span><button class="btn plain" data-findaddr="${esc(x.id)}">${ico('search', 's')}Look it up</button></div>` : ''}
     ${x.qr ? `<div class="qrbox" data-qr="${esc(x.qr)}"><div class="spin"></div></div><p class="fine" style="text-align:center">Turn your screen brightness up at the gate.</p>` : ''}
     ${rows.filter(r => r[1]).map(([k, v]) => `<div>${k ? `<div class="small muted">${esc(k)}</div>` : ''}<div style="white-space:pre-wrap">${esc(v)}</div></div>`).join('')}
@@ -574,11 +575,11 @@ function fieldHTML([k, label, type, opt], o, ctxTz) {
 }
 const codeRow = r => `<div class="coderow"><input name="code-l" placeholder="Label" value="${esc(r.l || '')}"><input name="code-c" placeholder="Code" value="${esc(r.c || '')}"><button type="button" class="ib" data-rmcode aria-label="Remove">${ico('x', 's')}</button></div>`;
 let edPreset = null;
-function openEditor(cat, id, preset = {}) {
+function openEditor(cat, id, preset = {}, over) {
   edPreset = id ? null : preset;
-  const o = id ? clone(items.find(i => i.id === id) || {}) : { cat, ...preset };
+  const o = over || (id ? clone(items.find(i => i.id === id) || {}) : { cat, ...preset });
   const fields = CATS[o.cat || cat].fields;
-  openSheet(`${id ? 'Edit' : 'New'} ${CATS[o.cat || cat].one}`, `<form class="fm" id="edform" data-cat="${esc(o.cat || cat)}" data-id="${esc(id || '')}">${fields.map(f => fieldHTML(f, o, itemTz(o))).join('')}
+  openSheet(`${id ? 'Edit' : 'New'} ${CATS[o.cat || cat].one}`, `<form class="fm" id="edform" data-cat="${esc(o.cat || cat)}" data-id="${esc(id || '')}" data-fav="${o.fav ? 1 : ''}"><label>Type<select data-edtype>${TYPES.map(([k, l]) => `<option value="${k}"${k === typeOf({ ...o, cat: o.cat || cat }) ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>${fields.map(f => fieldHTML(f, o, itemTz(o))).join('')}
     ${o.qr ? `<div class="small muted">${ico('qr', 'xs')} QR code attached</div>` : ''}${o.photos && o.photos.length ? `<div class="small muted">${o.photos.length} photo(s) attached</div>` : ''}
     <div class="btns"><button class="btn fill" type="submit">${ico('check', 's')}Save</button><button class="btn" type="button" data-close>Cancel</button></div></form>`);
   pending = pending && pending.forNew ? pending : null;
@@ -1245,7 +1246,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge]';
+const ACT = '[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1369,6 +1370,7 @@ document.addEventListener('focusin', e => { if (e.target.id === 'mq') { mOpen = 
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-open]')) { e.preventDefault(); openDetail(e.target.dataset.open); } });
 document.addEventListener('change', e => {
   const t = e.target;
+  if (t.matches('[data-edtype]')) edRetype(t);
   if (t.matches('[data-plkind]')) t.form.querySelectorAll('[data-plk]').forEach(x => x.hidden = x.dataset.plk !== t.value);
   if (t.matches('[data-importfile]')) { const f = t.files && t.files[0]; if (f) readTripFile(f); t.value = ''; }
   if (t.matches('[data-gopt]')) { store.set('g:' + t.dataset.gopt + 'On', t.checked); gSchedule(500); }
@@ -1396,6 +1398,8 @@ document.addEventListener('submit', async e => {
     const cat = f.dataset.cat, id = f.dataset.id, baseItem = id ? clone(items.find(i => i.id === id) || {}) : { id: uid(), cat };
     const o = readForm(f, CATS[cat].fields, { ...baseItem, id: baseItem.id || uid(), cat });
     if (CATS[cat].fields.some(x => x[2] === 'codes') && !o.codes) delete o.codes;
+    if (cat !== baseItem.cat && id) Object.keys(o).forEach(k => !['id', 'cat', 'qr', 'photos', 'local', 'osm', 'geo', 'src', 'done', 'cal', 'lat', 'lng', 'updated', ...WHEN_KEYS, ...G_LINK].includes(k) && !CATS[cat].fields.some(x => x[0] === k) && delete o[k]);
+    if (cat === 'place') o.fav = !!f.dataset.fav; else delete o.fav;
     if (o.qr === undefined && baseItem.qr) o.qr = baseItem.qr; if (baseItem.photos) o.photos = baseItem.photos; else if (!id && edPreset && edPreset.photos) o.photos = edPreset.photos; if (baseItem.cal) o.cal = baseItem.cal;
     closeSheet(); await saveItem(o);
     if (o.cal && mcp && toCal(o)) calAction('up', o.id);
