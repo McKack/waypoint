@@ -7,7 +7,7 @@ A personal travel app. It started as a Narita T1 arrival guide for a Japan trip 
 ```
 build.py              builds dist/ (the app: index.html + static assets, Capacitor's webDir). `--check` also runs node --check;
                       `--site` also builds public/ (the website: site/ + privacy.html, terms.html, a few icons)
-site/                 the website: index.html (landing page, Pexels photos in site/img, credited in the footer), join.html (invite links
+site/                 the website: index.html (landing page, Pexels photos in site/img, credited in the footer), e.html (a sent entry: shows it, opens ://entry?d=), join.html (invite links
                       join.html#CODE → io.github.mckack.waypoint://join?code= or the download), or.html (OpenRouter sign-in relay),
                       sw.js (kill switch: deletes the retired web app's caches and unregisters itself)
 src/shell.html        page shell: head, icon sprite, header, nav, dialogs, with /*CSS*/ and /*JS*/ slots
@@ -34,8 +34,13 @@ src/share.js          shared trips: trip code (16 chars Crockford base32, 80 bit
 src/google.js         Drive app-data backup, "Waypoint" calendar and task list sync (sign-in: Android only, nGoogleToken)
 src/offline.js        offline map: OMap (MapLibre adapter with NMap's API), wpc:// protocol over Cache Storage 'wp-map' (gzip via
                       CompressionStream), "Save map for offline" in Settings (store `offmap`), used when offline and saved
+src/entry.js          entries in and out: "Send" on an entry = readable text + link e.html#<1 + base64url deflate-raw JSON of E_KEYS> (fragment only);
+                      (+) → Paste text, text shared to the app and ://entry?d= all go to `readText`: Waypoint links → `importSheet` (several → `bulkSheet`,
+                      likely duplicates unticked), map links → `sharedPlace`, anything else → `quickParse` (codes, flight no, address, phone, date) merged
+                      with the model's `extractInfo` into the scan form. "Add to an entry already there" (scan form, shared entry, place card `data-pmerge`,
+                      "Add info" on an entry) → `pickMerge` (ranked by `likeness`) → `mergeSheet` (fill blanks ticked, replacements unticked, codes/notes added)
 src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ added cities, store `dcity:<trip>`), cached `wv:<city>` 7 days
-                      (native.js, trips.js, tap.js, weather.js, map.js, offline.js, discover.js, assist.js, google.js, share.js are inserted by build.py before the `// ============ BOOT ============` marker)
+                      (native.js, trips.js, tap.js, weather.js, map.js, offline.js, discover.js, assist.js, google.js, share.js, entry.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
 vendor/               Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
                       loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)
@@ -123,7 +128,8 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Map engines: Google's native map in the app (NMap); OMap (offline.js) when offline with a saved map; otherwise Leaflet with `wpTiles()` (OpenStreetMap standard tiles; GSI for the jp style). CARTO's online basemaps need a key, so don't use them; OSM tiles must not be prefetched (use OpenFreeMap for offline).
 - Discover (src/discover.js, nav tab; the Narita guide is view `narita`, linked from Discover on Japan trips; old #guide redirects).
 - Directions (`routeTo`, `mRoute`): Transit / Walk / Drive from you (or the current stay). Transit: Transitous (api.transitous.org/api/v5/plan, keyless, CORS, covers Japan; legGeometry polyline precision 6), up to 4 itineraries with coloured legs and steps. Walk/drive: OSRM on routing.openstreetmap.de (profiles routed-foot / routed-car). Leaflet polylines or `NMap.setRoute(segs)`. "Step by step" opens Google Maps. No free keyless traffic data; ODPT train status is keyless only for Toei (JR/Metro need a key).
-- Shared places (Android share sheet, "Add to Waypoint"): MainActivity turns ACTION_SEND text into io.github.mckack.waypoint://share?text=…; `sharedPlace()` reads name/address lines and the link, `AppInfo.resolve` follows maps.app.goo.gl natively (skips EU consent via `continue`, else reads `center=` from the page), `gmapsLL` takes !3d!4d / @lat,lng / q=; then `tapPick` with the name. No coordinates: the name goes into search.
+- Shared files: a PDF or image shared to the app is copied to cacheDir/shared by MainActivity → ://sharefile?path=… → `sharedFile` → `handlePhoto`.
+- Shared places (Android share sheet, "Add to Waypoint"): MainActivity turns ACTION_SEND text into io.github.mckack.waypoint://share?text=…; `readText` sends map links to `sharedPlace()`, which reads name/address lines and the link, `AppInfo.resolve` follows maps.app.goo.gl natively (skips EU consent via `continue`, else reads `center=` from the page), `gmapsLL` takes !3d!4d / @lat,lng / q=; then `tapPick` with the name. No coordinates: the name goes into search.
 - Tapping the map (`tapPick`): a Google POI (app map) is used as is; otherwise the nearest named OSM POI within ~30 px (Nominatim reverse `layer=poi,…`); nothing there closes the open place or drops a pin. Long-press drops a pin.
 - Place photos (`placeImage`, `imgBlock`): OSM extratags image / wikipedia / wikidata (P18), else a Wikipedia geosearch hit within 150 m whose title matches the name (en, then trip language with the local name); free images only, credited, cached in store `pimg` 30 days.
 - As the drawer grows, `panelChrome(h)` sets `html.mside-off` (side buttons fade once they'd reach the search bar) and `html.msearch-off` (search bar slides up once covered). Nav space comes from `navSpace()` (layout size, not position, since the nav hides on scroll).

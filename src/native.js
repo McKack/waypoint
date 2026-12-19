@@ -64,7 +64,9 @@ function nOnAppUrl(cb) {
 // Widgets open an entry with io.github.mckack.waypoint://open?id=… (its details sheet), a tab with ://open?view=money,
 // a stay's driver card with ://open?driver=…, or say a phrase with ://open?say=<phrase index>
 nOnAppUrl(u => {
-  const sh = /^io\.github\.mckack\.waypoint:\/\/share\?(.*)$/.exec(u || ''); if (sh) return sharedPlace(new URLSearchParams(sh[1]).get('text') || '');
+  const sh = /^io\.github\.mckack\.waypoint:\/\/share\?(.*)$/.exec(u || ''); if (sh) return setTimeout(() => readText(new URLSearchParams(sh[1]).get('text') || ''), 300);
+  const sf = /^io\.github\.mckack\.waypoint:\/\/sharefile\?(.*)$/.exec(u || ''); if (sf) return sharedFile(new URLSearchParams(sf[1]));
+  const en = /^io\.github\.mckack\.waypoint:\/\/entry\?d=([01][A-Za-z0-9_-]+)/.exec(u || ''); if (en) return setTimeout(async () => { const it = await entryFrom(en[1]); if (it) importSheet(it); else toast('That shared entry couldn’t be read'); }, 300);
   const jn = /^io\.github\.mckack\.waypoint:\/\/join\?(.*)$/.exec(u || ''); if (jn) { const c = new URLSearchParams(jn[1]).get('code'); if (c) setTimeout(() => joinSheet(c), 300); return; }
   const m = /^io\.github\.mckack\.waypoint:\/\/open\b(.*)$/.exec(u || ''); if (!m) return;
   const q = new URLSearchParams(m[1].replace(/^[^?]*\?/, '')), id = q.get('id'), v = q.get('view'), dr = q.get('driver'), say = q.get('say');

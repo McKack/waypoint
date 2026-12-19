@@ -536,7 +536,8 @@ function detailHTML(x) {
     <div class="btns">
       <button class="btn fill" data-edit="${esc(x.id)}">${ico('edit', 's')}Edit</button>
       ${hasLL(x) ? `<button class="btn" data-mapgo="${esc(x.id)}">${ico('map', 's')}On the map</button>` : ''}
-      <button class="btn" data-addto="${esc(x.id)}">${ico('camera', 's')}Add photo or file</button>
+      <button class="btn" data-addto="${esc(x.id)}">${ico('plus', 's')}Add info</button>
+      <button class="btn" data-eshare="${esc(x.id)}">${ico('share', 's')}Send</button>
       ${x.cat === 'task' ? `<button class="btn" data-done="${esc(x.id)}">${ico('check', 's')}${x.done ? 'Mark open' : 'Mark done'}</button>` : ''}
       ${loc ? `<a class="btn" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(loc)}" target="_blank" rel="noopener">${ico('pin', 's')}Directions</a>` : ''}
       ${hasAddr(x) ? `<button class="btn" data-driver="${esc(x.id)}">${ico('car', 's')}Show driver</button>` : ''}
@@ -887,7 +888,8 @@ function addSheet(targetId) {
   const t = targetId && items.find(i => i.id === targetId);
   openSheet(t ? `Add to “${t.no || t.name}”` : 'Add to your trip', `
     <div class="tiles"><label class="tile">${ico('camera')}<b>Photo</b><small>${NATIVE ? 'Camera or gallery' : 'Ticket, QR code or screenshot'}</small><input type="file" accept="image/*" data-photo data-target="${esc(targetId || '')}" hidden></label>
-    <label class="tile">${ico('doc')}<b>File</b><small>PDF or image, from your files or Drive</small><input type="file" accept="image/*,application/pdf" data-photo data-target="${esc(targetId || '')}" hidden></label></div>
+    <label class="tile">${ico('doc')}<b>File</b><small>PDF or image, from your files or Drive</small><input type="file" accept="image/*,application/pdf" data-photo data-target="${esc(targetId || '')}" hidden></label>
+    <button class="tile wide" data-epaste="${esc(targetId || '')}">${ico('edit')}<b>Paste text</b><small>A confirmation email, an address, or an entry someone sent you</small></button></div>
     ${t ? '' : `<h3 style="margin-top:20px">Or add by hand</h3><div class="list">${Object.entries(CATS).map(([k, c]) => `<button class="li" data-new="${k}"><span class="tone">${ico(c.icon, 's')}</span><span><b>New ${esc(c.one)}</b><span>${esc(c.l)}</span></span>${ico('chev', 's')}</button>`).join('')}</div>`}`);
 }
 async function handlePhoto(file, targetId) {
@@ -895,7 +897,7 @@ async function handlePhoto(file, targetId) {
   let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that file', `<p>${isPdf(file) ? 'That PDF couldn’t be read. Try a screenshot of it.' : 'Waypoint reads photos and PDFs. Try another file, or a screenshot.'}</p>`); }
   pending = { blob, file, url: URL.createObjectURL(blob), target: targetId || '' };
   const pre = `<img class="preview" src="${pending.url}" alt="Your photo">`;
-  if (targetId) return openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px"><button class="choice" data-scan="qr">${ico('qr')}<span><b>The QR code for this entry</b><span>Waypoint reads the code and shows it big at the gate</span></span></button><button class="choice" data-scan="photo">${ico('image')}<span><b>A photo for this entry</b><span>Keep the picture with it</span></span></button></div>`);
+  if (targetId) return openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px"><button class="choice" data-scan="into">${ico('search')}<span><b>Details for this entry</b><span>Read the address, times and codes, then you pick what to add</span></span></button><button class="choice" data-scan="qr">${ico('qr')}<span><b>The QR code for this entry</b><span>Waypoint reads the code and shows it big at the gate</span></span></button><button class="choice" data-scan="photo">${ico('image')}<span><b>A photo for this entry</b><span>Keep the picture with it</span></span></button></div>`);
   openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px">
     <button class="choice" data-scan="receipt">${ico('receipt')}<span><b>A receipt</b><span>Add it to your expenses with the amount it shows</span></span></button>
     <button class="choice" data-scan="new">${ico('ticket')}<span><b>A new ticket or booking</b><span>Read the details and the QR code, then you check them</span></span></button>
@@ -919,16 +921,17 @@ async function attach(mode, id) {
   await saveItem(x, true); toast(mode === 'qr' ? 'QR code added' : 'Photo added'); pending = null; openDetail(id);
 }
 async function scanNew() {
-  openSheet('Reading your photo', `<img class="preview" src="${pending.url}" alt=""><div class="row" style="margin-top:14px"><div class="spin"></div><span>Looking for a QR code and the booking details…</span></div>`);
-  const p0 = pending, text = await docText(p0.file, p0.blob);
-  const [qr, ext] = await Promise.all([decodeQR(p0.blob).catch(() => ''), extractInfo(p0.blob, text)]);
+  openSheet(pending.blob ? 'Reading your photo' : 'Reading the text', `${pending.url ? `<img class="preview" src="${pending.url}" alt="">` : ''}<div class="row" style="margin-top:14px"><div class="spin"></div><span>${pending.blob ? 'Looking for a QR code and the booking details…' : 'Looking for the booking details…'}</span></div>`);
+  const p0 = pending, text = p0.text != null ? p0.text : await docText(p0.file, p0.blob);
+  const [qr, ext] = await Promise.all([p0.blob ? decodeQR(p0.blob).catch(() => '') : '', extractInfo(p0.blob, text)]);
   if (pending !== p0) return;
-  pending.qr = qr; const e = ext && !ext.err ? ext : {}; const f = e.flight || {};
+  pending.qr = qr; const all = mergeFound(ext, quickParse(text)), e = all.err && !all.title && !all.codes.length ? {} : all; const f = e.flight || {};
+  const tg = p0.target && items.find(i => i.id === p0.target);
   const cat = ['flight', 'stay', 'plan', 'place', 'note'].includes(e.category) ? e.category : 'plan';
   const row = (k, label, v, type = 'text') => `<div class="keep"><input type="checkbox" name="keep-${k}"${v ? ' checked' : ''} aria-label="Keep ${esc(label)}"><label>${esc(label)}${type === 'textarea' ? `<textarea name="${k}">${esc(v || '')}</textarea>` : `<input type="${type}" name="${k}" value="${esc(v || '')}">`}</label></div>`;
   const codes = (Array.isArray(e.codes) ? e.codes : []).filter(c => c && c.code);
   openSheet('Check what Waypoint found', `<form class="fm" id="scanform">
-    ${ext && ext.err ? `<div class="warnbox">${ico('alert', 's')}<span>${esc(ext.err)} Fill in what you need.</span></div>` : '<p class="small muted" style="margin:0">Untick anything wrong, fix any text, then save.</p>'}
+    ${ext && ext.err ? `<div class="warnbox">${ico('alert', 's')}<span>${esc(ext.err)}${e.title || (e.codes || []).length ? ' Waypoint filled in what it could spot.' : ''} Fill in what you need.</span></div>` : '<p class="small muted" style="margin:0">Untick anything wrong, fix any text, then save.</p>'}
     <label>Save as<select name="cat">${['plan', 'flight', 'stay', 'place', 'note'].map(c => `<option value="${c}"${c === cat ? ' selected' : ''}>${esc(CATS[c].one[0].toUpperCase() + CATS[c].one.slice(1))}</option>`).join('')}</select></label>
     ${row('title', 'Name', e.title)}
     <div class="two">${row('date', 'Date', e.date, 'date')}${row('time', 'Time', e.time, 'time')}</div>
@@ -938,14 +941,27 @@ async function scanNew() {
     <fieldset data-fl><legend>Flight</legend><div class="two">${row('no', 'Flight number', f.no)}${row('from', 'From', f.from)}</div><div class="two">${row('to', 'To', f.to)}${row('dep', 'Departs (local)', f.dep, 'datetime-local')}</div>${row('arr', 'Arrives (local)', f.arr, 'datetime-local')}</fieldset>
     ${codes.map((c, i) => `<div class="keep"><input type="checkbox" name="keep-code${i}" checked aria-label="Keep code"><label>Code<div class="coderow" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)"><input name="cl${i}" value="${esc(c.label || '')}"><input name="cc${i}" value="${esc(c.code)}"></div></label></div>`).join('')}
     <input type="hidden" name="ncodes" value="${codes.length}">
-    ${qr ? `<div class="keep"><input type="checkbox" name="keep-qr" checked aria-label="Keep QR"><label>QR code found<span class="small muted" style="font-weight:500;word-break:break-all">${esc(qr.length > 90 ? qr.slice(0, 90) + '…' : qr)}</span></label></div>` : '<p class="small muted" style="margin:0">No QR code found in this photo.</p>'}
+    ${qr ? `<div class="keep"><input type="checkbox" name="keep-qr" checked aria-label="Keep QR"><label>QR code found<span class="small muted" style="font-weight:500;word-break:break-all">${esc(qr.length > 90 ? qr.slice(0, 90) + '…' : qr)}</span></label></div>` : p0.blob ? '<p class="small muted" style="margin:0">No QR code found in this photo.</p>' : ''}
+    ${row('tel', 'Phone', e.tel, 'tel')}
     ${row('notes', 'Notes', e.notes, 'textarea')}
-    <div class="keep"><input type="checkbox" name="keep-photo" checked aria-label="Keep photo"><label>Keep the photo with it<img class="preview" src="${pending.url}" alt="" style="max-height:140px"></label></div>
-    <div class="btns"><button class="btn fill" type="submit">${ico('check', 's')}Save</button><button class="btn" type="button" data-close>Cancel</button></div></form>`);
+    ${p0.blob ? `<div class="keep"><input type="checkbox" name="keep-photo" checked aria-label="Keep photo"><label>Keep the photo with it<img class="preview" src="${pending.url}" alt="" style="max-height:140px"></label></div>` : ''}
+    <div class="btns">${tg ? `<button class="btn fill" type="submit">${ico('check', 's')}Add to “${esc(tg.no || tg.name)}”</button>` : `<button class="btn fill" type="submit">${ico('check', 's')}Save as new</button><button class="btn" type="button" data-scanmerge>${ico('edit', 's')}Add to an entry already there</button>`}<button class="btn plain" type="button" data-close>Cancel</button></div></form>`);
   const sync = () => { const fl = $('#scanform [data-fl]'); if (fl) fl.hidden = $('#scanform [name=cat]').value !== 'flight'; };
   $('#scanform [name=cat]').addEventListener('change', sync); sync();
 }
 async function saveScan(form) {
+  if (pending && pending.target) return scanToMerge();
+  const it = scanItem(form), fd = new FormData(form);
+  openSheet('Saving', '<div class="row"><div class="spin"></div><span>Saving…</span></div>');
+  if (fd.get('keep-photo') && pending.blob) { const ph = await uploadPhoto(pending.blob); if (ph) it.photos = [ph]; }
+  await saveItem(it, true); toast('Added to your trip'); pending = null; openDetail(it.id);
+}
+function scanToMerge() {
+  const f = $('#scanform'); if (!f || !pending) return;
+  incoming = { it: scanItem(f), photo: new FormData(f).get('keep-photo') && pending.blob };
+  if (pending.target) mergeSheet(pending.target); else pickMerge();
+}
+function scanItem(form) {
   const fd = new FormData(form), k = n => fd.get('keep-' + n) ? String(fd.get(n) || '').trim() : '';
   const cat = fd.get('cat'), it = { id: uid(), cat };
   const codes = []; for (let i = 0; i < +fd.get('ncodes'); i++) if (fd.get('keep-code' + i) && String(fd.get('cc' + i)).trim()) codes.push({ l: String(fd.get('cl' + i) || '').trim(), c: String(fd.get('cc' + i)).trim() });
@@ -955,12 +971,12 @@ async function saveScan(form) {
   if (cat === 'flight') { Object.assign(it, { no: k('no').toUpperCase(), from: k('from').toUpperCase(), to: k('to').toUpperCase() }); const d = k('dep'), a = k('arr'); if (d) it.dep = wallToIso(d, AP(it.from).tz); if (a) it.arr = wallToIso(a, AP(it.to).tz); if (notes) it.note = notes; }
   else if (cat === 'stay') { Object.assign(it, { name: title || place || 'Stay', addr: addr || place }); if (date) it.in = wallToIso(date + 'T' + (time || '15:00'), trip.tz); const ed = k('endDate'); if (ed) it.out = wallToIso(ed + 'T' + (k('endTime') || '11:00'), trip.tz); if (!time) it.datesOnly = true; if (notes) it.note = notes; }
   else if (cat === 'plan') { Object.assign(it, { name: title || place || 'Ticket' }); if (date) it.date = date; if (time) it.time = time; if (place || addr) it.place = place || addr; if (pr) it.price = +pr; if (notes) it.note = notes; }
-  else if (cat === 'place') { Object.assign(it, { name: title || place || 'Place', area: addr || place }); if (notes) it.why = notes; if (pr) it.price = +pr; }
+  else if (cat === 'place') { Object.assign(it, { name: title || place || 'Place', area: place && place !== title ? place : '' }); if (notes) it.why = notes; if (pr) it.price = +pr; }
   else { Object.assign(it, { name: title || 'Note', text: [notes, place, addr].filter(Boolean).join('\n') }); }
+  const tel = k('tel'); if (tel) { const nk = cat === 'place' ? 'why' : cat === 'note' ? 'text' : 'note'; if (cat === 'stay') it.tel = tel; else it[nk] = [it[nk], 'Phone: ' + tel].filter(Boolean).join('\n'); }
+  if (addr && cat === 'stay') it.addr = addr; if (addr && cat === 'place') it.addr = addr;
   Object.keys(it).forEach(x => (it[x] === '' || it[x] == null) && delete it[x]);
-  openSheet('Saving', '<div class="row"><div class="spin"></div><span>Saving…</span></div>');
-  if (fd.get('keep-photo')) { const ph = await uploadPhoto(pending.blob); if (ph) it.photos = [ph]; }
-  await saveItem(it, true); toast('Added to your trip'); pending = null; openDetail(it.id);
+  return it;
 }
 
 // ============ ADDRESS LOOKUP (Claude + optional web search connector) ============
@@ -1222,7 +1238,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick]';
+const ACT = '[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1284,7 +1300,7 @@ document.addEventListener('click', async e => {
   else if (d.calup) calAction('up', d.calup);
   else if (d.caldel) calAction('del', d.caldel);
   else if (d.import) importEvent(d.import);
-  else if (d.scan) { if (!pending) return; if (d.scan === 'new') scanNew(); else if (d.scan === 'receipt') scanReceipt(); else if (d.scan === 'note') { pending.forNew = true; const ph = await uploadPhoto(pending.blob); const it = { id: uid(), cat: 'note', name: 'Photo ' + labelYmd(ymd(Date.now(), trip.tz)) }; if (ph) it.photos = [ph]; await saveItem(it, true); openEditor('note', it.id); } else if (pending.target) attach(d.scan, pending.target); else pickEntry(d.scan); }
+  else if (d.scan) { if (!pending) return; if (d.scan === 'new' || d.scan === 'into') scanNew(); else if (d.scan === 'receipt') scanReceipt(); else if (d.scan === 'note') { pending.forNew = true; const ph = await uploadPhoto(pending.blob); const it = { id: uid(), cat: 'note', name: 'Photo ' + labelYmd(ymd(Date.now(), trip.tz)) }; if (ph) it.photos = [ph]; await saveItem(it, true); openEditor('note', it.id); } else if (pending.target) attach(d.scan, pending.target); else pickEntry(d.scan); }
   else if (d.pick) attach(d.mode, d.pick);
   else if (d.addcode != null) t.previousElementSibling.insertAdjacentHTML('beforeend', codeRow({}));
   else if (d.rmcode != null) t.closest('.coderow').remove();
@@ -1311,6 +1327,7 @@ document.addEventListener('click', async e => {
   else if (d.fcnext != null) { clearTimeout(fcAuto); fcLast = fcCur; fcNext(); render(true); }
   else if (d.fcsay != null) speak(DECKS[deck].cards[fcCur].kana);
   else if (d.fcpick) { fcCur = +d.fcpick; fcSetOpts(); fcMode = 'cards'; store.set('fcMode', fcMode); render(true); scrollTo(0, 0); }
+  else if (entryAct(d)) {}
   else if (d.restore != null) confirmBox('Remove all entries and reset trip settings? Save a trip file first if you might want them back.', 'Clear', 'data-restoreok');
   else if (d.export != null) exportTrip();
   else if (d.mfilter) setFilter(d.mfilter);
@@ -1378,6 +1395,10 @@ document.addEventListener('submit', async e => {
   }
   if (f.id === 'pform') { const p = readForm(f, PERSON_FIELDS, { id: f.dataset.id }); closeSheet(); await savePerson(p); }
   if (f.id === 'scanform') saveScan(f);
+  if (f.id === 'pasteform') readText(new FormData(f).get('t'), f.dataset.target);
+  if (f.id === 'mergeform') saveMerge(f);
+  if (f.id === 'eimpform') saveImport(f);
+  if (f.id === 'bulkform') saveBulk(f);
   if (f.id === 'addrform') saveAddress(f);
   if (f.id === 'plform') savePlace(f);
   if (f.id === 'tripnew') createTrip(f);

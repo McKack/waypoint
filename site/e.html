@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>A trip entry from Waypoint</title>
+<!-- A shared entry: …/waypoint/e.html#<1 + base64url deflate-raw JSON>. Shows it here and opens it in the app
+     (io.github.mckack.waypoint://entry?d=…). The entry stays in the address's # part, so it never reaches the web server. -->
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; color: #f4f2fb; background: #0f0f18 url(img/kyoto.webp) center/cover; }
+  body::before { content: ""; position: fixed; inset: 0; background: rgb(15 15 24 / .78); }
+  main { position: relative; max-width: 360px; padding: 28px; text-align: center; }
+  img { border-radius: 22px; }
+  h1 { font-size: 24px; margin: 16px 0 8px; }
+  p { color: #c6c2dc; line-height: 1.45; }
+  .code { font: 600 22px/1 ui-monospace, monospace; letter-spacing: .06em; padding: 14px; border-radius: 14px; background: rgb(255 255 255 / .08); margin: 18px 0; user-select: all; }
+  a.btn { display: block; margin-top: 12px; padding: 15px; border-radius: 999px; background: #8f93ff; color: #0f0f18; font-weight: 650; text-decoration: none; }
+  a.btn.alt { background: rgb(255 255 255 / .1); color: #f4f2fb; }
+  .card { text-align: left; white-space: pre-wrap; line-height: 1.5; padding: 16px; border-radius: 16px; background: rgb(255 255 255 / .08); margin: 18px 0; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main>
+  <img src="icons/icon-192.png" alt="" width="72" height="72">
+  <h1>A trip entry for you</h1>
+  <div class="card" id="c">Reading it…</div>
+  <a class="btn" id="go" href="#">Add it in Waypoint</a>
+  <a class="btn alt" href="https://github.com/McKack/waypoint/releases/download/android/waypoint.apk">Get the app for Android</a>
+  <p style="font-size:14px">Already have it? Copy the whole message, then in Waypoint tap + and Paste text.</p>
+</main>
+<script>
+  const d = location.hash.slice(1).replace(/[^0-9A-Za-z_-]/g, ''), c = document.getElementById('c'), go = document.getElementById('go');
+  const bytes = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0));
+  async function read() {
+    if (d[0] === '0') return JSON.parse(new TextDecoder().decode(bytes(d.slice(1))));
+    const st = new Blob([bytes(d.slice(1))]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return JSON.parse(await new Response(st).text());
+  }
+  const when = v => { try { return new Date(v).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return v; } };
+  read().then(o => {
+    const L = [o.cat === 'flight' ? [o.no, o.from && o.to ? o.from + ' → ' + o.to : ''].filter(Boolean).join(' · ') : o.name, o.local,
+      o.dep && 'Departs ' + when(o.dep), o.arr && 'Arrives ' + when(o.arr), o.in && 'Check-in ' + when(o.in), o.out && 'Check-out ' + when(o.out),
+      o.date && o.date + (o.time ? ', ' + o.time : ''), o.addr || o.place || o.area, o.addrLocal, o.tel && 'Phone: ' + o.tel,
+      ...(o.codes || []).map(x => (x.l || 'Code') + ': ' + x.c), o.why, o.text, o.note];
+    c.textContent = L.filter(Boolean).join('\n');
+    go.href = /Android/i.test(navigator.userAgent)
+      ? 'intent://entry?d=' + d + '#Intent;scheme=io.github.mckack.waypoint;package=io.github.mckack.waypoint;S.browser_fallback_url=' + encodeURIComponent('https://github.com/McKack/waypoint/releases/download/android/waypoint.apk') + ';end'
+      : 'io.github.mckack.waypoint://entry?d=' + d;
+  }).catch(() => { c.textContent = 'This link is missing part of the entry. Ask for it again.'; go.remove(); });
+</script>
+</body>
+</html>

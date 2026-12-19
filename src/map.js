@@ -739,7 +739,7 @@ function placeCardHTML(pl) {
     </div>
     ${mRoute && mRoute.to === pl ? routeHTML(pl) : ''}
     ${it ? codeChips(it.codes) : ''}
-    <div class="btns" style="margin-top:0">${it ? `${tripList().length > 1 ? `<button class="btn plain" data-padd>${ico('plus', 's')}Add to another trip</button>` : ''}${it.geo !== 'auto' && it.geo !== 'approx' ? `<button class="btn plain" data-pmove>${ico('pin', 's')}Move the pin</button>` : ''}` : ''}<a class="btn plain" href="${esc(gmapsUrl(pl))}" target="_blank" rel="noopener">${ico('ext', 's')}Google Maps</a>${pl.osm ? `<a class="btn plain" href="https://www.openstreetmap.org/${osmPath(pl.osm)}" target="_blank" rel="noopener">${ico('ext', 's')}OpenStreetMap</a>` : ''}</div>
+    <div class="btns" style="margin-top:0">${it ? `${tripList().length > 1 ? `<button class="btn plain" data-padd>${ico('plus', 's')}Add to another trip</button>` : ''}${it.geo !== 'auto' && it.geo !== 'approx' ? `<button class="btn plain" data-pmove>${ico('pin', 's')}Move the pin</button>` : ''}` : items.length ? `<button class="btn plain" data-pmerge>${ico('edit', 's')}Add to an entry</button>` : ''}<a class="btn plain" href="${esc(gmapsUrl(pl))}" target="_blank" rel="noopener">${ico('ext', 's')}Google Maps</a>${pl.osm ? `<a class="btn plain" href="https://www.openstreetmap.org/${osmPath(pl.osm)}" target="_blank" rel="noopener">${ico('ext', 's')}OpenStreetMap</a>` : ''}</div>
   </div>`;
 }
 // ---- directions, drawn on the map. Walking and driving: OSRM on the FOSSGIS servers (free, no key, OSM data).

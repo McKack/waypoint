@@ -1,0 +1,253 @@
+// ============ ENTRIES IN AND OUT: share one entry as readable text, paste or share text in, merge into an entry ============
+// An entry is sent as plain lines anyone can read, followed by a link (e.html on the website) that carries the entry itself:
+// JSON, deflated and base64url'd, after the # so it never reaches the web server. Waypoint spots that link in anything
+// pasted or shared to it. Anything else pasted or shared is read (simple patterns here, then the Travel Agent's model when
+// it is set up) into the "Check what Waypoint found" form, which can save a new entry or fill in one that is already there.
+const E_BASE = 'https://mckack.github.io/waypoint/e.html#';
+const E_KEYS = ['cat', 'name', 'no', 'by', 'from', 'to', 'dep', 'arr', 'fromT', 'toT', 'fromTz', 'toTz', 'local', 'addr', 'addrLocal', 'near', 'tel', 'in', 'out', 'datesOnly',
+  'date', 'time', 'place', 'area', 'why', 'when', 'price', 'amount', 'cur', 'kind', 'due', 'text', 'note', 'codes', 'qr', 'lat', 'lng', 'osm', 'tz', 'status', 'tag'];
+const E_ICON = { flight: '✈️', stay: '🏨', plan: '🎫', place: '📍', task: '✅', note: '📝', expense: '💳' };
+const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+async function squeeze(str, how) {
+  const st = new Blob([str]).stream().pipeThrough(how === 'in' ? new CompressionStream('deflate-raw') : new DecompressionStream('deflate-raw'));
+  return new Uint8Array(await new Response(st).arrayBuffer());
+}
+async function entryLink(x) {
+  const o = {}; E_KEYS.forEach(k => { if (x[k] != null && x[k] !== '' && !(Array.isArray(x[k]) && !x[k].length)) o[k] = x[k]; });
+  const json = JSON.stringify(o);
+  try { return E_BASE + '1' + b64u(await squeeze(json, 'in')); } catch { return E_BASE + '0' + b64u(new TextEncoder().encode(json)); }
+}
+async function entryFrom(data) {
+  data = String(data || '').trim();
+  try {
+    const raw = data[0] === '1' ? new TextDecoder().decode(await squeeze(unb64u(data.slice(1)), 'out')) : data[0] === '0' ? new TextDecoder().decode(unb64u(data.slice(1))) : '';
+    const o = JSON.parse(raw); if (!o || !CATS[o.cat]) return null;
+    const it = {}; E_KEYS.forEach(k => { if (o[k] != null) it[k] = o[k]; });
+    if (it.codes && !Array.isArray(it.codes)) delete it.codes;
+    return it;
+  } catch { return null; }
+}
+// Any text with a Waypoint entry link (the website link or the app's own ://entry?d=)
+async function entryInText(t) {
+  const m = /waypoint\/e\.html#([01][A-Za-z0-9_-]+)/.exec(t || '') || /mckack\.waypoint:\/\/entry\?d=([01][A-Za-z0-9_-]+)/.exec(t || '');
+  return m ? entryFrom(m[1]) : null;
+}
+// The readable part
+function whenLines(x) {
+  const d = (iso, tz) => iso ? `${fmt(new Date(iso), tz, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}, ${hm(new Date(iso), tz)}` : '';
+  if (x.cat === 'flight') { const a = AP(x.from, x.fromTz), b = AP(x.to, x.toTz); return [x.dep && `Departs ${d(x.dep, a.tz)} (${a.city} time)${x.fromT ? `, terminal ${x.fromT}` : ''}`, x.arr && `Arrives ${d(x.arr, b.tz)} (${b.city} time)${x.toT ? `, terminal ${x.toT}` : ''}`]; }
+  if (x.cat === 'stay') { const tz = itemTz(x), dd = iso => x.datesOnly ? fmt(new Date(iso), tz, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) : d(iso, tz); return [x.in && `Check-in ${dd(x.in)}`, x.out && `Check-out ${dd(x.out)}`]; }
+  if (x.date) return [labelYmd(x.date) + (x.time ? ', ' + x.time : '')];
+  if (x.due) return ['Due ' + labelYmd(x.due)];
+  return [];
+}
+function entryText(x, link) {
+  const title = x.cat === 'flight' ? [x.no, x.from && x.to ? `${x.from} → ${x.to}` : ''].filter(Boolean).join(' · ') : (x.name || CATS[x.cat].one);
+  const lines = [`${E_ICON[x.cat] || '•'} ${title}`, x.cat === 'flight' && x.by, x.local && x.local !== x.name && x.local, ...whenLines(x),
+    x.addr || x.place || x.area, x.addrLocal, x.near && `Nearest station: ${x.near}`, x.tel && `Phone: ${x.tel}`,
+    x.cat === 'expense' && x.amount != null && `Amount: ${x.amount} ${x.cur || trip.cur}`, x.price && `Price: ${x.price} ${trip.cur}`,
+    ...(x.codes || []).map(c => `${c.l || 'Code'}: ${c.c}`), x.status === 'cancelled' && 'Cancelled',
+    x.why, x.text, x.note, Number.isFinite(+x.lat) && x.lat != null && `Map: https://maps.google.com/?q=${(+x.lat).toFixed(6)},${(+x.lng).toFixed(6)}`];
+  return lines.filter(Boolean).join('\n') + (link ? `\n\nOpen in Waypoint: ${link}` : '');
+}
+async function shareEntry(id) {
+  const x = items.find(i => i.id === id); if (!x) return;
+  const text = entryText(x, await entryLink(x)), title = x.no || x.name || CATS[x.cat].one;
+  try {
+    if (NATIVE) await NP.share.share({ title, text, dialogTitle: 'Send this entry' });
+    else if (navigator.share) await navigator.share({ title, text });
+    else { await navigator.clipboard.writeText(text); toast('Copied. Paste it in any message.'); }
+  } catch (e) { if (!/cancel|abort/i.test(String(e && (e.message || e.name)))) { try { await navigator.clipboard.writeText(text); toast('Copied. Paste it in any message.'); } catch { toast('Couldn’t share it'); } } }
+}
+
+// ---- text in: the (+) "Paste" tile, text shared from another app, or "Add info" on an entry
+function pasteSheet(targetId) {
+  const t = targetId && items.find(i => i.id === targetId);
+  openSheet(t ? `Add info to “${t.no || t.name}”` : 'Paste text', `<form class="fm" id="pasteform" data-target="${esc(targetId || '')}">
+    <p class="small muted" style="margin:0">A confirmation email, a booking page, an address, or an entry someone sent you from Waypoint.</p>
+    <textarea name="t" rows="8" placeholder="Paste here" required></textarea>
+    <div class="btns"><button class="btn fill" type="submit">${ico('search', 's')}Read it</button><button class="btn" type="button" data-epastecb>${ico('doc', 's')}Paste from clipboard</button></div></form>`);
+}
+const mapsText = t => t.length < 600 && /(maps\.app\.goo\.gl|goo\.gl\/maps|google\.[a-z.]+\/maps|maps\.google\.|openstreetmap\.org|maps\.apple\.com)/i.test(t);
+async function readText(text, targetId) {
+  text = String(text || '').trim(); if (!text) return;
+  const many = [...text.matchAll(/(?:waypoint\/e\.html#|mckack\.waypoint:\/\/entry\?d=)([01][A-Za-z0-9_-]+)/g)];
+  if (many.length > 1 && !targetId) return bulkSheet((await Promise.all(many.map(m => entryFrom(m[1])))).filter(Boolean));
+  const e = await entryInText(text); if (e) return importSheet(e, targetId);
+  if (!targetId && mapsText(text)) { closeSheet(); return sharedPlace(text); }
+  pending = { text, target: targetId || '' }; scanNew();
+}
+// Patterns that need no model: booking references, flight numbers, addresses, phone numbers, dates, the first line as a name
+const MONTHS = 'jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec';
+function quickParse(t) {
+  t = String(t || ''); const o = { codes: [] }, seen = new Set(), lines = t.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const stop = /^(NUMBER|CONFIRMED|CONFIRMATION|DETAILS|BOOKING|REFERENCE|STATUS|TICKET|ORDER|VOUCHER|PENDING|CODE)$/;
+  for (const m of t.matchAll(/\b(booking|confirmation|reservation|reference|order|ticket|voucher|pnr|record locator|e-?ticket|pin)\s*(?:number|no\.?|nr\.?|code|ref(?:erence)?|id|#)?\s*[:#]?\s*([A-Z0-9][A-Z0-9-]{4,24})\b/gi)) {
+    const c = m[2]; if (c !== c.toUpperCase() || stop.test(c) || seen.has(c) || !(/\d/.test(c) || c.length <= 8)) continue;
+    seen.add(c); o.codes.push({ label: m[1].replace(/^./, s => s.toUpperCase()), code: c });
+  }
+  const fl = /\bflight\s*(?:no\.?|number)?\s*:?\s*([A-Z0-9]{2})\s?(\d{1,4})\b/i.exec(t); if (fl) { o.flight = { no: (fl[1] + ' ' + fl[2]).toUpperCase() }; o.category = 'flight'; }
+  const ad = /(?:^|\n)\s*(?:address|adresse|dirección|indirizzo|住所)\s*[:：]?\s*(.+)/i.exec(t) || /(〒\s?\d{3}-?\d{4}.*)/.exec(t);
+  if (ad) o.address = ad[1].trim().slice(0, 200);
+  const tel = /(?:tel|phone|telephone|電話)\.?\s*[:：]?\s*(\+?[\d][\d ()-]{6,})/i.exec(t); if (tel) o.tel = tel[1].trim();
+  const iso = /\b(20\d\d)-(\d\d)-(\d\d)\b/.exec(t), wd = new RegExp(`\\b(\\d{1,2})\\.?\\s+(${MONTHS})[a-z]*\\.?,?\\s+(20\\d\\d)\\b|\\b(${MONTHS})[a-z]*\\.?\\s+(\\d{1,2}),?\\s+(20\\d\\d)\\b`, 'i').exec(t);
+  const mi = s => MONTHS.split('|').indexOf(s.slice(0, 3).toLowerCase()) + 1, p2 = n => String(n).padStart(2, '0');
+  if (iso) o.date = `${iso[1]}-${iso[2]}-${iso[3]}`; else if (wd) o.date = wd[1] ? `${wd[3]}-${p2(mi(wd[2]))}-${p2(wd[1])}` : `${wd[6]}-${p2(mi(wd[4]))}-${p2(wd[5])}`;
+  const tm = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(t); if (tm && o.date) o.time = p2(tm[1]) + ':' + tm[2];
+  const first = lines.find(l => !/https?:\/\//.test(l) && l.length >= 3 && !/\b(confirm|thank|receipt|your (booking|order|reservation|trip)|booking (details|summary)|e-?ticket|itinerary)\b/i.test(l) && !/^[^:]{2,24}:/.test(l)); if (first && first.length <= 80) o.title = first.replace(/^(re|fwd?):\s*/i, '');
+  const url = /https?:\/\/[^\s<>"]+/.exec(t); if (url) o.notes = url[0];
+  return o;
+}
+// The model's answer, with gaps filled from the patterns (and every code either of them found)
+function mergeFound(ai, q) {
+  const e = ai && !ai.err ? { ...ai } : {}; if (ai && ai.err) e.err = ai.err;
+  for (const k of ['title', 'date', 'time', 'address', 'category']) if (!e[k] && q[k]) e[k] = q[k];
+  if (q.flight && !(e.flight && e.flight.no)) e.flight = { ...(e.flight || {}), ...q.flight };
+  const have = new Set((e.codes || []).map(c => c && String(c.code).replace(/\s/g, '')));
+  e.codes = [...(e.codes || []), ...q.codes.filter(c => !have.has(c.code))];
+  if (q.tel) e.tel = e.tel || q.tel;
+  if (q.notes && !String(e.notes || '').includes(q.notes)) e.notes = [e.notes, q.notes].filter(Boolean).join('\n');
+  return e;
+}
+
+// ---- an entry someone sent: add it to a trip, or fill in an entry that's already there
+let incoming = null;
+function importSheet(it, targetId) {
+  incoming = { it: { ...it, id: uid() } };
+  if (targetId) return mergeSheet(targetId);
+  const c = CATS[it.cat], trips = tripList();
+  openSheet(`Shared ${c.one}`, `<form class="fm" id="eimpform">
+    <div class="card" style="white-space:pre-wrap;margin:0">${esc(entryText(it))}</div>
+    ${it.qr ? `<div class="small muted">${ico('qr', 'xs')} With its QR code</div>` : ''}
+    ${trips.length > 1 ? `<label>Trip<select name="trip">${trips.map(t => `<option value="${esc(t.id)}"${t.current ? ' selected' : ''}>${esc(t.name)}${t.current ? ' (open now)' : ''}</option>`).join('')}</select></label>` : ''}
+    <div class="btns"><button class="btn fill" type="submit">${ico('plus', 's')}Add to trip</button><button class="btn" type="button" data-emerge>${ico('edit', 's')}Add to an entry already there</button></div></form>`);
+}
+// Several entries at once (a whole list pasted in): tick which to add; ones that look like an entry already there start unticked
+let bulk = [];
+function bulkSheet(list) {
+  bulk = list.map(it => { const best = items.map(x => ({ x, s: likeness(x, it) })).sort((a, b) => b.s - a.s)[0]; return { it: { ...it, id: uid() }, dup: best && best.s >= 14 ? best.x : null }; });
+  if (!bulk.length) return toast('Those shared entries couldn’t be read');
+  openSheet(`${bulk.length} shared entries`, `<form class="fm" id="bulkform">
+    <p class="small muted" style="margin:0">Untick anything you don’t want. Ones that look like they’re already in the trip start unticked: open those afterwards with Add info.</p>
+    ${bulk.map((b, i) => `<label class="mrow"><input type="checkbox" name="b" value="${i}"${b.dup ? '' : ' checked'}><span><b>${E_ICON[b.it.cat] || ''} ${esc(b.it.no || b.it.name || CATS[b.it.cat].one)}</b><span>${esc([...whenLines(b.it)].filter(Boolean)[0] || CATS[b.it.cat].one)}${b.dup ? ` · looks like “${esc(b.dup.no || b.dup.name)}”` : ''}</span></span></label>`).join('')}
+    <div class="btns"><button class="btn fill" type="submit">${ico('plus', 's')}Add to trip</button><button class="btn" type="button" data-close>Cancel</button></div></form>`);
+}
+async function saveBulk(f) {
+  const pick = new FormData(f).getAll('b').map(Number); closeSheet();
+  for (const i of pick) if (bulk[i]) { const it = clean(bulk[i].it); it.updated = Date.now(); const j = items.findIndex(x => x.id === it.id); j >= 0 ? items[j] = it : items.push(it); }
+  store.set('items', items); render(true); if (db) for (const i of pick) if (bulk[i]) try { await db.doc(`${base()}/items/${bulk[i].it.id}`).set(strip(bulk[i].it)); } catch {}
+  toast(`Added ${pick.length} ${pick.length === 1 ? 'entry' : 'entries'}`); bulk = [];
+}
+async function saveImport(f) {
+  if (!incoming) return; const tid = String(new FormData(f).get('trip') || trip.id), it = clean({ ...incoming.it });
+  closeSheet(); await addToTrip(tid, it); incoming = null;
+  toast(tid === trip.id ? 'Added to your trip' : `Added to ${(tripById(tid) || {}).name || 'the trip'}`);
+  if (tid === trip.id) openDetail(it.id);
+}
+
+// ---- merge: pick the entry (best guesses first), then choose which details to take
+const wordSet = s => new Set(String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2));
+const dayOf = x => x.date || x.due || (x.dep && ymd(new Date(x.dep), AP(x.from, x.fromTz).tz)) || (x.in && ymd(new Date(x.in), itemTz(x))) || '';
+function likeness(x, inc) {
+  let s = x.cat === inc.cat ? 3 : 0;
+  const a = wordSet([x.name, x.no, x.local, x.addr, x.place].join(' ')), b = wordSet([inc.name, inc.no, inc.local, inc.addr, inc.place].join(' '));
+  if (a.size && b.size) { let n = 0; b.forEach(w => a.has(w) && n++); s += 8 * n / Math.min(a.size, b.size); }
+  const cs = new Set((x.codes || []).map(c => c.c)); if ((inc.codes || []).some(c => cs.has(c.c))) s += 10;
+  if (inc.no && x.no && inc.no.replace(/\s/g, '') === x.no.replace(/\s/g, '')) s += 10;
+  const d = dayOf(inc); if (d && d === dayOf(x)) s += 4;
+  if (hasLL(x) && Number.isFinite(+inc.lat) && inc.lat != null && distM({ lat: +x.lat, lng: +x.lng }, { lat: +inc.lat, lng: +inc.lng }) < 250) s += 6;
+  return s;
+}
+function pickMerge() {
+  if (!incoming) return; const inc = incoming.it;
+  const list = items.filter(x => x.cat !== 'expense').map(x => ({ x, s: likeness(x, inc) })).sort((a, b) => b.s - a.s);
+  const top = list.filter(r => r.s >= 4).slice(0, 4), rest = list.filter(r => !top.includes(r));
+  const row = ({ x }) => `<button class="li" data-emergeto="${esc(x.id)}"><span class="tone">${ico(CATS[x.cat].icon, 's')}</span><span><b>${esc(x.no || x.name || CATS[x.cat].one)}</b><span>${esc([CATS[x.cat].one, dayOf(x) && labelYmd(dayOf(x))].filter(Boolean).join(' · '))}</span></span>${ico('chev', 's')}</button>`;
+  openSheet('Add to which entry?', `${top.length ? `<h3 style="margin-top:0">Likely matches</h3><div class="list">${top.map(row).join('')}</div><h3>Everything else</h3>` : ''}<div class="list">${rest.map(row).join('') || '<p class="muted">No entries yet.</p>'}</div>`);
+}
+// The shared details in the words of the target's kind of entry
+function adapt(inc, cat) {
+  const o = {}, put = (k, v) => { if (v != null && v !== '' && !(Array.isArray(v) && !v.length)) o[k] = v; };
+  const addr = inc.addr || inc.place || (inc.cat === 'place' ? inc.area : '');
+  put(cat === 'plan' ? 'place' : cat === 'stay' || cat === 'place' ? 'addr' : '', addr); delete o[''];
+  if (['plan', 'stay', 'place'].includes(cat)) ['addrLocal', 'near'].forEach(k => put(k, inc[k]));
+  if (['stay', 'place'].includes(cat)) put('local', inc.local);
+  if (cat === 'stay') put('tel', inc.tel);
+  put('qr', inc.qr);
+  if (cat === 'plan' || cat === 'place') put('price', inc.price);
+  if (cat === 'plan') { put('date', inc.date || (inc.in && ymd(new Date(inc.in), itemTz(inc)))); put('time', inc.time); }
+  if (cat === 'stay') { put('in', inc.in); put('out', inc.out); if (inc.in) put('datesOnly', inc.datesOnly); }
+  if (cat === 'flight') ['no', 'by', 'from', 'to', 'dep', 'arr', 'fromT', 'toT', 'fromTz', 'toTz'].forEach(k => put(k, inc[k]));
+  if (cat === 'task') put('due', inc.due || inc.date);
+  if (['flight', 'stay', 'plan'].includes(cat)) put('codes', inc.codes);
+  else if (inc.codes && inc.codes.length) put('_codesNote', inc.codes.map(c => `${c.l || 'Code'}: ${c.c}`).join('\n'));
+  const note = [inc.note, inc.why, inc.text, o._codesNote, cat !== 'stay' && inc.tel && `Phone: ${inc.tel}`].filter(Boolean).join('\n'); delete o._codesNote;
+  put(cat === 'place' ? 'why' : cat === 'note' ? 'text' : 'note', note);
+  if (inc.lat != null && Number.isFinite(+inc.lat) && cat !== 'flight') { o.lat = +inc.lat; o.lng = +inc.lng; if (inc.osm) o.osm = inc.osm; }
+  if (incoming && incoming.photo) o._photo = true;
+  return o;
+}
+const LABEL = { place: 'Place or address', addr: 'Address', local: 'Name in local script', addrLocal: 'Address in local script', near: 'Nearest station', tel: 'Phone', qr: 'QR code',
+  price: 'Price', date: 'Date', time: 'Time', in: 'Check-in', out: 'Check-out', no: 'Flight number', by: 'Airline', from: 'From', to: 'To', dep: 'Departure', arr: 'Arrival',
+  fromT: 'Departure terminal', toT: 'Arrival terminal', due: 'Due', note: 'Note', why: 'Why go', text: 'Text' };
+const shortV = (k, v, x) => k === 'qr' ? 'a QR code' : ['in', 'out', 'dep', 'arr'].includes(k) ? isoToWall(v, k === 'dep' ? AP(x.from, x.fromTz).tz : k === 'arr' ? AP(x.to, x.toTz).tz : itemTz(x)).replace('T', ' ') : String(v).length > 70 ? String(v).slice(0, 70) + '…' : String(v);
+function mergeSheet(id) {
+  const x = items.find(i => i.id === id); if (!x || !incoming) return;
+  const a = adapt(incoming.it, x.cat), rows = [];
+  for (const [k, v] of Object.entries(a)) {
+    if (['lat', 'lng', 'osm', 'datesOnly', 'fromTz', 'toTz', '_photo'].includes(k)) continue;
+    if (k === 'codes') { const have = new Set((x.codes || []).map(c => c.c.replace(/\s/g, ''))), add = v.filter(c => c.c && !have.has(c.c.replace(/\s/g, ''))); if (add.length) rows.push([k, true, `Add ${add.length === 1 ? 'code' : 'codes'}`, add.map(c => (c.l ? c.l + ' ' : '') + c.c).join(', ')]); continue; }
+    if (['note', 'why', 'text'].includes(k)) { if (!String(x[k] || '').includes(v)) rows.push([k, true, x[k] ? `Add to ${LABEL[k].toLowerCase()}` : LABEL[k], shortV(k, v, x)]); continue; }
+    if (x[k] == null || x[k] === '') rows.push([k, true, LABEL[k] || k, shortV(k, v, { ...x, ...a })]);
+    else if (String(x[k]) !== String(v)) rows.push([k, false, `Replace ${(LABEL[k] || k).toLowerCase()}`, `${shortV(k, x[k], x)} → ${shortV(k, v, { ...x, ...a })}`]);
+  }
+  if (a.lat != null) { const has = hasLL(x); if (!has || distM({ lat: +x.lat, lng: +x.lng }, { lat: a.lat, lng: a.lng }) > 30) rows.push(['ll', !has, has ? 'Move the pin' : 'Put it on the map', `${a.lat.toFixed(5)}, ${a.lng.toFixed(5)}`]); }
+  if (a._photo) rows.push(['photo', true, 'Keep the photo with it', '']);
+  incoming.to = id; incoming.a = a;
+  openSheet(`Add to “${x.no || x.name}”`, rows.length ? `<form class="fm" id="mergeform">
+    <p class="small muted" style="margin:0">Untick anything you don’t want.</p>
+    ${rows.map(([k, on, l, v]) => `<label class="mrow"><input type="checkbox" name="m" value="${esc(k)}"${on ? ' checked' : ''}><span><b>${esc(l)}</b>${v ? `<span>${esc(v)}</span>` : ''}</span></label>`).join('')}
+    <div class="btns"><button class="btn fill" type="submit">${ico('check', 's')}Save</button><button class="btn" type="button" data-emerge>Pick another entry</button></div></form>`
+    : `<p>“${esc(x.no || x.name)}” already has everything that was shared.</p><div class="btns"><button class="btn" data-emerge>Pick another entry</button><button class="btn" data-close>Close</button></div>`);
+}
+async function saveMerge(f) {
+  if (!incoming || !incoming.to) return; const x = clone(items.find(i => i.id === incoming.to) || {}); if (!x.id) return;
+  const pick = new Set(new FormData(f).getAll('m')), a = incoming.a;
+  for (const k of pick) {
+    if (k === 'codes') { const have = new Set((x.codes || []).map(c => c.c.replace(/\s/g, ''))); x.codes = [...(x.codes || []), ...a.codes.filter(c => c.c && !have.has(c.c.replace(/\s/g, '')))]; }
+    else if (['note', 'why', 'text'].includes(k)) x[k] = [x[k], a[k]].filter(Boolean).join('\n');
+    else if (k === 'll') { x.lat = a.lat; x.lng = a.lng; x.geo = 'set'; if (a.osm) x.osm = a.osm; }
+    else if (k !== 'photo') { x[k] = a[k]; if (k === 'in' && a.datesOnly != null) x.datesOnly = a.datesOnly; if (k === 'from' && a.fromTz) x.fromTz = a.fromTz; if (k === 'to' && a.toTz) x.toTz = a.toTz; }
+  }
+  openSheet('Saving', '<div class="row"><div class="spin"></div><span>Saving…</span></div>');
+  if (pick.has('photo') && incoming.photo) { const ph = await uploadPhoto(incoming.photo); if (ph) x.photos = [...(x.photos || []), ph]; }
+  await saveItem(x, true); incoming = null; pending = null; toast('Entry updated'); openDetail(x.id);
+}
+// A place on the map (searched, tapped or shared from Google Maps) as details for an entry
+async function placeToEntry() {
+  const pl = mSel; if (!pl) return;
+  if (pl.details && !pl.done) { openSheet('Getting the details', '<div class="row"><div class="spin"></div><span>One moment…</span></div>'); await pl.details; }
+  incoming = { it: clean({ cat: 'place', name: pl.name, addr: pl.addr, local: pl.local, addrLocal: pl.addrLocal, lat: +(+pl.lat).toFixed(6), lng: +(+pl.lng).toFixed(6), osm: pl.osm, tel: pl.tags && (pl.tags.phone || pl.tags['contact:phone']) }) };
+  pickMerge();
+}
+// Files shared from another app (an e-ticket PDF from an email): copied to the app's cache by MainActivity
+async function sharedFile(q) {
+  try {
+    const r = await NP.fs.readFile({ path: q.get('path'), directory: 'CACHE' });
+    const bin = Uint8Array.from(atob(r.data), c => c.charCodeAt(0)), f = new File([bin], q.get('name') || 'shared', { type: q.get('type') || '' });
+    setTimeout(() => handlePhoto(f, ''), 300);
+  } catch { toast('Couldn’t open the shared file'); }
+}
+// Click actions (wired from the main handler)
+function entryAct(d) {
+  if (d.eshare) shareEntry(d.eshare);
+  else if (d.epaste != null) pasteSheet(d.epaste || '');
+  else if (d.epastecb != null) navigator.clipboard.readText().then(t => { const a = $('#pasteform textarea'); if (a) a.value = t; if (!t) toast('The clipboard is empty'); }).catch(() => toast('Long-press the box and choose Paste'));
+  else if (d.emerge != null) pickMerge();
+  else if (d.emergeto) mergeSheet(d.emergeto);
+  else if (d.scanmerge != null) scanToMerge();
+  else if (d.pmerge != null) placeToEntry();
+  else return false;
+  return true;
+}
