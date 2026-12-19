@@ -125,19 +125,51 @@ function importSheet(it, targetId) {
 }
 // Several entries at once (a whole list pasted in): tick which to add; ones that look like an entry already there start unticked
 let bulk = [];
-function bulkSheet(list) {
-  bulk = list.map(it => { const best = items.map(x => ({ x, s: likeness(x, it) })).sort((a, b) => b.s - a.s)[0]; return { it: { ...it, id: uid() }, dup: best && best.s >= 14 ? best.x : null }; });
-  if (!bulk.length) return toast('Those shared entries couldn’t be read');
-  openSheet(`${bulk.length} shared entries`, `<form class="fm" id="bulkform">
-    <p class="small muted" style="margin:0">Untick anything you don’t want. Ones that look like they’re already in the trip start unticked: open those afterwards with Add info.</p>
-    ${bulk.map((b, i) => `<label class="mrow"><input type="checkbox" name="b" value="${i}"${b.dup ? '' : ' checked'}><span><b>${E_ICON[b.it.cat] || ''} ${esc(b.it.no || b.it.name || CATS[b.it.cat].one)}</b><span>${esc([...whenLines(b.it)].filter(Boolean)[0] || CATS[b.it.cat].one)}${b.dup ? ` · looks like “${esc(b.dup.no || b.dup.name)}”` : ''}</span></span></label>`).join('')}
-    <div class="btns"><button class="btn fill" type="submit">${ico('plus', 's')}Add to trip</button><button class="btn" type="button" data-close>Cancel</button></div></form>`);
+// What merging `inc` into x would do, without asking: fill empty fields, add codes, add to notes, put it on the map
+function fillPlan(x, inc) {
+  const a = adapt(inc, x.cat), set = {}; let codes = [], n = 0;
+  for (const [k, v] of Object.entries(a)) {
+    if (['lat', 'lng', 'osm', 'datesOnly', 'fromTz', 'toTz', '_photo'].includes(k)) continue;
+    if (k === 'codes') { const have = new Set((x.codes || []).map(c => c.c.replace(/\s/g, ''))); codes = v.filter(c => c.c && !have.has(c.c.replace(/\s/g, ''))); continue; }
+    if (['note', 'why', 'text'].includes(k)) { if (!String(x[k] || '').includes(v)) { set[k] = [x[k], v].filter(Boolean).join('\n'); n++; } continue; }
+    if (x[k] == null || x[k] === '') { set[k] = v; n++; if (k === 'in' && a.datesOnly != null) set.datesOnly = a.datesOnly; if (k === 'from' && a.fromTz) set.fromTz = a.fromTz; if (k === 'to' && a.toTz) set.toTz = a.toTz; }
+  }
+  if (a.lat != null && !hasLL(x)) { set.lat = a.lat; set.lng = a.lng; set.geo = 'set'; if (a.osm) set.osm = a.osm; n++; }
+  if (codes.length) set.codes = [...(x.codes || []), ...codes];
+  return { set, n, codes: codes.length };
 }
+const planWords = f => [f.n && `fills ${f.n} ${f.n === 1 ? 'detail' : 'details'}`, f.codes && `adds ${f.codes} ${f.codes === 1 ? 'code' : 'codes'}`].filter(Boolean).join(', ') || 'nothing new';
+function bulkSheet(list) {
+  const taken = new Map();
+  bulk = list.map((it, i) => {
+    const ms = items.filter(x => x.cat !== 'expense').map(x => ({ x, s: likeness(x, it) })).sort((a, b) => b.s - a.s).filter(r => matchPct(r.s) >= 35).slice(0, 3);
+    const b = { it: { ...it, id: uid() }, ms, act: 'new' };
+    if (ms[0] && matchPct(ms[0].s) >= 60) { const o = taken.get(ms[0].x.id); if (!o || o.s < ms[0].s) { if (o) bulk_[o.i].act = 'new'; taken.set(ms[0].x.id, { i, s: ms[0].s }); b.act = 'm:' + ms[0].x.id; } }
+    return (bulk_[i] = b);
+  });
+  bulk_ = [];
+  if (!bulk.length) return toast('Those shared entries couldn’t be read');
+  const nm = x => x.no || x.name || CATS[x.cat].one, upd = bulk.filter(b => b.act !== 'new').length;
+  openSheet(`${bulk.length} shared entries`, `<form class="fm" id="bulkform">
+    <p class="small muted" style="margin:0">${upd ? `${upd} look like entries already in the trip: they’re added to those (empty details filled, codes and notes added, nothing replaced). ` : ''}Change any row, or untick it.</p>
+    ${bulk.map((b, i) => { const f = b.ms.map(m => [m, fillPlan(m.x, b.it)]); return `<div class="mrow brow"><input type="checkbox" name="b" value="${i}" checked aria-label="Include"><span><b>${E_ICON[b.it.cat] || ''} ${esc(nm(b.it))}</b><span>${esc([...whenLines(b.it)].filter(Boolean)[0] || CATS[b.it.cat].one)}</span>${f.length ? `<select name="a${i}">
+      <option value="new"${b.act === 'new' ? ' selected' : ''}>Add as new</option>${f.map(([m, p]) => `<option value="m:${esc(m.x.id)}"${b.act === 'm:' + m.x.id ? ' selected' : ''}>${matchPct(m.s)}% match · add to “${esc(nm(m.x))}” (${planWords(p)})</option>`).join('')}</select>` : ''}</span></div>`; }).join('')}
+    <div class="btns"><button class="btn fill" type="submit">${ico('check', 's')}Save</button><button class="btn" type="button" data-close>Cancel</button></div></form>`);
+}
+let bulk_ = [];
 async function saveBulk(f) {
-  const pick = new FormData(f).getAll('b').map(Number); closeSheet();
-  for (const i of pick) if (bulk[i]) { const it = clean(bulk[i].it); it.updated = Date.now(); const j = items.findIndex(x => x.id === it.id); j >= 0 ? items[j] = it : items.push(it); }
-  store.set('items', items); render(true); if (db) for (const i of pick) if (bulk[i]) try { await db.doc(`${base()}/items/${bulk[i].it.id}`).set(strip(bulk[i].it)); } catch {}
-  toast(`Added ${pick.length} ${pick.length === 1 ? 'entry' : 'entries'}`); bulk = [];
+  const fd = new FormData(f), pick = fd.getAll('b').map(Number); closeSheet();
+  const now = Date.now(), done = []; let added = 0, merged = 0;
+  for (const i of pick) {
+    const b = bulk[i]; if (!b) continue; const act = String(fd.get('a' + i) || 'new');
+    if (act.startsWith('m:')) {
+      const j = items.findIndex(x => x.id === act.slice(2)); if (j < 0) continue;
+      const p = fillPlan(items[j], b.it); merged++; if (!p.n && !p.codes) continue;
+      items[j] = { ...items[j], ...p.set, updated: now }; done.push(items[j]);
+    } else { const it = clean(b.it); it.updated = now; items.push(it); done.push(it); added++; }
+  }
+  store.set('items', items); render(true); if (db) for (const it of done) try { await db.doc(`${base()}/items/${it.id}`).set(strip(it)); } catch {}
+  toast([added && `Added ${added}`, merged && `updated ${merged}`].filter(Boolean).join(', ').replace(/^u/, 'U') || 'Nothing to add'); bulk = [];
 }
 async function saveImport(f) {
   if (!incoming) return; const tid = String(new FormData(f).get('trip') || trip.id), it = clean({ ...incoming.it });
@@ -149,21 +181,26 @@ async function saveImport(f) {
 // ---- merge: pick the entry (best guesses first), then choose which details to take
 const wordSet = s => new Set(String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').split(/[^\p{L}\p{N}]+/u).filter(w => w.length > 2));
 const dayOf = x => x.date || x.due || (x.dep && ymd(new Date(x.dep), AP(x.from, x.fromTz).tz)) || (x.in && ymd(new Date(x.in), itemTz(x))) || '';
+// How sure a match is, as a percentage: half way at a score of 11 (same kind + the same words)
+const matchPct = s => Math.round(100 / (1 + Math.exp(-(s - 11) / 2.5)));
 function likeness(x, inc) {
   let s = x.cat === inc.cat ? 3 : 0;
   const a = wordSet([x.name, x.no, x.local, x.addr, x.place].join(' ')), b = wordSet([inc.name, inc.no, inc.local, inc.addr, inc.place].join(' '));
   if (a.size && b.size) { let n = 0; b.forEach(w => a.has(w) && n++); s += 8 * n / Math.min(a.size, b.size); }
   const cs = new Set((x.codes || []).map(c => c.c)); if ((inc.codes || []).some(c => cs.has(c.c))) s += 10;
   if (inc.no && x.no && inc.no.replace(/\s/g, '') === x.no.replace(/\s/g, '')) s += 10;
-  const d = dayOf(inc); if (d && d === dayOf(x)) s += 4;
+  const norm = v => String(v || '').toLowerCase().normalize('NFKC').replace(/[\s\p{P}]+/gu, '');
+  if (norm(inc.name) && norm(inc.name) === norm(x.name)) s += 6;
+  if (norm(inc.addrLocal) && norm(inc.addrLocal) === norm(x.addrLocal)) s += 6;
+  const d = dayOf(inc), dx = dayOf(x); if (d && d === dx) s += 4; else if (d && dx) s -= 6;
   if (hasLL(x) && Number.isFinite(+inc.lat) && inc.lat != null && distM({ lat: +x.lat, lng: +x.lng }, { lat: +inc.lat, lng: +inc.lng }) < 250) s += 6;
   return s;
 }
 function pickMerge() {
   if (!incoming) return; const inc = incoming.it;
   const list = items.filter(x => x.cat !== 'expense').map(x => ({ x, s: likeness(x, inc) })).sort((a, b) => b.s - a.s);
-  const top = list.filter(r => r.s >= 4).slice(0, 4), rest = list.filter(r => !top.includes(r));
-  const row = ({ x }) => `<button class="li" data-emergeto="${esc(x.id)}"><span class="tone">${ico(CATS[x.cat].icon, 's')}</span><span><b>${esc(x.no || x.name || CATS[x.cat].one)}</b><span>${esc([CATS[x.cat].one, dayOf(x) && labelYmd(dayOf(x))].filter(Boolean).join(' · '))}</span></span>${ico('chev', 's')}</button>`;
+  const top = list.filter(r => matchPct(r.s) >= 35).slice(0, 4), rest = list.filter(r => !top.includes(r));
+  const row = ({ x, s }) => `<button class="li" data-emergeto="${esc(x.id)}"><span class="tone">${ico(CATS[x.cat].icon, 's')}</span><span><b>${esc(x.no || x.name || CATS[x.cat].one)}</b><span>${esc([CATS[x.cat].one, dayOf(x) && labelYmd(dayOf(x)), top.some(r => r.x === x) && matchPct(s) + '% match'].filter(Boolean).join(' · '))}</span></span>${ico('chev', 's')}</button>`;
   openSheet('Add to which entry?', `${top.length ? `<h3 style="margin-top:0">Likely matches</h3><div class="list">${top.map(row).join('')}</div><h3>Everything else</h3>` : ''}<div class="list">${rest.map(row).join('') || '<p class="muted">No entries yet.</p>'}</div>`);
 }
 // The shared details in the words of the target's kind of entry
@@ -180,7 +217,7 @@ function adapt(inc, cat) {
   if (cat === 'stay') { put('in', inc.in); put('out', inc.out); if (inc.in) put('datesOnly', inc.datesOnly); }
   if (cat === 'flight') ['no', 'by', 'from', 'to', 'dep', 'arr', 'fromT', 'toT', 'fromTz', 'toTz'].forEach(k => put(k, inc[k]));
   if (cat === 'task') put('due', inc.due || inc.date);
-  if (['flight', 'stay', 'plan'].includes(cat)) put('codes', inc.codes);
+  if (['flight', 'stay', 'plan', 'note'].includes(cat)) put('codes', inc.codes);
   else if (inc.codes && inc.codes.length) put('_codesNote', inc.codes.map(c => `${c.l || 'Code'}: ${c.c}`).join('\n'));
   const note = [inc.note, inc.why, inc.text, o._codesNote, cat !== 'stay' && inc.tel && `Phone: ${inc.tel}`].filter(Boolean).join('\n'); delete o._codesNote;
   put(cat === 'place' ? 'why' : cat === 'note' ? 'text' : 'note', note);

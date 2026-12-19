@@ -35,8 +35,8 @@ src/google.js         Drive app-data backup, "Waypoint" calendar and task list s
 src/offline.js        offline map: OMap (MapLibre adapter with NMap's API), wpc:// protocol over Cache Storage 'wp-map' (gzip via
                       CompressionStream), "Save map for offline" in Settings (store `offmap`), used when offline and saved
 src/entry.js          entries in and out: "Send" on an entry = readable text + link e.html#<1 + base64url deflate-raw JSON of E_KEYS> (fragment only);
-                      (+) → Paste text, text shared to the app and ://entry?d= all go to `readText`: Waypoint links → `importSheet` (several → `bulkSheet`,
-                      likely duplicates unticked), map links → `sharedPlace`, anything else → `quickParse` (codes, flight no, address, phone, date) merged
+                      (+) → Paste text, text shared to the app and ://entry?d= all go to `readText`: Waypoint links → `importSheet` (several → `bulkSheet`:
+                      each row's best matches by `likeness` shown as `matchPct` (≥60% preselected), merged with `fillPlan`: blanks filled, codes/notes added, nothing replaced), map links → `sharedPlace`, anything else → `quickParse` (codes, flight no, address, phone, date) merged
                       with the model's `extractInfo` into the scan form. "Add to an entry already there" (scan form, shared entry, place card `data-pmerge`,
                       "Add info" on an entry) → `pickMerge` (ranked by `likeness`) → `mergeSheet` (fill blanks ticked, replacements unticked, codes/notes added)
 src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ added cities, store `dcity:<trip>`), cached `wv:<city>` 7 days
