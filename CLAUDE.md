@@ -23,7 +23,7 @@ src/map.js            the home view: map, panel (trip overview or a place), sear
 src/app.js            the app: state, views, sheets, trip files, photos, cloud sync, calendar, scan, address lookup, map, routing, events, BOOT
 src/weather.js        header clock + weather chip and popover: MET Norway locationforecast (api.met.no, keyless, CORS, CC BY 4.0;
                       at most hourly, store `wx`, spot = current/next stay rounded to 0.01°)
-src/assist.js         the Travel Agent (AI assistant; mascot = symbol #i-agent, `mascot()`); chat attachments (paperclip: `aiAttach` → `docText`,
+src/assist.js         the Travel Agent (AI assistant; mascot = symbol #i-agent, `mascot()`: a suitcase with a sparkle, colours from CSS vars (--mb/--ma/…) set per html[data-icon] = the app icon look; the sparkle bobs while html.aibusy); chat attachments (paperclip: `aiAttach` → `docText`,
                       text sent inside the user message, `show`/`files` for display); `readDoc(prompt, blob, text)` = text model (`textJSON`) when
                       there is text, else `visionJSON(prompt, blob)` for reading photos (Claude sample, own key, or free OpenRouter
                       image models from /models with input_modalities image, last working one in store `ai:or:visok`)

@@ -364,6 +364,16 @@ html.mhide .mside [data-mhide] .ic{rotate:-90deg}
 .mpanel.anim.swap{transition:translate .16s cubic-bezier(.4,0,1,1)}
 
 .mascot{width:24px;height:24px;flex:none;fill:none;stroke:none;overflow:visible}
+/* The Travel Agent (a suitcase with a sparkle) in the colours of the chosen app icon (html[data-icon]); dark looks get an outline and handle in the accent in dark mode */
+:root{--mb:#14284b;--ma:#9fd3ff;--me:#fff;--ms:var(--ma);--mh:light-dark(var(--mb),var(--ma));--mr:light-dark(transparent,var(--ma))}
+:root[data-icon=midnight]{--mb:#24263a;--ma:#ffc83d}
+:root[data-icon=sunset]{--mb:#ff7a45;--ma:#232a6b;--ms:light-dark(#232a6b,#ffe3a3);--mh:var(--mb);--mr:transparent}
+:root[data-icon=forest]{--mb:#123d33;--ma:#d9a441;--me:#f3e9d2}
+:root[data-icon=white]{--mb:#3d42d6;--ma:#ff7a45;--mh:var(--mb);--mr:transparent}
+:root[data-icon=purple]{--mb:#7b4ff0;--ma:#ffd23d;--mh:var(--mb);--mr:transparent}
+html.aibusy .mascot .spk{animation:spk 1.4s ease-in-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes spk{50%{transform:translateY(-2.5px) scale(.8) rotate(20deg);opacity:.7}}
+@media (prefers-reduced-motion:reduce){html.aibusy .mascot .spk{animation:none}}
 .ib .mascot{width:26px;height:26px}.qb .mascot{width:20px;height:20px}
 .aititle{display:flex;align-items:center;gap:8px}.aititle .mascot{width:30px;height:30px}
 .aiintro .mascot.big{width:76px;height:76px;filter:drop-shadow(0 6px 10px rgb(0 0 0/.15))}

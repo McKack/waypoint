@@ -113,10 +113,10 @@ async function nGoogleToken(interactive) {
 let nGMap = false;
 // App icon looks (Android launcher aliases, AppInfo.icon / setIcon); previews in icons/app
 const APP_ICONS = [['navy', 'Navy'], ['midnight', 'Midnight'], ['sunset', 'Sunset'], ['forest', 'Forest'], ['white', 'White'], ['purple', 'Purple']];
-if (NATIVE) setTimeout(() => nPlug('AppInfo').icon().then(r => { if (r && r.name && r.name !== store.get('appIcon', 'navy')) { store.set('appIcon', r.name); if (view === 'settings') render(true); } }).catch(() => {}), 1500);
+if (NATIVE) setTimeout(() => nPlug('AppInfo').icon().then(r => { if (r && r.name && r.name !== store.get('appIcon', 'navy')) { store.set('appIcon', r.name); document.documentElement.dataset.icon = r.name; if (view === 'settings') render(true); } }).catch(() => {}), 1500);
 async function setAppIcon(k) {
   if (!NATIVE || k === store.get('appIcon', 'navy')) return;
-  try { await nPlug('AppInfo').setIcon({ name: k }); store.set('appIcon', k); render(true); toast('App icon changed. Your home screen may take a moment to update.'); }
+  try { await nPlug('AppInfo').setIcon({ name: k }); store.set('appIcon', k); document.documentElement.dataset.icon = k; render(true); toast('App icon changed. Your home screen may take a moment to update.'); }
   catch { toast('Couldn’t change the app icon'); }
 }
 // Text in a picture, read on the phone (ML Kit via Play services; AppInfo.ocr). '' when unavailable.

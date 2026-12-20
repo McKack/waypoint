@@ -358,7 +358,7 @@ async function aiSend(text) {
   const p = curProv();
   if (framed && p !== 'claude') { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: claudeSample ? 'Inside Claude, pages can’t reach other AI services. Pick “Claude (inside Claude)” in Settings → Travel Agent, or use this one in the installed app.' : 'The Travel Agent only works in the installed Waypoint app.' }); saveMsgs(); return aiRefresh(); }
   if (!provReady(p)) { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: 'The Travel Agent isn’t set up yet. Open Settings → Travel Agent.' }); saveMsgs(); return aiRefresh(); }
-  AI.msgs.push(files ? { role: 'user', text, show, files } : { role: 'user', text }); AI.busy = true; aiRefresh();
+  AI.msgs.push(files ? { role: 'user', text, show, files } : { role: 'user', text }); AI.busy = true; document.documentElement.classList.add('aibusy'); aiRefresh();
   const log = $('#ai-log'); const b = document.createElement('div'); b.className = 'bub assistant'; b.innerHTML = '<span class="spin"></span>'; log.append(b); log.scrollTop = log.scrollHeight;
   const onText = t => { b.textContent = t; log.scrollTop = log.scrollHeight; };
   const hist = AI.msgs.slice(-12);
@@ -370,7 +370,7 @@ async function aiSend(text) {
     else if (p === 'byok') out = AI.byok.kind === 'anthropic' ? await anthropicChat(AI.byok, hist, onText) : await openaiChat(AI.byok, hist, onText);
     AI.msgs.push({ role: 'assistant', text: out.trim() || 'I don’t have an answer for that.' });
   } catch (e) { AI.msgs.push({ role: 'assistant', text: 'Something went wrong: ' + (e && e.code === 'not_granted' ? 'Claude needs your permission for this page.' : e.message || 'unknown error') }); }
-  AI.busy = false; saveMsgs(); aiRefresh();
+  AI.busy = false; document.documentElement.classList.remove('aibusy'); saveMsgs(); aiRefresh();
 }
 function aiSettingsHTML() {
   const p = curProv(), opt = (k) => `<label class="li" style="grid-template-columns:auto minmax(0,1fr) auto"><input type="radio" name="aiprov" value="${k}"${p === k ? ' checked' : ''} style="width:20px;height:20px;accent-color:var(--pri)"><span><b>${esc(PROVIDERS[k].l)}</b><span>${esc(PROVIDERS[k].d)}</span></span>${framed && k !== 'claude' ? '<span class="chip warn">Installed app only</span>' : provReady(k) ? '<span class="chip ok">Ready</span>' : '<span class="chip">Not set up</span>'}</label>`;

@@ -1075,6 +1075,7 @@ const framed = (() => { try { return self !== top; } catch { return true; } })()
 
 // ============ THEME ============
 const viewerTheme = document.documentElement.dataset.theme || '';
+document.documentElement.dataset.icon = store.get('appIcon', 'navy');
 function applyTheme() {
   const t = store.get('theme', 'auto');
   if (t === 'auto') viewerTheme ? document.documentElement.dataset.theme = viewerTheme : document.documentElement.removeAttribute('data-theme');
