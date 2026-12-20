@@ -14,7 +14,7 @@ const LOOKS = {
   purple: { l: 'Purple', bg: '#7b4ff0', body: '#fff', band: '#ffd23d', eye: '#7b4ff0', star: '#ffd23d' },
 };
 const art = (o, withBg) => `${withBg ? `<rect width="1024" height="1024" fill="${o.bg}"/>` : ''}
-<g transform="translate(512 520) scale(15.5) translate(-25.2 -24.8)">
+<g transform="translate(512 512) scale(15) translate(-21 -26)">
 <path d="M15 15v-3a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3" fill="none" stroke="${o.rim || o.body}" stroke-width="3"/>
 <rect x="4" y="15" width="34" height="28" rx="7" fill="${o.body}"/><rect x="4" y="33" width="34" height="4" fill="${o.band}"/>
 ${o.rim ? `<rect x="4" y="15" width="34" height="28" rx="7" fill="none" stroke="${o.rim}" stroke-width="2.8"/>` : ''}
