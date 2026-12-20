@@ -76,6 +76,8 @@ async function readText(text, targetId) {
   if (many.length > 1 && !targetId) return bulkSheet((await Promise.all(many.map(m => entryFrom(m[1])))).filter(Boolean));
   const e = await entryInText(text); if (e) return importSheet(e, targetId);
   if (!targetId && mapsText(text)) { closeSheet(); return sharedPlace(text); }
+  const legs = targetId ? [] : flightLegs(text);
+  if (legs.length >= 2) { const codes = quickParse(text).codes.map(c => ({ l: c.label, c: c.code })); return bulkSheet(legs.map(l => ({ ...l, codes })), `${legs.length} flights found`); }
   pending = { text, target: targetId || '' }; scanNew();
 }
 // Patterns that need no model: booking references, flight numbers, addresses, phone numbers, dates, the first line as a name
@@ -98,6 +100,37 @@ function quickParse(t) {
   const first = lines.find(l => !/https?:\/\//.test(l) && l.length >= 3 && !/\b(confirm|thank|receipt|your (booking|order|reservation|trip)|booking (details|summary)|e-?ticket|itinerary)\b/i.test(l) && !/^[^:]{2,24}:/.test(l)); if (first && first.length <= 80) o.title = first.replace(/^(re|fwd?):\s*/i, '');
   const url = /https?:\/\/[^\s<>"]+/.exec(t); if (url) o.notes = url[0];
   return o;
+}
+// A confirmation with several flights (out and home, or connections): one flight per leg, when each has a flight number,
+// two airports, a date and a departure time. Used before the model, so a whole KLM or SAS email becomes its legs.
+const NOT_AP = /^(JPY|NOK|SEK|DKK|EUR|USD|GBP|PNR|REF|TAX|FEE|VAT|THE|AND|FOR|SAT|SUN|MON|TUE|WED|THU|FRI|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC|KLM|SAS|ANA|JAL)$/;
+function dateIn(s, pick = 'last') {
+  const p2 = n => String(n).padStart(2, '0'), mi = x => MONTHS.split('|').indexOf(x.slice(0, 3).toLowerCase()) + 1, out = [];
+  for (const m of s.matchAll(new RegExp(`\\b(20\\d\\d)-(\\d\\d)-(\\d\\d)\\b|\\b(\\d{1,2})\\.?\\s+(${MONTHS})[a-z]*\\.?,?(?:\\s+(20\\d\\d))?\\b|\\b(${MONTHS})[a-z]*\\.?\\s+(\\d{1,2})(?:,?\\s+(20\\d\\d))?\\b|\\b(\\d{1,2})\\.(\\d{1,2})\\.(20\\d\\d)\\b`, 'gi'))) {
+    let y, mo, d;
+    if (m[1]) [y, mo, d] = [m[1], m[2], m[3]]; else if (m[4]) [y, mo, d] = [m[6], mi(m[5]), m[4]]; else if (m[7]) [y, mo, d] = [m[9], mi(m[7]), m[8]]; else [y, mo, d] = [m[12], m[11], m[10]];
+    if (!y) { const now = new Date(), cand = new Date(now.getFullYear(), mo - 1, +d); y = cand < new Date(now - 60 * 864e5) ? now.getFullYear() + 1 : now.getFullYear(); } // no year: the next one
+    if (+mo >= 1 && +mo <= 12 && +d >= 1 && +d <= 31) out.push(`${y}-${p2(mo)}-${p2(d)}`);
+  }
+  return pick === 'last' ? out[out.length - 1] || '' : out[0] || '';
+}
+function flightLegs(t) {
+  t = String(t || ''); const ms = [...t.matchAll(/\b([A-Z]{2}|[A-Z]\d|\d[A-Z])\s?(\d{1,4})\b(?!\s*(?:kg|km|min|%|:))/g)], legs = []; let lastDate = '';
+  ms.forEach((m, i) => {
+    const after = t.slice(m.index + m[0].length, ms[i + 1] ? ms[i + 1].index : m.index + 400), before = t.slice(Math.max(0, m.index - 160), m.index);
+    const pair = /\b([A-Z]{3})\b\s*(?:→|->|–|—|-|to)\s*\b([A-Z]{3})\b/.exec(after);
+    const aps = pair ? [pair[1], pair[2]] : [...after.matchAll(/\(([A-Z]{3})\)|\b([A-Z]{3})\b/g)].map(x => x[1] || (AIRPORTS[x[2]] ? x[2] : '')).filter(c => c && !NOT_AP.test(c));
+    const times = [...after.matchAll(/\b([01]?\d|2[0-3])[:.]([0-5]\d)\b/g)].map(x => x[1].padStart(2, '0') + ':' + x[2]);
+    const date = dateIn(before) || dateIn(after.split(/\b([01]?\d|2[0-3])[:.][0-5]\d\b/)[0], 'first') || lastDate;
+    if (aps.length < 2 || aps[0] === aps[1] || !times.length || !date) return;
+    lastDate = date;
+    const from = aps[0], to = aps[1], no = m[1] + ' ' + m[2];
+    if (legs.some(l => l.no === no && l.dep.startsWith(date))) return;
+    const dep = wallToIso(date + 'T' + times[0], AP(from).tz);
+    let arr = ''; if (times[1]) { const plus = /\+\s?([12])\b/.exec(after); let ad = date; if (plus || times[1] < times[0]) { const d = new Date(date + 'T12:00Z'); d.setUTCDate(d.getUTCDate() + (plus ? +plus[1] : 1)); ad = d.toISOString().slice(0, 10); } arr = wallToIso(ad + 'T' + times[1], AP(to).tz); }
+    legs.push({ cat: 'flight', no, from, to, dep, arr });
+  });
+  return legs;
 }
 // The model's answer, with gaps filled from the patterns (and every code either of them found)
 function mergeFound(ai, q) {
@@ -139,7 +172,7 @@ function fillPlan(x, inc) {
   return { set, n, codes: codes.length };
 }
 const planWords = f => [f.n && `fills ${f.n} ${f.n === 1 ? 'detail' : 'details'}`, f.codes && `adds ${f.codes} ${f.codes === 1 ? 'code' : 'codes'}`].filter(Boolean).join(', ') || 'nothing new';
-function bulkSheet(list) {
+function bulkSheet(list, title) {
   const taken = new Map();
   bulk = list.map((it, i) => {
     const ms = items.filter(x => x.cat !== 'expense').map(x => ({ x, s: likeness(x, it) })).sort((a, b) => b.s - a.s).filter(r => matchPct(r.s) >= 35).slice(0, 3);
@@ -150,7 +183,7 @@ function bulkSheet(list) {
   bulk_ = [];
   if (!bulk.length) return toast('Those shared entries couldn’t be read');
   const nm = x => x.no || x.name || CATS[x.cat].one, upd = bulk.filter(b => b.act !== 'new').length;
-  openSheet(`${bulk.length} shared entries`, `<form class="fm" id="bulkform">
+  openSheet(title || `${bulk.length} shared entries`, `<form class="fm" id="bulkform">
     <p class="small muted" style="margin:0">${upd ? `${upd} look like entries already in the trip: they’re added to those (empty details filled, codes and notes added, nothing replaced). ` : ''}Change any row, or untick it.</p>
     ${bulk.map((b, i) => { const f = b.ms.map(m => [m, fillPlan(m.x, b.it)]); return `<div class="mrow brow"><input type="checkbox" name="b" value="${i}" checked aria-label="Include"><span><b>${E_ICON[b.it.cat] || ''} ${esc(nm(b.it))}</b><span>${esc([...whenLines(b.it)].filter(Boolean)[0] || CATS[b.it.cat].one)}</span>${f.length ? `<select name="a${i}">
       <option value="new"${b.act === 'new' ? ' selected' : ''}>Add as new</option>${f.map(([m, p]) => `<option value="m:${esc(m.x.id)}"${b.act === 'm:' + m.x.id ? ' selected' : ''}>${matchPct(m.s)}% match · add to “${esc(nm(m.x))}” (${planWords(p)})</option>`).join('')}</select>` : ''}</span></div>`; }).join('')}
@@ -325,4 +358,87 @@ function edRetype(sel) {
   const now = readForm(f, CATS[cat].fields, { ...base, cat });
   const o = convertEntry(now, sel.value);
   openEditor(o.cat, id, o, o);
+}
+
+// ---- Google Maps saved places: a Takeout zip, one list's CSV or "Saved Places.json"
+// Zip: read the central directory, inflate with DecompressionStream (no library)
+async function unzip(blob, want) {
+  const b = new Uint8Array(await blob.arrayBuffer()), dv = new DataView(b.buffer), out = [];
+  let e = b.length - 22; while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('not a zip');
+  let p = dv.getUint32(e + 16, true); const n = dv.getUint16(e + 10, true), td = new TextDecoder();
+  for (let i = 0; i < n && dv.getUint32(p, true) === 0x02014b50; i++) {
+    const meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true);
+    const name = td.decode(b.subarray(p + 46, p + 46 + nl)); p += 46 + nl + xl + cl;
+    if (!want(name)) continue;
+    const s = lo + 30 + dv.getUint16(lo + 26, true) + dv.getUint16(lo + 28, true), raw = b.subarray(s, s + csz);
+    const data = meth === 0 ? raw : new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+    out.push({ name, text: td.decode(data) });
+  }
+  return out;
+}
+function csvRows(t) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows.filter(r => r.some(Boolean));
+}
+// One list of {name, addr, note, url, lat, lng}
+function gmList(file, text) {
+  const list = (file.split('/').pop() || '').replace(/\.(csv|json)$/i, '').trim(), out = [];
+  if (/\.json$/i.test(file)) {
+    let j; try { j = JSON.parse(text); } catch { return null; }
+    for (const f of (j && j.features) || []) {
+      const pr = f.properties || {}, loc = pr.location || {}, c = (f.geometry || {}).coordinates || [];
+      const ll = (c[0] || c[1]) ? { lat: +c[1], lng: +c[0] } : gmapsLL(pr.google_maps_url);
+      out.push({ name: loc.name || pr.Title || '', addr: loc.address || '', note: pr.Comment || '', url: pr.google_maps_url || '', ...(ll || {}) });
+    }
+  } else {
+    const rows = csvRows(text.replace(/^\uFEFF/, '')), h = (rows.shift() || []).map(x => x.trim().toLowerCase()), col = k => h.indexOf(k);
+    if (col('title') < 0 || col('url') < 0) return null;
+    for (const r of rows) {
+      const url = r[col('url')] || '', ll = gmapsLL(url);
+      out.push({ name: r[col('title')] || '', note: [r[col('note')], r[col('comment')]].filter(Boolean).join('\n'), url, ...(ll || {}) });
+    }
+  }
+  return { list: list || 'Saved', places: out.filter(p => p.name || p.lat != null) };
+}
+let gmLists = [];
+async function gmImport(file) {
+  toast('Reading your saved places…'); let files;
+  try {
+    if (/\.zip$/i.test(file.name) || file.type.includes('zip')) files = await unzip(file, n => /maps|saved/i.test(n) && /\.(csv|json)$/i.test(n));
+    else files = [{ name: file.name, text: await file.text() }];
+  } catch { return toast('That file couldn’t be read'); }
+  gmLists = files.map(f => gmList(f.name, f.text)).filter(l => l && l.places.length);
+  if (!gmLists.length) return toast('No saved places in that file');
+  const c = tripCentre(), near = p => !c || p.lat == null || distM(c, p) < 1e6;
+  openSheet('Saved places', `<form class="fm" id="gmform">
+    <p class="small muted" style="margin:0">Pick the lists to add to this trip. Places far from the trip are left out.</p>
+    ${gmLists.map((l, i) => { const n = l.places.filter(near).length; return `<label class="mrow"><input type="checkbox" name="l" value="${i}"${n && gmLists.length < 4 ? ' checked' : ''}><span><b>${esc(l.list)}</b><span>${n} of ${l.places.length} near the trip</span></span></label>`; }).join('')}
+    <div class="btns"><button class="btn fill" type="submit">${ico('check', 's')}Next</button><button class="btn" type="button" data-close>Cancel</button></div></form>`);
+}
+async function gmPick(f) {
+  const pick = new FormData(f).getAll('l').map(Number), c = tripCentre(); closeSheet();
+  const seen = new Set(), todo = [];
+  for (const i of pick) for (const p of gmLists[i].places) { const k = (p.name + '|' + (p.url || p.addr)).toLowerCase(); if (!seen.has(k)) { seen.add(k); todo.push({ ...p, list: gmLists[i].list }); } }
+  if (!todo.length) return;
+  const out = []; let done = 0;
+  for (const p of todo) {
+    if (p.lat == null) {
+      toast(`Finding places… ${++done} of ${todo.filter(x => x.lat == null).length}`);
+      try { const h = await photon1([p.name, p.addr].filter(Boolean).join(', '), c); if (h && (!c || distM(c, { lat: h.lat, lng: h.lon }) < 1e6)) Object.assign(p, { lat: h.lat, lng: h.lon, geo: 'approx' }); } catch {}
+    }
+    if (c && p.lat != null && distM(c, p) >= 1e6) continue;
+    out.push({ cat: 'place', name: p.name || 'Saved place', addr: p.addr || '', why: p.note || '', note: p.url ? `From Google Maps (${p.list}): ${p.url}` : '', src: 'gmaps',
+      ...(p.lat != null ? { lat: +p.lat, lng: +p.lng, geo: p.geo || 'set' } : {}) });
+  }
+  if (!out.length) return toast('None of those places are near this trip');
+  bulkSheet(out, `${out.length} saved ${out.length === 1 ? 'place' : 'places'}`);
 }

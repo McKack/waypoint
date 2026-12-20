@@ -169,7 +169,7 @@ function pageSwap(snap, put) {
   clearTimeout(swapT); p.classList.add('anim', 'swap'); p.style.translate = `0 ${snapPx('full') + 40}px`;
   swapT = setTimeout(() => { try { put(); } finally { p.classList.remove('swap'); requestAnimationFrame(to); } }, 160);
 }
-const slide = h => { const p = $('#mpanel'); if (p) p.style.translate = `0 ${Math.max(0, snapPx('full') - h)}px`; };
+const slide = h => { const p = $('#mpanel'); if (p) p.style.translate = `0 ${Math.max(0, snapPx('full') - h)}px`; if (frostAt) frostFollow(); };
 // App map: only touches that start where the map is actually visible go through the map plugin; the drawer, the bars and
 // the search area get their touches straight away, so they scroll natively (patch in scripts/patch-maps.js)
 let nTouch = false;
@@ -192,6 +192,7 @@ function panelChrome(h) {
   const top = innerHeight - h, sb = $('.msearch'), side = $('.mside'), sBottom = sb ? sb.offsetTop + sb.offsetHeight : 180;
   de.classList.toggle('mside-off', top - 30 - (side ? side.offsetHeight : 200) < sBottom + 8);
   de.classList.toggle('msearch-off', top < sBottom + 12);
+  if (frostAt) frostFollow();
 }
 // The panel drags from its handle, and from anywhere on its content like a bottom sheet: swiping up grows it until it's
 // full, swiping down at the top of the content shrinks it. Otherwise the content scrolls; sideways swipes go to chip rows.
@@ -390,6 +391,7 @@ function mShow() {
   const body = mList.map((pl, i) => mRow(pl, i, o)).join('');
   box.innerHTML = head + (body ? `<div class="list">${body}</div>` : '') + foot;
   box.hidden = !mOpen || !head;
+  if (frostAt) frostPos();
 }
 function mSearch(q) {
   mq = q; clearTimeout(mT); if (mAbort) mAbort.abort();
@@ -484,6 +486,7 @@ async function initBigMap() {
   mFly = null;
   bigMap.on('dragstart', () => { mMoved = true; });
   bigMap.on('zoomend', onZoom);
+  bigMap.on('moveend', () => frostSoon());
   bigMap.on('moveend', () => { if (!bigMap || !mMoved) return; const c = bigMap.getCenter(); store.set('map:' + trip.id, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: bigMap.getZoom() }); });
   bigMap.on('click', e => { if (mOpen) { mOpen = false; mShow(); $('#mq')?.blur(); return; } if (mFor) dropPin(e.latlng); else tapPick(e.latlng, e.poi); });
   bigMap.on('contextmenu', e => dropPin(e.latlng));
@@ -518,6 +521,7 @@ async function tripCenter() {
 const pinIcon = (kind, sel, label) => L.divIcon({ className: 'mpinw', html: `<span class="mpin ${kind}${sel ? ' sel' : ''}">${ico({ fav: 'star', stay: 'bed', plan: 'ticket', place: 'pin', res: 'pin' }[kind] || 'pin', 'xs')}</span>${label ? `<span class="mlab">${esc(label)}</span>` : ''}`, iconSize: [32, 32], iconAnchor: [16, 16] });
 function mapRefresh() {
   if (bigMap && bigMap.native) {
+    frostSoon(900); // pins show in the picture
     const sel = mSel && matchItem(mSel);
     const list = shown().map(x => { const isSel = sel && sel.id === x.id; return { lat: +x.lat, lng: +x.lng, kind: isSaved(x) ? 'fav' : x.cat, sel: isSel, title: x.name, z: isSel ? 600 : x.cat === 'stay' ? 300 : isSaved(x) ? 200 : 0, onClick: () => selectPlace(placeOf(x), false) }; });
     if (mSel && !sel) list.push({ lat: mSel.lat, lng: mSel.lng, kind: 'res', sel: true, title: mSel.name, z: 700, onClick: () => renderPanel() });
@@ -670,7 +674,7 @@ async function tapPick(ll, poi) {
 // The short link is followed natively (AppInfo.resolve) to find the coordinates; without them, the name is searched instead.
 function gmapsLL(u) {
   u = decodeURIComponent(String(u || ''));
-  const m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(u) || /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(u) || /[?&](?:q|ll|query|center|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(u);
+  const m = /!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/.exec(u) || /@(-?\d+\.\d+),(-?\d+\.\d+)/.exec(u) || /\/maps\/(?:search|place|dir)\/(-?\d+\.\d+),\s*\+?(-?\d+\.\d+)/.exec(u) || /[?&](?:q|ll|query|center|destination)=(-?\d+\.\d+),\s*(-?\d+\.\d+)/.exec(u);
   return m ? { lat: +m[1], lng: +m[2] } : null;
 }
 async function sharedPlace(text) {
@@ -848,6 +852,66 @@ async function routeTo(pl, mode) {
   }
   if (mSel === pl) renderPanel();
 }
+// ---- travel time between stops in the itinerary: walk under 1.2 km (OSRM), else transit arriving by the next start (Transitous).
+// Cached per pair and start time in store `tleg` (7 days); filled in after the page is drawn, one request at a time.
+const TLEG = { busy: false, q: [] };
+const tlegPt = x => x && hasLL(x) ? { lat: +x.lat, lng: +x.lng, name: x.name || '' } : null;
+// The stops of one day, in order: where you sleep, plans with a time. Returns [{a, b, ms, after}] (after = the row it goes above)
+function tlegPairs(g) {
+  const out = []; let prev = null;
+  for (const x of g.items) {
+    if (x.k === 'fl') { prev = null; continue; }
+    const it = x.k === 'act' ? x.p : (x.k === 'in' || x.k === 'out') ? x.s : null, pt = tlegPt(it);
+    if (!it || x.allDay || !pt) continue;
+    if (x.k === 'act' && !prev) { const s = model().stays.find(y => y.i < x.ms && x.ms < y.o && hasLL(y)); if (s) prev = { pt: tlegPt(s), id: s.id }; }
+    if (prev && prev.id !== it.id && x.k !== 'out') { const d = distM(prev.pt, pt); if (d > 120 && d < 3e5) out.push({ a: prev.pt, b: pt, ms: x.ms, after: x.id + x.k }); }
+    prev = { pt, id: it.id };
+  }
+  return out;
+}
+const tlegKey = l => `${l.a.lat.toFixed(4)},${l.a.lng.toFixed(4)}>${l.b.lat.toFixed(4)},${l.b.lng.toFixed(4)}@${l.ms}`;
+function tlegText(l, c) {
+  if (!c) return `<span class="spin"></span><span>Travel time…</span>`;
+  if (c.e) return `${ico('walk', 'xs')}<span>${kmTxt(distM(l.a, l.b))} away</span>`;
+  const lb = c.lb ? ` · <b>leave by ${hm(c.lb, trip.tz)}</b>` : '';
+  return `${ico(c.m === 'foot' ? 'walk' : 'train', 'xs')}<span>${durTxt(c.s)} ${c.m === 'foot' ? 'walk' : 'by ' + esc(c.v || 'transit')}${lb}</span>`;
+}
+function tlegHTML(l) {
+  const k = tlegKey(l), c = (store.get('tleg') || {})[k];
+  return `<a class="tleg" data-tleg="${esc(k)}" href="${esc(dirUrl(l.b, l.a, c && c.m === 'foot' ? 'foot' : 'transit'))}" target="_blank" rel="noopener">${tlegText(l, c)}</a>`;
+}
+async function tlegGet(l) {
+  if (distM(l.a, l.b) < 1200) {
+    const r = await fetch(`https://routing.openstreetmap.de/routed-foot/route/v1/driving/${l.a.lng},${l.a.lat};${l.b.lng},${l.b.lat}?overview=false`);
+    const rt = ((await r.json()).routes || [])[0]; if (!rt) throw new Error('no route');
+    return { m: 'foot', s: rt.duration, lb: l.ms - rt.duration * 1e3 - 5 * 6e4 };
+  }
+  // Transitous knows current timetables: ask for the same weekday and time in the coming week
+  let at = l.ms; const wk = 7 * 864e5; while (at > Date.now() + wk) at -= wk; while (at < Date.now()) at += wk;
+  const r = await fetch(`https://api.transitous.org/api/v5/plan?fromPlace=${l.a.lat},${l.a.lng}&toPlace=${l.b.lat},${l.b.lng}&time=${new Date(at).toISOString()}&arriveBy=true`);
+  const its = ((await r.json()).itineraries || []).filter(it => it.legs.some(x => x.mode !== 'WALK'));
+  if (!its.length) throw new Error('none');
+  const it = its.reduce((p, q) => Date.parse(q.startTime) > Date.parse(p.startTime) ? q : p), first = it.legs.find(x => x.mode !== 'WALK');
+  return { m: 'transit', s: it.duration, v: first ? legName(first) : '', lb: l.ms - (at - Date.parse(it.startTime)) };
+}
+function tlegFill() {
+  const all = store.get('tleg') || {}, now = Date.now();
+  for (const k of Object.keys(all)) if (now - all[k].t > 7 * 864e5) delete all[k];
+  document.querySelectorAll('a.tleg[data-tleg]').forEach(el => { const k = el.dataset.tleg; if (!all[k] && !TLEG.q.includes(k)) TLEG.q.push(k); });
+  if (TLEG.busy || !TLEG.q.length || navigator.onLine === false) return;
+  TLEG.busy = true;
+  (async () => {
+    while (TLEG.q.length) {
+      const k = TLEG.q.shift(), m = /^(-?[\d.]+),(-?[\d.]+)>(-?[\d.]+),(-?[\d.]+)@(-?\d+)$/.exec(k); if (!m) continue;
+      const l = { a: { lat: +m[1], lng: +m[2] }, b: { lat: +m[3], lng: +m[4] }, ms: +m[5] };
+      let c; try { c = await tlegGet(l); } catch { c = { e: 1 }; }
+      c.t = Date.now(); const st = store.get('tleg') || {}; st[k] = c; store.set('tleg', st);
+      document.querySelectorAll('a.tleg[data-tleg]').forEach(el => { if (el.dataset.tleg !== k) return; el.innerHTML = tlegText(l, c); el.href = dirUrl(l.b, l.a, c.m === 'foot' ? 'foot' : 'transit'); });
+      await new Promise(r => setTimeout(r, 400));
+    }
+    TLEG.busy = false;
+  })();
+}
 const clean = o => JSON.parse(JSON.stringify(o, (k, v) => v === '' || v === null ? undefined : v));
 async function toggleFav() {
   const pl = mSel; if (!pl) return; const it = matchItem(pl);
@@ -952,6 +1016,35 @@ async function mShot(on) {
     el.classList.add('on'); store.set('mshotErr', '');
   } catch (e) { fail(String(e && (e.message || e.code) || e).slice(0, 120)); }
 }
+// Frosted drawer and buttons over the app's map: the same snapshot, blurred once in a canvas, is the background of the drawer,
+// the search bar, chips and side buttons, each lined up with the map behind it (--fx/--fy). Refreshed when the map stops moving.
+let frostT = 0, frostBusy = false, frostAt = 0, frostRaf = 0;
+const FROST = '.mpanel,.glass,.top.on';
+async function frostRefresh() {
+  if (!NATIVE || frostBusy || !bigMap || !bigMap.native || !bigMap.m || document.hidden) return;
+  frostBusy = true;
+  try {
+    const r = await nPlug('CapacitorGoogleMaps').wpSnapshot({ id: bigMap.m.id, scale: 4 });
+    if (!r || !r.data) throw new Error('empty picture');
+    const img = new Image(); img.src = 'data:image/jpeg;base64,' + r.data; await img.decode();
+    const c = document.createElement('canvas'), pad = 12; c.width = img.width; c.height = img.height;
+    const x = c.getContext('2d'); x.filter = 'blur(5px) saturate(1.2)'; x.drawImage(img, -pad, -pad, img.width + 2 * pad, img.height + 2 * pad); // drawn a little larger: no pale edges
+    const de = document.documentElement;
+    de.style.setProperty('--frost', `url(${c.toDataURL('image/jpeg', .8)})`); de.style.setProperty('--fw', innerWidth + 'px'); de.style.setProperty('--fh', innerHeight + 'px');
+    de.classList.add('frost'); frostAt = Date.now(); frostFollow(); store.set('mshotErr', '');
+  } catch (e) { store.set('mshotErr', String(e && (e.message || e.code) || e).slice(0, 120)); }
+  frostBusy = false;
+}
+const frostSoon = (ms = 350) => { clearTimeout(frostT); frostT = setTimeout(frostRefresh, ms); };
+function frostPos() {
+  if (!document.documentElement.classList.contains('frost')) return;
+  for (const el of document.querySelectorAll(FROST)) { const b = el.getBoundingClientRect(); el.style.setProperty('--fx', -b.left + 'px'); el.style.setProperty('--fy', -b.top + 'px'); }
+}
+// keep the picture lined up while things slide (CSS transitions run up to ~.35 s)
+function frostFollow(ms = 450) { const end = performance.now() + ms; cancelAnimationFrame(frostRaf); const f = t => { frostPos(); if (t < end) frostRaf = requestAnimationFrame(f); }; frostRaf = requestAnimationFrame(f); }
+addEventListener('resize', () => frostSoon(200));
+addEventListener('scroll', () => frostFollow(), { capture: true, passive: true });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) frostSoon(500); });
 const anyDlg = () => ['sheet', 'ai'].some(id => $('#' + id)?.open);
 (() => {
   const mo = new MutationObserver(() => mShot(anyDlg()));

@@ -231,10 +231,11 @@ V.plan = M => {
   if (planTab === 'notes') return head + (M.notes.length ? `<div class="stack" style="margin-top:10px">${M.notes.map(x => `<article class="card ev tap" data-open="${esc(x.id)}" tabindex="0"><div class="tone">${ico('doc')}</div><div><b>${esc(x.name)}</b>${x.text ? `<div class="small muted">${esc(x.text.slice(0, 140))}</div>` : ''}<div class="row wrap" style="gap:6px;margin-top:6px">${badges(x)}</div></div></article>`).join('')}</div><div class="btns"><button class="btn" data-new="note">${ico('plus', 's')}Add note</button></div>` : empty('Keep photos of documents, receipts and anything else here.', 'note'));
   const list = M.items.filter(x => planFilter === 'all' || !isPast(x, now, today));
   const groups = []; list.forEach(x => { const g = groups[groups.length - 1]; g && g.day === x.day ? g.items.push(x) : groups.push({ day: x.day, items: [x] }); });
+  setTimeout(tlegFill, 50);
   const warn = M.conflicts.map(({ f, e }) => `<div class="warnbox">${ico('alert', 's')}<span>A calendar event for <b>${esc(f.no)}</b> says ${esc(dayLabel(e.start, f.F.tz))} ${hm(e.start, f.F.tz)} ${esc(f.F.city)} time. Your booking says ${hm(f.d, f.F.tz)}.</span></div>`).join('');
   return head + `<div style="margin-top:10px">${syncLine()}</div>${warn}
     <div class="seg" role="group" aria-label="Show" style="margin-top:12px"><button data-filter="up" aria-pressed="${planFilter === 'up'}">Upcoming</button><button data-filter="all" aria-pressed="${planFilter === 'all'}">Whole trip</button></div>
-    ${groups.map(g => `<div class="dayh"><b>${esc(labelYmd(g.day))}</b>${g.day === today ? '<span class="chip pri">Today</span>' : ''}</div><div class="stack">${g.items.map(x => itemHTML(x, now)).join('')}</div>`).join('') || '<p class="sub" style="margin-top:20px">Nothing left on the plan.</p>'}
+    ${groups.map(g => { const tl = new Map(tlegPairs(g).map(l => [l.after, l])); return `<div class="dayh"><b>${esc(labelYmd(g.day))}</b>${g.day === today ? '<span class="chip pri">Today</span>' : ''}</div><div class="stack">${g.items.map(x => { const l = tl.get(x.id + x.k); return (l ? tlegHTML(l) : '') + itemHTML(x, now); }).join('')}</div>`; }).join('') || '<p class="sub" style="margin-top:20px">Nothing left on the plan.</p>'}
     ${M.undated.length ? `<div class="dayh"><b>Tickets without a date</b></div><div class="stack">${M.undated.map(x => actLine(x, true)).join('')}</div>` : ''}`;
 };
 const hotelStay = () => { const M = model(); return M.stays.find(s => s.o > M.now && /^Asia\/Tokyo$/.test(itemTz(s))) || null; };
@@ -261,6 +262,17 @@ function speakList() {
   const q = speakQ.trim().toLowerCase();
   const list = SPEAK.filter(s => (q ? true : speakCat === 'all' || s.c === speakCat) && (!q || (s.m + ' ' + s.n + ' ' + s.alts.map(a => a.jp + ' ' + a.ro).join(' ') + ' ' + s.toks.map(t => t.jp + ' ' + t.ro + ' ' + t.lit + ' ' + t.kana).join(' ')).toLowerCase().includes(q)));
   return list.length ? list.map(speakCard).join('') : '<div class="empty">No matches. Try an English word like “left”, “pharmacy” or “red”.</div>';
+}
+// With on-device understanding: phrases close in meaning, under the word matches ("takk", "where can I pee")
+let speakSenseT = 0;
+function speakSense() {
+  clearTimeout(speakSenseT); const q = speakQ.trim(); if (SENSE.st !== 'ready' || q.length < 3) return;
+  speakSenseT = setTimeout(async () => {
+    const r = await senseSpeak(q, 6).catch(() => null), box = $('#speaklist'); if (!r || !box || speakQ.trim() !== q) return;
+    const lit = q.toLowerCase(), have = new Set(SPEAK.filter(s => (s.m + ' ' + s.n + ' ' + s.toks.map(t => t.jp + ' ' + t.ro + ' ' + t.lit + ' ' + t.kana).join(' ')).toLowerCase().includes(lit)).map(s => s.i));
+    const more = r.filter(x => !have.has(x.s0.i)).slice(0, 5); if (!more.length) return;
+    box.innerHTML = (have.size ? speakList() : '') + `<h3 style="margin:16px 0 8px">Close in meaning ${info('Found by the on-device model by what the words mean, so other languages work too. The % is how close it thinks they are.')}</h3>` + more.map(x => `<div class="small muted" style="margin:10px 0 4px">${x.pct}% match</div>` + speakCard(x.s0)).join('');
+  }, 300);
 }
 function foodCards() {
   const ps = people.filter(p => (p.diet && p.diet.length) || (p.allergy && p.allergy.length) || p.allergyOther);
@@ -484,6 +496,7 @@ V.settings = M => {
   </div>${inClaude ? '' : '-->'}
   <h2>Offline map</h2><div class="card" id="offmap">${offHTML()}</div>
   <h2>Data ${info('A backup holds every trip on this device with its travellers and entries, plus your guide checklist, flashcard progress and look. Use it to move to another phone. Photos and assistant keys stay on this device. Clearing the trip removes all its entries and resets its settings; travellers are kept.')}</h2><div class="card"><div class="btns" style="margin-top:0"><button class="btn" data-export>${ico('down', 's')}Save a backup</button>${fileBtn()}</div>
+    <div class="btns"><label class="btn" tabindex="0">${ico('star', 's')}Google Maps saved places<input type="file" accept=".zip,.csv,.json,application/zip,text/csv,application/json" data-gmfile hidden></label>${info('In Google Takeout, export “Saved” (and “Maps (your places)” for starred places). Pick the zip, or one list’s CSV. Places near this trip are added as places of interest; ones already in the trip are matched.')}</div>
     <div class="btns"><button class="btn danger" data-restore>Clear the trip</button></div></div>
   </div>`;
 };
@@ -1234,7 +1247,7 @@ addEventListener('popstate', e => {
 addEventListener('hashchange', route);
 // Hide header + footer while scrolling down, reveal on scroll up (with a little hysteresis)
 let lastY = scrollY, travel = 0;
-const bars = hide => document.documentElement.classList.toggle('barsoff', hide);
+const bars = hide => { document.documentElement.classList.toggle('barsoff', hide); if (typeof frostFollow === 'function') frostFollow(); };
 addEventListener('scroll', () => {
   const y = scrollY, dy = y - lastY; lastY = y;
   $('#top').classList.toggle('on', y > 8);
@@ -1255,7 +1268,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
+const ACT = '[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1331,6 +1344,7 @@ document.addEventListener('click', async e => {
   else if (d.orout != null) { AI.or.key = ''; store.set('ai:or:key', ''); toast('Signed out of OpenRouter. Revoke the key on openrouter.ai if you like.'); render(true); }
   else if (d.appicon != null) setAppIcon(d.appicon);
   else if (d.aiattx != null) { AI.att.splice(+d.aiattx, 1); aiAttRender(); }
+  else if (d.senseretry != null) { SENSE.st = 'off'; senseLoad(); }
   else if (d.aiclear != null) { AI.msgs = []; AI.pending = []; saveMsgs(); toast('Chat cleared'); }
   else if (d.deck) { deck = d.deck; store.set('deck', deck); fcCur = null; fcLast = null; render(true); }
   else if (d.fcmode) { fcMode = d.fcmode; store.set('fcMode', fcMode); render(true); }
@@ -1380,7 +1394,9 @@ document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === 
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.matches('[data-edtype]')) edRetype(t);
+  if (t.matches('[data-senseon]')) senseToggle(t.checked);
   if (t.matches('[data-plkind]')) t.form.querySelectorAll('[data-plk]').forEach(x => x.hidden = x.dataset.plk !== t.value);
+  if (t.matches('[data-gmfile]')) { const f = t.files && t.files[0]; if (f) gmImport(f); t.value = ''; }
   if (t.matches('[data-importfile]')) { const f = t.files && t.files[0]; if (f) readTripFile(f); t.value = ''; }
   if (t.matches('[data-gopt]')) { store.set('g:' + t.dataset.gopt + 'On', t.checked); gSchedule(500); }
   if (t.matches('[data-aifile]')) { aiAttach([...(t.files || [])]); t.value = ''; }
@@ -1396,7 +1412,7 @@ document.addEventListener('input', e => {
   const t = e.target;
   if (t.id === 'mq') mSearch(t.value);
   if (t.matches('[data-dq]')) { dQ = t.value; const st = dState[dCity] || {}, l = dList(), el = $('.dlist'); if (el) el.innerHTML = l.slice(0, 80).map(x => dCard(x, (st.list || []).indexOf(x))).join(''); }
-  if (t.id === 'speakq') { speakQ = t.value; $('#speaklist').innerHTML = speakList(); }
+  if (t.id === 'speakq') { speakQ = t.value; $('#speaklist').innerHTML = speakList(); speakSense(); }
   if (t.id === 'amt') { store.set('amt', t.value); $('#amtout').textContent = conv(t.value); const tx = $('#amttax'); if (tx) tx.innerHTML = taxLines(t.value); }
   if (t.matches('[data-trip=hue]')) { trip.hue = +t.value; applyHue(); }
   const kp = t.closest('.keep'); if (kp && t.type !== 'checkbox') { const cb = kp.querySelector(':scope > input[type=checkbox]'); if (cb) cb.checked = !!t.value; }
@@ -1418,6 +1434,7 @@ document.addEventListener('submit', async e => {
   if (f.id === 'mergeform') saveMerge(f);
   if (f.id === 'eimpform') saveImport(f);
   if (f.id === 'bulkform') saveBulk(f);
+  if (f.id === 'gmform') gmPick(f);
   if (f.id === 'addrform') saveAddress(f);
   if (f.id === 'plform') savePlace(f);
   if (f.id === 'tripnew') createTrip(f);

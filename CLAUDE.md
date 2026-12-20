@@ -42,9 +42,14 @@ src/entry.js          entries in and out: "Send" on an entry = readable text + l
                       Change type: the type chip on an entry (`data-typesheet` → `typeSheet` → `retype`) or the editor's Type box (`data-edtype` → `edRetype`);
                       `convertEntry` maps fields with `adapt`; dates the new type can't show stay hidden (`WHEN_KEYS`) so changing back restores them
 src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ added cities, store `dcity:<trip>`), cached `wv:<city>` 7 days
-                      (native.js, trips.js, tap.js, weather.js, map.js, offline.js, discover.js, assist.js, google.js, share.js, entry.js are inserted by build.py before the `// ============ BOOT ============` marker)
+src/sense.js          on-device understanding (opt-in, Settings → Travel Agent, store `sense`): Transformers.js 3.5.1 (vendor/transformers, Apache-2.0, wasm bundled)
+                      + Xenova/multilingual-e5-small q8 (~120 MB from huggingface.co, browser cache), same setup as the owner's HMS/pubbi apps. "query: " prefix,
+                      mean pooling; cosine shown as % (`sensePct`, .80→0 %, .97→100 %). `senseIntent` (money/phrase/flight/stay/today/tomorrow/task, EN+NB),
+                      `senseSpeak` (phrasebook, `SENSE_NB` glossary first), `senseEntries`. Used by `localAnswer` and the phrasebook search ("Close in meaning").
+                      Tests: `self.wpHfHost` points the model host at a local copy; `self.wpDebug` (end of assist.js) exposes senseLoad, localAnswer, readText…
+                      (native.js, trips.js, tap.js, weather.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, share.js, entry.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
-vendor/               Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
+vendor/               Transformers.js 3.5.1 (vendor/transformers, for sense.js), Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
                       loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)
 icons/                app icons from scripts/make-icons.js (the Travel Agent suitcase with its sparkle, same art as #i-agent; six looks navy (default),
                       midnight, sunset, forest, white, purple; navy/midnight/forest outlined, the rest filled; previews icons/app/<look>.png), pins (icons/pins), favicon
@@ -135,9 +140,18 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Tapping the map (`tapPick`): a Google POI (app map) is used as is; otherwise the nearest named OSM POI within ~30 px (Nominatim reverse `layer=poi,…`); nothing there closes the open place or drops a pin. Long-press drops a pin.
 - Place photos (`placeImage`, `imgBlock`): OSM extratags image / wikipedia / wikidata (P18), else a Wikipedia geosearch hit within 150 m whose title matches the name (en, then trip language with the local name); free images only, credited, cached in store `pimg` 30 days.
 - As the drawer grows, `panelChrome(h)` sets `html.mside-off` (side buttons fade once they'd reach the search bar) and `html.msearch-off` (search bar slides up once covered). Nav space comes from `navSpace()` (layout size, not position, since the nav hides on scroll).
+- Frosted drawer and buttons (app): `frostRefresh` takes a small `wpSnapshot`, blurs it in a canvas and sets `--frost` (+ `--fw/--fh`) on html (`html.frost`);
+  `frostPos` gives each `.mpanel`, `.glass`, `.top.on` its `--fx/--fy` so the picture lines up with the map; `frostFollow` tracks moves for 450 ms (slide, bars, scroll),
+  `frostSoon` refreshes after the map moves.
 - Frosted map (app): a WebView can't blur the native map under it, so while #sheet or #ai is open `mShot` fades in `#mshot`, a small JPEG from `wpSnapshot` (added to the maps plugin by patch-maps.js) blurred in CSS. A failure is stored in `mshotErr` and shown in Settings → Data (offline map card) until a snapshot works.
 - Drawer performance: the panel is always full height and slides with the CSS `translate` property (`slide(h)`), moves are applied once per animation frame, side buttons move by `translate` too; content gets bottom padding for the off-screen part. `renderPanel` waits while `mDrag` (a redraw under the finger cancels the touch) and skips identical HTML.
 - The drawer drags from its content too (touch on `#mpbody`): mode decided after 8 px; drag when going up and not full, or down while scrolled to the top. In the app (`html.nmap`) the content is scrolled in JS with a glide: the Google Maps plugin takes every WebView touch first (isMapInFocus round trip) and the WebView's own scroll fails. A short swipe (>36 px) moves one snap that way; snap speed is the recent finger speed.
+- Itinerary travel times (`tlegPairs`, `tlegHTML`, `tlegFill` in map.js): between timed stops of a day (the stay you're in → first plan, then plan → plan),
+  walk under 1.2 km (OSRM) else Transitous with arriveBy (same weekday/time in the coming week: it only has current timetables) → "35 min by Ginza · leave by 09:20";
+  store `tleg` 7 days, fetched one at a time after the page draws; the row links to Google Maps directions.
+- Google Maps saved places (entry.js `gmImport`, Settings → Data): a Takeout zip (`unzip`: central directory + DecompressionStream), a list CSV or "Saved Places.json";
+  pick lists, coordinates from the URL (`gmapsLL`, also /maps/search/lat,lng) else Photon near `tripCentre()`; places over 1,000 km from the trip are dropped; then `bulkSheet`.
+- Booking emails: `flightLegs(t)` reads every flight leg in a paste (number, airport pair or codes, times, `dateIn` dates, +1 days) → `bulkSheet` when 2 or more.
 - Search phrases (`parseQ`): "near me"/"nearby" (1.2 km around you, else 3 km), "open now" and kinds of place (`QKINDS`: ramen, café, konbini, pharmacy, ATM, toilets, …) go to Overpass (`overpass()`, servers in `OVP` with fallback, last good one in store `ovp`); `hoursNow()` reads simple opening_hours (days, spans, overnight, off, 24/7; else unknown). Hours show in rows and as a chip on the place card.
 - Search as you type: Photon (photon.komoot.io, OSM data; Nominatim's policy forbids autocomplete), debounced 280 ms, biased to the origin, then sorted purely by distance from the user (if located in the last 15 min) or the map centre. No hits: tries the first 3, 2, then 1 words (`shorter`) and says which it used.
 - On selection, Nominatim `lookup` (via `osm()`, ≤1 request/s) fills the full English address and the local-script name and address for the driver card. Long-press (contextmenu) drops a pin and reverse-geocodes it.

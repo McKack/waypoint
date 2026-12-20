@@ -195,6 +195,10 @@ dialog.ai[open]{display:flex;flex-direction:column;height:92dvh;overflow:hidden;
 html.nmap,html.nmap body,html.nmap .bigmap{background:transparent!important}
 /* The page can't blur Google's native map underneath it, so the floating controls are solid in the app */
 html.nmap .glass,html.nmap .top.on{background:light-dark(oklch(.985 .006 var(--h)),oklch(.24 .022 var(--h)));-webkit-backdrop-filter:none;backdrop-filter:none}
+/* frosted map behind the drawer and floating controls (app map; picture from frostRefresh in map.js) */
+html.nmap.frost :is(.mpanel,.glass:not([aria-pressed=true]),.top.on){background:linear-gradient(var(--ft),var(--ft)),var(--frost) var(--fx,0) var(--fy,0)/var(--fw) var(--fh) no-repeat}
+html.nmap.frost :is(.glass,.top.on){--ft:light-dark(oklch(.985 .006 var(--h)/.74),oklch(.24 .022 var(--h)/.74))}
+html.nmap.frost .mpanel{--ft:color-mix(in oklch,var(--bg) 82%,transparent)}
 html.nmap .mchip[aria-pressed=true],html.nmap .mside .ib[aria-pressed=true]{background:var(--pc)}
 html.nmap body::before{display:none}
 .bigmap .leaflet-bottom{bottom:var(--ph,240px);transition:bottom .32s cubic-bezier(.2,.8,.2,1)}
@@ -425,3 +429,5 @@ html.aibusy .mascot .spk{animation:spk 1.4s ease-in-out infinite;transform-box:f
 #mshot{position:fixed;inset:0;z-index:1000;pointer-events:none;opacity:0;background:center/cover no-repeat;filter:blur(14px) saturate(1.15);scale:1.08;transition:opacity .28s ease}
 #mshot.on{opacity:1}
 html:not(.nmap) #mshot{display:none}
+.tleg{display:flex;align-items:center;gap:6px;margin:-4px 0 -4px 22px;padding:2px 0 2px 14px;border-left:2px dotted color-mix(in oklch,var(--ink2) 45%,transparent);font-size:13px;color:var(--ink2);text-decoration:none;min-height:30px}
+.tleg b{color:var(--ink);font-weight:650}.tleg .spin{width:12px;height:12px;border-width:2px}
