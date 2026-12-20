@@ -95,6 +95,40 @@ Trip snapshot:
 ${snapshot(!withTools)}`;
 }
 
+// ---------- no model: answers from the trip itself ----------
+// Used when every model fails or none is set up. Same tools as the agent, picked by simple rules.
+function localAnswer(text) {
+  const t = String(text || '').split('\n\n[Attached file:')[0].trim(), lo = t.toLowerCase(), now = Date.now(), today = ymd(now, trip.tz);
+  const strip = l => l.replace(/^\[[^\]]+\]\s*/, '');
+  if (/\[Attached file:/.test(text)) return 'I can’t read files without a model. Try again in a minute, or copy the text into + → Paste text, which reads codes, dates and addresses on the phone.';
+  const num = t.replace(/(\d)[ ,.](?=\d{3}\b)/g, '$1').match(/(\d+(?:\.\d+)?)\s*(k\b)?/i);
+  const cur = String(trip.cur || '').toLowerCase(), home = String(trip.home || '').toLowerCase();
+  const money = num && (new RegExp(`\\b(${cur}|${home}|yen|¥|円|kr|nok|sek|dkk|eur|€|usd|\\$|how much|convert|worth|cost)`, 'i').test(lo) || /[¥€$円]/.test(t));
+  if (money) {
+    const amt = +num[1] * (num[2] ? 1000 : 1), near = (lo.slice(0, num.index).slice(-3) + ' ' + lo.slice(num.index + num[0].length).trim().split(/\s+/)[0]);
+    const fromHome = new RegExp(`(${home}|kr|nok|sek|dkk)`).test(near) || (!new RegExp(`(${cur}|yen|¥|円)`).test(near) && new RegExp(`^(${home}|kr)`).test(lo.trim()));
+    return runTool('convert_currency', { amount: amt, from: fromHome ? trip.home : trip.cur }) + ' (today’s saved rate).';
+  }
+  if (/how (do|to|would) (i |you )?say|in (japanese|nihongo)|translate|phrase for|what('| i)s .* in japanese/.test(lo)) {
+    const q = lo.replace(/how (do|to|would) (i |you )?say|in (japanese|nihongo)|translate|phrase for|what('| i)s|please|\?/g, ' ');
+    const r = findPhrases(q); return r.length ? 'From the phrasebook:\n- ' + r.join('\n- ') : 'That isn’t in the phrasebook. Try other words, or look in Local → Speak.';
+  }
+  let from = '', to = '';
+  if (/\btoday|tonight\b/.test(lo)) from = to = today;
+  else if (/\btomorrow\b/.test(lo)) from = to = ymd(now + 864e5, trip.tz);
+  const kind = /\bflight|fly|plane|airport\b/.test(lo) ? 'flight' : /\bhotel|stay|staying|sleep|check.?in|check.?out\b/.test(lo) ? 'stay' : /\bto.?do|task\b/.test(lo) ? 'task' : '';
+  const q = [...words(t)].filter(w => !/^(when|where|what|which|today|tonight|tomorrow|flight|flights|hotel|stay|staying|next|time|there|have|does|our|trip)$/.test(w)).join(' ');
+  let hits = findEntries({ query: q, from, to });
+  if (kind) {
+    const when = x => String(x.cat === 'flight' ? x.dep : x.cat === 'stay' ? x.out : x.due || '').slice(0, 10), all = items.filter(x => x.cat === kind && x.status !== 'cancelled');
+    const ahead = all.filter(x => !when(x) || when(x) >= today);
+    hits = (ahead.length ? ahead : all).sort((a, b) => when(a).localeCompare(when(b))).map(x => `[${x.id}] ${ENTRY_LINE(x)}`).filter(l => !q || hits.includes(l) || !hits.length);
+  }
+  if (from) { hits = hits.filter(l => l.includes(from)); if (!hits.length) return `Nothing in the trip for ${from === today ? 'today' : 'tomorrow'} (${from}).`; }
+  if (hits.length && (q || from || kind)) return (hits.length > 6 ? `${hits.length} entries match. The first 6:` : 'From your trip:') + '\n- ' + hits.slice(0, 6).map(strip).join('\n- ');
+  return 'Here’s where things stand:\n' + snapshot(true);
+}
+
 // ---------- providers ----------
 async function* sseLines(res) {
   const rd = res.body.getReader(), dec = new TextDecoder(); let buf = '';
@@ -357,7 +391,7 @@ async function aiSend(text) {
   }
   const p = curProv();
   if (framed && p !== 'claude') { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: claudeSample ? 'Inside Claude, pages can’t reach other AI services. Pick “Claude (inside Claude)” in Settings → Travel Agent, or use this one in the installed app.' : 'The Travel Agent only works in the installed Waypoko app.' }); saveMsgs(); return aiRefresh(); }
-  if (!provReady(p)) { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: 'The Travel Agent isn’t set up yet. Open Settings → Travel Agent.' }); saveMsgs(); return aiRefresh(); }
+  if (!provReady(p)) { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: localAnswer(text) + '\n\n(No AI model is set up, so this comes straight from your trip. Set one up in Settings → Travel Agent.)' }); saveMsgs(); return aiRefresh(); }
   AI.msgs.push(files ? { role: 'user', text, show, files } : { role: 'user', text }); AI.busy = true; document.documentElement.classList.add('aibusy'); aiRefresh();
   const log = $('#ai-log'); const b = document.createElement('div'); b.className = 'bub assistant'; b.innerHTML = '<span class="spin"></span>'; log.append(b); log.scrollTop = log.scrollHeight;
   const onText = t => { b.textContent = t; log.scrollTop = log.scrollHeight; };
@@ -369,7 +403,11 @@ async function aiSend(text) {
       out = await openaiChat({ base: 'https://openrouter.ai/api/v1', key: AI.or.key, model: AI.or.model, alt, headers: { 'HTTP-Referer': 'https://mckack.github.io/waypoint/', 'X-Title': 'Waypoko' } }, hist, onText); }
     else if (p === 'byok') out = AI.byok.kind === 'anthropic' ? await anthropicChat(AI.byok, hist, onText) : await openaiChat(AI.byok, hist, onText);
     AI.msgs.push({ role: 'assistant', text: out.trim() || 'I don’t have an answer for that.' });
-  } catch (e) { AI.msgs.push({ role: 'assistant', text: 'Something went wrong: ' + (e && e.code === 'not_granted' ? 'Claude needs your permission for this page.' : e.message || 'unknown error') }); }
+  } catch (e) {
+    const why = e && e.code === 'not_granted' ? 'Claude needs your permission for this page.' : e.message || 'unknown error';
+    if (b.textContent && b.textContent.length > 40 && !/^Busy\./.test(b.textContent)) AI.msgs.push({ role: 'assistant', text: b.textContent + '\n\n(' + why + ')' }); // keep what already arrived
+    else AI.msgs.push({ role: 'assistant', text: localAnswer(text) + '\n\n(' + why + ' This answer comes straight from your trip, without the AI.)' });
+  }
   AI.busy = false; document.documentElement.classList.remove('aibusy'); saveMsgs(); aiRefresh();
 }
 function aiSettingsHTML() {

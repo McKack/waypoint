@@ -361,6 +361,17 @@ async function overpass(pq, o, signal) {
 }
 
 // ---- search
+// The query, then its first three, two and one words (only for text with spaces; a Japanese name has none)
+const shorter = q => { const w = q.trim().split(/[\s,]+/).filter(Boolean), out = [q.trim()]; for (const n of [3, 2, 1]) if (w.length > n) out.push(w.slice(0, n).join(' ')); return [...new Set(out)]; };
+// Photon (OSM data, no strict rate limit) for one place: first hit as { lat, lon, name, osm_type, osm_id }
+const tripCentre = () => { const m = mapped(), s = m.find(x => x.cat === 'stay') || m[0]; return s ? { lat: +s.lat, lng: +s.lng } : null; };
+async function photon1(q, near) {
+  const p = new URLSearchParams({ q, limit: '1' }); if (!JP.test(q)) p.set('lang', 'en'); if (near) { p.set('lat', near.lat.toFixed(4)); p.set('lon', near.lng.toFixed(4)); }
+  const r = await fetch('https://photon.komoot.io/api/?' + p); if (!r.ok) throw new Error('photon ' + r.status);
+  const f = ((await r.json()).features || [])[0]; if (!f) return null;
+  const [lon, lat] = f.geometry.coordinates, pr = f.properties || {};
+  return { lat, lon, name: pr.name || '', osm_type: { N: 'node', W: 'way', R: 'relation' }[pr.osm_type] || '', osm_id: pr.osm_id };
+}
 function mRow(pl, i, o) {
   const it = matchItem(pl), d = o ? distM(o, pl) : null;
   return `<button class="li mr" data-mpick="${i}"><span class="tone${isSaved(it) ? ' fav' : ''}">${ico(isSaved(it) ? 'star' : it ? CATS[it.cat].icon : 'pin', 's')}</span><span><b>${esc(pl.name)}</b><span>${esc([pl.sub || pl.area || '', pl.hours ? hoursTxt(pl.hours) : ''].filter(Boolean).join(' · '))}</span></span>${d != null ? `<span class="small muted">${kmTxt(d)}</span>` : ''}</button>`;
@@ -419,13 +430,18 @@ function mSearch(q) {
     const addrHit = jpAddr(q) ? gsi(q.trim()).catch(() => null) : null;
     if (o) { p.set('lat', o.lat.toFixed(5)); p.set('lon', o.lng.toFixed(5)); p.set('zoom', String(Math.round(bigMap ? bigMap.getZoom() : 12))); }
     try {
-      const r = await fetch('https://photon.komoot.io/api/?' + p, { signal: ac.signal }); if (!r.ok) throw new Error('photon ' + r.status);
-      const j = await r.json(); if (ac.signal.aborted || q !== mq) return;
+      // Too literal finds nothing: try the first three words, then two, then one
+      let j = null, used = q.trim();
+      for (const t of shorter(q)) {
+        p.set('q', t); const r = await fetch('https://photon.komoot.io/api/?' + p, { signal: ac.signal }); if (!r.ok) throw new Error('photon ' + r.status);
+        j = await r.json(); if (ac.signal.aborted || q !== mq) return; used = t;
+        if ((j.features || []).length) break;
+      }
       const mine = local(), seen = new Set(mine.map(x => x.osm).filter(Boolean)), web = [];
       for (const f of j.features || []) { const pl = photonPlace(f); if (!pl || (pl.osm && seen.has(pl.osm)) || matchItem(pl)) continue; if (pl.osm) seen.add(pl.osm); if (web.some(w => w.name === pl.name && distM(w, pl) < 60)) continue; web.push(pl); }
       const g = addrHit && await addrHit; if (ac.signal.aborted || q !== mq) return;
       if (g) web.unshift({ name: g.title, lat: g.lat, lng: g.lng, addrLocal: g.title, sub: g.exact ? 'Address' : 'Address area', gsi: true });
-      mState = { list: [...mine, ...web], web: true, gsi: !!g };
+      mState = { list: [...mine, ...web], web: true, gsi: !!g, hint: used !== q.trim() && web.length ? `Nothing for the full text. Showing “${used}”` : '' };
     } catch (e) {
       if (e && e.name === 'AbortError') return;
       mState = { list: local(), err: navigator.onLine === false ? 'You’re offline. Search needs a connection; your trip’s places still work.' : 'Search didn’t answer. Try again in a moment.' };
@@ -566,6 +582,8 @@ async function autoLocate() {
       .filter((q, i, a) => q[0] && q[0].length > 2 && a.findIndex(z => z[0] === q[0]) === i);
     let hit = null, how = 'auto';
     for (const q of [x0.addrLocal, addr].filter(jpAddr)) { try { const g = await gsi(q); if (g) { hit = { lat: g.lat, lon: g.lng }; how = g.exact ? 'auto' : 'approx'; break; } } catch {} }
+    const near = tripCentre();
+    if (!hit) for (const [q, h] of qs) { try { const r = await photon1(q, near); if (r && (!near || distM(near, { lat: r.lat, lng: r.lon }) < 1e6)) { hit = r; how = h; break; } } catch { break; } }
     if (!hit) for (const [q, h] of qs) { try { const r = await osm('search', { q, limit: 1 }); if (r && r[0]) { hit = r[0]; how = h; break; } } catch { break; } }
     autoNow.delete(x0.id);
     const x = items.find(i => i.id === x0.id); if (!x || hasLL(x)) continue;
@@ -924,13 +942,15 @@ async function mShot(on) {
   const el = $('#mshot'); if (!el) return;
   clearTimeout(mShotT);
   if (!on) { el.classList.remove('on'); return; }
-  if (!NATIVE || !bigMap || !bigMap.native || !bigMap.m) return;
+  if (!NATIVE) return;
+  const fail = why => store.set('mshotErr', why); // shown in Settings → Data until it works (to find out why it fails on a phone)
+  if (!bigMap) return fail('no map yet'); if (!bigMap.native) return fail('not the Google map'); if (!bigMap.m) return fail('Google map not ready');
   try {
     const r = await nPlug('CapacitorGoogleMaps').wpSnapshot({ id: bigMap.m.id, scale: 6 });
-    if (!r || !r.data || !anyDlg()) return;
+    if (!r || !r.data) return fail('empty picture'); if (!anyDlg()) return;
     el.style.backgroundImage = `url(data:image/jpeg;base64,${r.data})`;
-    el.classList.add('on');
-  } catch (e) {}
+    el.classList.add('on'); store.set('mshotErr', '');
+  } catch (e) { fail(String(e && (e.message || e.code) || e).slice(0, 120)); }
 }
 const anyDlg = () => ['sheet', 'ai'].some(id => $('#' + id)?.open);
 (() => {

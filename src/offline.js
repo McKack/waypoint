@@ -204,6 +204,7 @@ function offHTML() {
     : o ? `Saved ${new Date(o.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })} · ${o.areas} area${o.areas === 1 ? '' : 's'}${o.mb ? ' · ' + o.mb + ' MB' : ''}`
     : 'Not saved';
   return `<div class="row between"><span>${ico('map', 's')} Offline map <span class="small muted" id="offst">${state}</span></span>${info('Downloads OpenFreeMap’s map of the areas around your trip’s places, stored compressed on this phone. With no connection the app shows it in place of Google’s map. Map data © OpenStreetMap contributors.')}</div>
+    ${store.get('mshotErr', '') ? `<p class="fine">Map blur under sheets didn’t work: ${esc(store.get('mshotErr', ''))}</p>` : ''}
     <div class="btns">${r ? '<button class="btn tonal" data-offdel>Stop</button>' : `<button class="btn tonal" data-offsave>${o ? 'Update' : 'Save map for offline'}</button>${o ? '<button class="btn plain" data-offdel>Delete</button>' : ''}`}</div>`;
 }
 function offShow() { const el = $('#offmap'); if (el) el.innerHTML = offHTML(); }

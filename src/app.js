@@ -1051,7 +1051,13 @@ async function findAddressOSM(x) {
   const qs = [...new Set([[x.name, x.area, trip.place].filter(Boolean).join(', '), [x.name, trip.place].join(', '), x.name])];
   let h = null;
   try {
-    for (const q of qs) { const r = await osm('search', { q, limit: 1, addressdetails: 1, 'accept-language': 'en' }); if (r && r[0]) { h = r[0]; break; } }
+    // Photon first (no strict rate limit), then shorter names; Nominatim for the full address of what it found
+    const near = tripCentre();
+    for (const q of [...new Set([...qs, ...shorter(x.name || '').slice(1).map(n => [n, trip.place].filter(Boolean).join(', '))])]) {
+      const p = await photon1(q, near).catch(() => null);
+      if (p && p.osm_type && (!near || distM(near, { lat: p.lat, lng: p.lon }) < 1e6)) { const r = await osm('lookup', { osm_ids: p.osm_type[0].toUpperCase() + p.osm_id, addressdetails: 1, 'accept-language': 'en' }).catch(() => null); h = r && r[0] ? r[0] : { ...p, display_name: p.name }; break; }
+    }
+    if (!h) for (const q of qs) { const r = await osm('search', { q, limit: 1, addressdetails: 1, 'accept-language': 'en' }); if (r && r[0]) { h = r[0]; break; } }
   } catch { return openSheet('Couldn’t look it up', `<p>OpenStreetMap didn’t answer. Check your connection and try again, or search it in Maps.</p><div class="btns"><button class="btn" data-findaddr="${esc(id)}">Try again</button><a class="btn" href="${maps}" target="_blank" rel="noopener">${ico('pin', 's')}Search in Maps</a></div>`); }
   if (!h) return openSheet('No address found', `<p>OpenStreetMap has no match for “${esc(x.name)}”. Try the official name, add the area, or search it in Maps.</p><div class="btns"><a class="btn" href="${maps}" target="_blank" rel="noopener">${ico('pin', 's')}Search in Maps</a><button class="btn" data-edit="${esc(id)}">Edit entry</button></div>`);
   const v = { found: true, lat: +h.lat, lng: +h.lon, osm: h.osm_type ? h.osm_type[0].toUpperCase() + h.osm_id : '', addr: osmAddr(h, 'en'), source: `https://www.openstreetmap.org/${h.osm_type}/${h.osm_id}`, match: h.name && x.name && h.name.toLowerCase() === String(x.name).toLowerCase() ? 'name matches' : `matched “${h.name || h.display_name.split(',')[0]}”` };
