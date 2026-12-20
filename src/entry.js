@@ -1,8 +1,8 @@
 // ============ ENTRIES IN AND OUT: share one entry as readable text, paste or share text in, merge into an entry ============
 // An entry is sent as plain lines anyone can read, followed by a link (e.html on the website) that carries the entry itself:
-// JSON, deflated and base64url'd, after the # so it never reaches the web server. Waypoint spots that link in anything
+// JSON, deflated and base64url'd, after the # so it never reaches the web server. Waypoko spots that link in anything
 // pasted or shared to it. Anything else pasted or shared is read (simple patterns here, then the Travel Agent's model when
-// it is set up) into the "Check what Waypoint found" form, which can save a new entry or fill in one that is already there.
+// it is set up) into the "Check what Waypoko found" form, which can save a new entry or fill in one that is already there.
 const E_BASE = 'https://mckack.github.io/waypoint/e.html#';
 const E_KEYS = ['cat', 'name', 'no', 'by', 'from', 'to', 'dep', 'arr', 'fromT', 'toT', 'fromTz', 'toTz', 'local', 'addr', 'addrLocal', 'near', 'tel', 'in', 'out', 'datesOnly',
   'date', 'time', 'place', 'area', 'why', 'when', 'price', 'amount', 'cur', 'kind', 'due', 'text', 'note', 'codes', 'qr', 'lat', 'lng', 'osm', 'tz', 'status', 'tag'];
@@ -28,7 +28,7 @@ async function entryFrom(data) {
     return it;
   } catch { return null; }
 }
-// Any text with a Waypoint entry link (the website link or the app's own ://entry?d=)
+// Any text with a Waypoko entry link (the website link or the app's own ://entry?d=)
 async function entryInText(t) {
   const m = /waypoint\/e\.html#([01][A-Za-z0-9_-]+)/.exec(t || '') || /mckack\.waypoint:\/\/entry\?d=([01][A-Za-z0-9_-]+)/.exec(t || '');
   return m ? entryFrom(m[1]) : null;
@@ -49,7 +49,7 @@ function entryText(x, link) {
     x.cat === 'expense' && x.amount != null && `Amount: ${x.amount} ${x.cur || trip.cur}`, x.price && `Price: ${x.price} ${trip.cur}`,
     ...(x.codes || []).map(c => `${c.l || 'Code'}: ${c.c}`), x.status === 'cancelled' && 'Cancelled',
     x.why, x.text, x.note, Number.isFinite(+x.lat) && x.lat != null && `Map: https://maps.google.com/?q=${(+x.lat).toFixed(6)},${(+x.lng).toFixed(6)}`];
-  return lines.filter(Boolean).join('\n') + (link ? `\n\nOpen in Waypoint: ${link}` : '');
+  return lines.filter(Boolean).join('\n') + (link ? `\n\nOpen in Waypoko: ${link}` : '');
 }
 async function shareEntry(id) {
   const x = items.find(i => i.id === id); if (!x) return;
@@ -65,7 +65,7 @@ async function shareEntry(id) {
 function pasteSheet(targetId) {
   const t = targetId && items.find(i => i.id === targetId);
   openSheet(t ? `Add info to “${t.no || t.name}”` : 'Paste text', `<form class="fm" id="pasteform" data-target="${esc(targetId || '')}">
-    <p class="small muted" style="margin:0">A confirmation email, a booking page, an address, or an entry someone sent you from Waypoint.</p>
+    <p class="small muted" style="margin:0">A confirmation email, a booking page, an address, or an entry someone sent you from Waypoko.</p>
     <textarea name="t" rows="8" placeholder="Paste here" required></textarea>
     <div class="btns"><button class="btn fill" type="submit">${ico('search', 's')}Read it</button><button class="btn" type="button" data-epastecb>${ico('doc', 's')}Paste from clipboard</button></div></form>`);
 }

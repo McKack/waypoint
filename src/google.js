@@ -1,8 +1,8 @@
-// ============ GOOGLE: Drive app storage, a "Waypoint" calendar and task list ============
+// ============ GOOGLE: Drive app storage, a "Waypoko" calendar and task list ============
 // Sign-in is Android's own (GoogleAuth plugin, nGoogleToken in native.js): Google blocks web sign-in in WebViews.
-// - Drive: one file, waypoint.json, in the app's hidden appDataFolder (scope drive.appdata: Waypoint can't see other files).
-// - Calendar: a calendar named "Waypoint" that the app creates (scope calendar.app.created: no access to other calendars).
-// - Tasks: a task list named "Waypoint" (the tasks scope covers all lists; the app only ever reads and writes this one).
+// - Drive: one file, waypoint.json, in the app's hidden appDataFolder (scope drive.appdata: Waypoko can't see other files).
+// - Calendar: a calendar named "Waypoko" that the app creates (scope calendar.app.created: no access to other calendars).
+// - Tasks: a task list named "Waypoko" (the tasks scope covers all lists; the app only ever reads and writes this one).
 const G_SCOPES = { drive: 'https://www.googleapis.com/auth/drive.appdata', cal: 'https://www.googleapis.com/auth/calendar.app.created', tasks: 'https://www.googleapis.com/auth/tasks' };
 const G = { state: store.get('g:on', false) ? 'paused' : 'off', msg: '', note: '', at: store.get('g:at', 0), busy: false, again: false, token: null, granted: {}, until: 0, wait: 0, partOff: {} };
 const gOn = () => store.get('g:on', false);
@@ -38,7 +38,7 @@ async function gToken(interactive) {
 }
 async function gConnect() {
   try { await gToken(true); } catch (e) { return gFail(e, true); }
-  if (!G.granted.drive) { G.state = 'error'; G.msg = 'Waypoint needs “See, create and delete its own configuration data in your Google Drive” to save your trips. Connect again and tick it.'; if (blank()) toast(G.msg, 6000); return gRefresh(); }
+  if (!G.granted.drive) { G.state = 'error'; G.msg = 'Waypoko needs “See, create and delete its own configuration data in your Google Drive” to save your trips. Connect again and tick it.'; if (blank()) toast(G.msg, 6000); return gRefresh(); }
   store.set('g:on', true); closeSheet(); toast('Connected to Google'); gSync(false);
 }
 function gDisconnect() {
@@ -53,7 +53,7 @@ function gFail(e, interactive) {
   setTimeout(say, 0);
   if (e && e.busy) { // Google's rate limits: wait 2, 4, 8 … up to 30 minutes, then try again on its own
     G.wait = Math.min(30, (G.wait || 1) * 2); G.until = Date.now() + G.wait * 6e4; G.state = 'paused';
-    G.msg = `Google asked Waypoint to slow down. It tries again in ${G.wait} minutes; your changes are safe on this device.`; gSchedule(0); return gRefresh();
+    G.msg = `Google asked Waypoko to slow down. It tries again in ${G.wait} minutes; your changes are safe on this device.`; gSchedule(0); return gRefresh();
   }
   if (c === 'noclient') { G.state = 'setup'; G.msg = ''; }
   else if (c === 'auth' || c === 'popup_closed' || c === 'popup_failed_to_open' || c === 'access_denied' || c === 'denied') { G.state = 'paused'; G.msg = c === 'popup_failed_to_open' ? 'The Google window was blocked. Allow pop-ups for this site, then try again.' : c === 'auth' ? 'Google sign-in has expired. Tap Sync now to reconnect.' : c === 'denied' && NATIVE && e.message && !/cancel/i.test(e.message) ? 'Google sign-in didn’t work: ' + e.message : 'Google sign-in wasn’t finished.'; }
@@ -137,7 +137,7 @@ function applyBundles(out, openId) {
   applyHue();
 }
 
-// ---- Calendar: one "Waypoint" calendar; events carry the entry id, so only Waypoint's own events are touched
+// ---- Calendar: one "Waypoko" calendar; events carry the entry id, so only Waypoko's own events are touched
 function gEvent(x) {
   if (x.noCal || !['flight', 'stay', 'plan'].includes(x.cat) || (x.cat === 'plan' && !x.date)) return null;
   let c; try { c = toCal(x); } catch { return null; }
@@ -147,12 +147,15 @@ function gEvent(x) {
   let tz = c.timeZone; try { Intl.DateTimeFormat('en', { timeZone: tz }); } catch { tz = ''; } if (!tz) tz = 'UTC';
   if (c.endTime.slice(0, c.allDay ? 10 : 16) <= c.startTime.slice(0, c.allDay ? 10 : 16)) c.endTime = c.allDay ? addDays(c.startTime.slice(0, 10), 1) + 'T00:00:00' : isoToWall(new Date(Date.parse(wallToIso(c.startTime.slice(0, 16), tz)) + 36e5).toISOString(), tz) + ':00';
   const at = (s) => c.allDay ? { date: s.slice(0, 10) } : { dateTime: s, timeZone: tz };
-  return { summary: c.summary, location: c.location || '', description: String(c.description || '').replace('Added from Waypoint', 'From Waypoint'), start: at(c.startTime), end: at(c.endTime), extendedProperties: { private: { wp: x.id } } };
+  return { summary: c.summary, location: c.location || '', description: String(c.description || '').replace(/Added from Waypo(int|ko)/, 'From Waypoko'), start: at(c.startTime), end: at(c.endTime), extendedProperties: { private: { wp: x.id } } };
 }
 async function gCalendar(out, rem, tomb) {
   let id = store.get('g:cal', '') || (rem.google && rem.google.cal) || '';
-  if (id) try { await gApi('calendar/v3/calendars/' + encodeURIComponent(id)); } catch (e) { if (e.status === 404 || e.status === 403) id = ''; else throw e; }
-  if (!id) { const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return 'UTC'; } })(); id = (await gApi('calendar/v3/calendars', { method: 'POST', body: JSON.stringify({ summary: 'Waypoint', description: 'Flights, stays and plans from Waypoint', timeZone: tz }) })).id; store.set('g:calsync', ''); }
+  if (id) try {
+    const c = await gApi('calendar/v3/calendars/' + encodeURIComponent(id));
+    if (c && c.summary === 'Waypoint') await gApi('calendar/v3/calendars/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ summary: 'Waypoko', description: 'Flights, stays and plans from Waypoko' }) }).catch(() => {}); // the app's old name
+  } catch (e) { if (e.status === 404 || e.status === 403) id = ''; else throw e; }
+  if (!id) { const tz = (() => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { return 'UTC'; } })(); id = (await gApi('calendar/v3/calendars', { method: 'POST', body: JSON.stringify({ summary: 'Waypoko', description: 'Flights, stays and plans from Waypoko', timeZone: tz }) })).id; store.set('g:calsync', ''); }
   store.set('g:cal', id);
   const base = 'calendar/v3/calendars/' + encodeURIComponent(id) + '/events';
   // what changed in Google since the last sync
@@ -170,7 +173,7 @@ async function gCalendar(out, rem, tomb) {
     if (!h) {
       if (wp && tomb[wp]) { await gApi(base + '/' + encodeURIComponent(ev.id), { method: 'DELETE' }).catch(() => {}); continue; }
       if (wp || !open || !ev.start) continue;
-      const it = { id: uid(), cat: 'plan', name: ev.summary || 'Event', gev: ev.id, gevu: ev.updated, updated: Date.now() }; // made in the Waypoint calendar: becomes a plan
+      const it = { id: uid(), cat: 'plan', name: ev.summary || 'Event', gev: ev.id, gevu: ev.updated, updated: Date.now() }; // made in the Waypoko calendar: becomes a plan
       if (ev.location) it.place = ev.location; if (ev.description) it.note = ev.description;
       if (ev.start.date) it.date = ev.start.date; else { const t = Date.parse(ev.start.dateTime); it.date = ymd(t, open.trip.tz || trip.tz); it.time = hm(t, open.trip.tz || trip.tz); }
       it.gcalh = gHash(JSON.stringify(gEvent(it))); open.items.push(it); continue;
@@ -183,7 +186,7 @@ async function gCalendar(out, rem, tomb) {
     }
     x.gev = ev.id; x.gevu = ev.updated; const e2 = gEvent(x); x.gcalh = e2 ? gHash(JSON.stringify(e2)) : x.gcalh;
   }
-  // entries deleted in Waypoint
+  // entries deleted in Waypoko
   for (const v of Object.values(tomb)) if (v.gev && !v.gdone) { await gApi(base + '/' + encodeURIComponent(v.gev), { method: 'DELETE' }).catch(e => { if (![404, 410].includes(e.status)) throw e; }); v.gdone = true; }
   // new and changed entries
   for (const { x } of all) {
@@ -200,14 +203,15 @@ async function gCalendar(out, rem, tomb) {
   store.set('g:calsync', st);
 }
 
-// ---- Tasks: one "Waypoint" task list for to-dos
+// ---- Tasks: one "Waypoko" task list for to-dos
 const taskBody = x => ({ title: String(x.name || 'To-do').slice(0, 1000), notes: String(x.note || '').slice(0, 8000), status: x.done ? 'completed' : 'needsAction', due: /^\d{4}-\d\d-\d\d$/.test(x.due || '') ? x.due + 'T00:00:00.000Z' : null, ...(x.done ? {} : { completed: null }) });
 // Entries Google refused (400) are left out of the calendar or task list until they change; Settings names them
 function gSkip(x, e) { (G.skipped = G.skipped || []).push((x.name || x.no || 'An entry') + (e.reason ? ` (${e.reason})` : '')); }
 async function gTasks(out, rem, tomb) {
   let id = store.get('g:list', '') || (rem.google && rem.google.list) || '';
   const lists = await gApi('tasks/v1/users/@me/lists?maxResults=100'), ls = lists && lists.items || [];
-  if (!id || !ls.some(l => l.id === id)) { const f = ls.find(l => l.title === 'Waypoint'); id = f ? f.id : (await gApi('tasks/v1/users/@me/lists', { method: 'POST', body: JSON.stringify({ title: 'Waypoint' }) })).id; }
+  if (!id || !ls.some(l => l.id === id)) { const f = ls.find(l => l.title === 'Waypoko' || l.title === 'Waypoint'); id = f ? f.id : (await gApi('tasks/v1/users/@me/lists', { method: 'POST', body: JSON.stringify({ title: 'Waypoko' }) })).id; }
+  const cur = ls.find(l => l.id === id); if (cur && cur.title === 'Waypoint') await gApi('tasks/v1/users/@me/lists/' + encodeURIComponent(id), { method: 'PATCH', body: JSON.stringify({ title: 'Waypoko' }) }).catch(() => {});
   store.set('g:list', id);
   const base = 'tasks/v1/lists/' + encodeURIComponent(id) + '/tasks';
   let page = '', got = [];
@@ -254,7 +258,7 @@ async function gSync(interactive) {
     const part = async (k, label, fn) => {
       if (!interactive && Date.now() < (G.partOff[k] || 0)) return;
       try { await fn(); G.partOff[k] = 0; }
-      catch (e) { if (e.code === 'auth') throw e; G.partOff[k] = Date.now() + (e.busy ? 15 : 60) * 6e4; G.note = `${label} didn’t sync this time${e.status ? ` (error ${e.status}${e.reason ? ', ' + e.reason : ''})` : ''}; Waypoint tries again later.`; }
+      catch (e) { if (e.code === 'auth') throw e; G.partOff[k] = Date.now() + (e.busy ? 15 : 60) * 6e4; G.note = `${label} didn’t sync this time${e.status ? ` (error ${e.status}${e.reason ? ', ' + e.reason : ''})` : ''}; Waypoko tries again later.`; }
     };
     if (G.granted.cal && store.get('g:calOn', true)) await part('cal', 'The calendar', () => gCalendar(out, rem, tomb));
     if (G.granted.tasks && store.get('g:tasksOn', true)) await part('tasks', 'The task list', () => gTasks(out, rem, tomb));
@@ -277,11 +281,11 @@ const gWhen = t => !t ? 'never' : Date.now() - t < 9e4 ? 'just now' : Date.now()
 function googleHTML() {
   if (inClaude) return '';
   const on = gOn(), s = G.state;
-  const status = !on ? 'Back up all trips to your Google Drive and sync with a “Waypoint” calendar and task list. Nothing else in your Google account is touched.'
+  const status = !on ? 'Back up all trips to your Google Drive and sync with a “Waypoko” calendar and task list. Nothing else in your Google account is touched.'
     : s === 'syncing' ? 'Syncing…' : s === 'on' ? `Synced ${gWhen(G.at)}.${G.pending ? ' Recent changes sync shortly.' : ''}${G.note ? ' ' + G.note : ''}` : G.msg || `Last synced ${gWhen(G.at)}.`;
   const opt = (k, label, scope) => `<label class="row" style="gap:10px;font-weight:600"><input type="checkbox" data-gopt="${k}"${store.get('g:' + k + 'On', true) && (!scope || G.granted[scope] !== false) ? ' checked' : ''}${scope && G.granted[scope] === false ? ' disabled' : ''}>${label}${scope && G.granted[scope] === false ? ' <span class="small muted">(not allowed when you connected)</span>' : ''}</label>`;
-  return `<h2>Google ${info('Trips are saved in a hidden app folder in your Drive that only Waypoint can open. Photos and assistant keys stay on this device. <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a>')}</h2><article class="card"><div class="row"><div class="tone">${ico('cloud')}</div><div><b>${on ? 'Google sync' : 'Save to Google'}</b><div class="small muted">${esc(status)}</div></div></div>
-    ${on ? `<div class="stack" style="margin-top:12px;gap:8px">${opt('cal', 'Flights, stays and plans in the Waypoint calendar', 'cal')}${opt('tasks', 'To-dos in the Waypoint task list', 'tasks')}</div>` : ''}
+  return `<h2>Google ${info('Trips are saved in a hidden app folder in your Drive that only Waypoko can open. Photos and assistant keys stay on this device. <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a>')}</h2><article class="card"><div class="row"><div class="tone">${ico('cloud')}</div><div><b>${on ? 'Google sync' : 'Save to Google'}</b><div class="small muted">${esc(status)}</div></div></div>
+    ${on ? `<div class="stack" style="margin-top:12px;gap:8px">${opt('cal', 'Flights, stays and plans in the Waypoko calendar', 'cal')}${opt('tasks', 'To-dos in the Waypoko task list', 'tasks')}</div>` : ''}
     <div class="btns">${on ? `<button class="btn fill" data-gsync${s === 'syncing' ? ' disabled' : ''}>${ico('sync', 's')}Sync now</button><button class="btn" data-gdisc>Disconnect</button>` : `<button class="btn fill" data-gconnect>${ico('cloud', 's')}Connect Google</button>`}</div>
     </article>`;
 }

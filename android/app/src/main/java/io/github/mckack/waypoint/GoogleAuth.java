@@ -18,7 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Google access tokens for Drive (app data), the Waypoint calendar and tasks, from the Google account on the phone.
+ * Google access tokens for Drive (app data), the Waypoko calendar and tasks, from the Google account on the phone.
  * Google's web sign-in is blocked inside apps, so this uses Android's Authorization API instead.
  * Needs an "Android" OAuth client in the same Google Cloud project as the web client, with this app's
  * package name (io.github.mckack.waypoint) and the SHA-1 of the key the APK is signed with.

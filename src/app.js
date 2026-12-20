@@ -145,7 +145,7 @@ function actLine(p, allDay) {
 }
 function calLine(e, allDay) {
   return `<article class="card ev"><div class="tone">${ico('cal')}</div><div><span class="small muted">${allDay ? 'All day' : hm(e.start, trip.tz)} · from your calendar</span><b>${esc(e.title)}</b>${e.loc ? `<div class="small muted">${esc(e.loc)}</div>` : ''}
-    <div class="btns" style="margin-top:6px">${mcp ? `<button class="btn" data-import="${esc(e.id)}">${ico('plus', 's')}Save to Waypoint</button>` : ''}${e.loc ? `<button class="btn plain" data-driverloc="${esc(e.loc)}" data-drivername="${esc(e.title)}">${ico('car', 's')}Show driver</button><a class="btn plain" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.loc)}" target="_blank" rel="noopener">${ico('pin', 's')}Directions</a>` : ''}</div></div></article>`;
+    <div class="btns" style="margin-top:6px">${mcp ? `<button class="btn" data-import="${esc(e.id)}">${ico('plus', 's')}Save to Waypoko</button>` : ''}${e.loc ? `<button class="btn plain" data-driverloc="${esc(e.loc)}" data-drivername="${esc(e.title)}">${ico('car', 's')}Show driver</button><a class="btn plain" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(e.loc)}" target="_blank" rel="noopener">${ico('pin', 's')}Directions</a>` : ''}</div></div></article>`;
 }
 function itemHTML(x, now) {
   if (x.k === 'fl') return flightCard(x.f, now);
@@ -318,7 +318,7 @@ function expensesHTML() {
   const loc = ex.map(expLocal).filter(v => v != null), tot = loc.reduce((a, b) => a + b, 0), other = ex.filter(x => expLocal(x) == null && x.amount != null);
   const by = {}; ex.forEach(x => { const v = expLocal(x); if (v != null) by[x.kind || 'other'] = (by[x.kind || 'other'] || 0) + v; });
   const amt = x => x.cur === trip.home && trip.home !== trip.cur || x.cur && x.cur !== trip.cur ? esc(expTxt(x)) : price(x.amount, 0, '', true);
-  return `<h2>Expenses ${info('Add a receipt photo and Waypoint reads the total with your assistant’s free OpenRouter models, or type the amount. Totals use today’s rate.')}</h2>
+  return `<h2>Expenses ${info('Add a receipt photo and Waypoko reads the total with your assistant’s free OpenRouter models, or type the amount. Totals use today’s rate.')}</h2>
   <div class="card stack">
     ${ex.length ? `<div class="row between" style="align-items:baseline"><div><div class="small muted">Total</div><div style="font-size:26px;font-weight:700">${price(Math.round(tot), 0, '', true)}</div></div>${trip.cur !== trip.home ? `<div style="text-align:right"><div class="small muted">In ${esc(trip.home)}</div><div style="font-size:19px;font-weight:650">${esc(fmtH(tot))}</div></div>` : ''}</div>
     ${Object.keys(by).length > 1 ? `<div class="row wrap" style="gap:6px">${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<span class="chip">${esc(EXP_KIND[k] || 'Other')} ${esc(fmtL(Math.round(v)))}</span>`).join('')}</div>` : ''}
@@ -329,7 +329,7 @@ function expensesHTML() {
 }
 async function receiptPhoto(file) {
   openSheet('Getting it ready', '<div class="row"><div class="spin"></div><span>One moment…</span></div>');
-  let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that file', '<p>Waypoint reads photos and PDFs. Try another one.</p>'); }
+  let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that file', '<p>Waypoko reads photos and PDFs. Try another one.</p>'); }
   pending = { blob, file, url: URL.createObjectURL(blob), target: '' }; scanReceipt();
 }
 async function scanReceipt() {
@@ -474,13 +474,13 @@ V.settings = M => {
   </div>
   <h2>Look</h2><div class="seg" role="group" aria-label="Theme"><button data-theme-set="auto" aria-pressed="${th === 'auto'}">Auto</button><button data-theme-set="light" aria-pressed="${th === 'light'}">Light</button><button data-theme-set="dark" aria-pressed="${th === 'dark'}">Dark</button></div>
   ${NATIVE ? `<h3 style="margin-top:14px">App icon</h3><div class="iconpick" role="group" aria-label="App icon">${APP_ICONS.map(([k, l]) => `<button data-appicon="${k}" aria-pressed="${store.get('appIcon', 'navy') === k}"><img src="icons/app/${k}.png" alt=""><span>${l}</span></button>`).join('')}</div>` : ''}
-  <h2>Travellers ${info(`Details power the food card, the Help page and passport reminders. ${db ? 'Anyone you share Waypoint with can see them.' : 'They stay on this device and in trip files you save.'}`)}</h2><div class="card"><div class="list">${people.map(p => `<button class="li" data-person="${esc(p.id)}"><span class="tone">${ico('user', 's')}</span><span><b>${esc(p.name || p.short)}</b><span>${esc([p.role === 'child' ? 'Child' : p.role === 'infant' ? 'Infant' : 'Adult', (p.diet || []).length + (p.allergy || []).length ? 'food card' : '', p.insurer ? 'insurance' : '', p.passportExp ? 'passport ' + p.passportExp : ''].filter(Boolean).join(' · '))}</span></span>${ico('edit', 's')}</button>`).join('')}</div>
+  <h2>Travellers ${info(`Details power the food card, the Help page and passport reminders. ${db ? 'Anyone you share Waypoko with can see them.' : 'They stay on this device and in trip files you save.'}`)}</h2><div class="card"><div class="list">${people.map(p => `<button class="li" data-person="${esc(p.id)}"><span class="tone">${ico('user', 's')}</span><span><b>${esc(p.name || p.short)}</b><span>${esc([p.role === 'child' ? 'Child' : p.role === 'infant' ? 'Infant' : 'Adult', (p.diet || []).length + (p.allergy || []).length ? 'food card' : '', p.insurer ? 'insurance' : '', p.passportExp ? 'passport ' + p.passportExp : ''].filter(Boolean).join(' · '))}</span></span>${ico('edit', 's')}</button>`).join('')}</div>
     <div class="btns"><button class="btn" data-person="new">${ico('plus', 's')}Add traveller</button></div></div>
   <h2>What’s in this trip</h2><div class="stack">${Object.keys(CATS).map(c => catList(c, M)).join('')}</div>
   <h2>Travel Agent</h2>${aiSettingsHTML()}
   ${inClaude ? '' : '<!--'}<h2>Connections</h2><div class="stack">
-    <article class="card"><div class="row"><div class="tone">${ico('cal')}</div><div><b>Google Calendar</b><div class="small muted">${cal.state === 'live' ? 'Two-way: reads your trip dates; add, update or remove events from any entry.' : cal.state === 'off' ? (inClaude ? 'Not available in this view.' : 'Not in the web version yet. Calendar sync works when Waypoint runs inside Claude.') : esc(cal.msg || 'Waiting for access.')}</div></div></div>${mcp ? `<div class="btns"><button class="btn" data-sync>${ico('sync', 's')}Refresh now</button></div>` : ''}</article>
-    <article class="card"><div class="row"><div class="tone">${ico('check')}</div><div><b>Google Tasks</b><div class="small muted">There’s no Google Tasks connector for Claude yet. To-dos live in Waypoint and sync between your devices, and any to-do with a due date can go to Google Calendar as a reminder.</div></div></div></article>
+    <article class="card"><div class="row"><div class="tone">${ico('cal')}</div><div><b>Google Calendar</b><div class="small muted">${cal.state === 'live' ? 'Two-way: reads your trip dates; add, update or remove events from any entry.' : cal.state === 'off' ? (inClaude ? 'Not available in this view.' : 'Not in the web version yet. Calendar sync works when Waypoko runs inside Claude.') : esc(cal.msg || 'Waiting for access.')}</div></div></div>${mcp ? `<div class="btns"><button class="btn" data-sync>${ico('sync', 's')}Refresh now</button></div>` : ''}</article>
+    <article class="card"><div class="row"><div class="tone">${ico('check')}</div><div><b>Google Tasks</b><div class="small muted">There’s no Google Tasks connector for Claude yet. To-dos live in Waypoko and sync between your devices, and any to-do with a due date can go to Google Calendar as a reminder.</div></div></div></article>
   </div>${inClaude ? '' : '-->'}
   <h2>Offline map</h2><div class="card" id="offmap">${offHTML()}</div>
   <h2>Data ${info('A backup holds every trip on this device with its travellers and entries, plus your guide checklist, flashcard progress and look. Use it to move to another phone. Photos and assistant keys stay on this device. Clearing the trip removes all its entries and resets its settings; travellers are kept.')}</h2><div class="card"><div class="btns" style="margin-top:0"><button class="btn" data-export>${ico('down', 's')}Save a backup</button>${fileBtn()}</div>
@@ -709,7 +709,7 @@ const okItem = x => isObj(x) && typeof x.id === 'string' && x.id;
 const cleanBundle = b => ({ trip: b.trip, items: (Array.isArray(b.items) ? b.items : []).filter(x => okItem(x) && CATS[x.cat]), people: Array.isArray(b.people) ? b.people.filter(okItem) : [] });
 async function readTripFile(file) {
   let o; try { o = JSON.parse(await file.text()); } catch { o = null; }
-  if (!o || o.waypoint !== 1 || !isObj(o.trip) || !Array.isArray(o.items)) return toast('That isn’t a Waypoint trip file');
+  if (!o || o.waypoint !== 1 || !isObj(o.trip) || !Array.isArray(o.items)) return toast('That isn’t a Waypoko trip file');
   importing = cleanBundle(o); if (!Array.isArray(o.people)) importing.people = clone(people);
   if (typeof importing.trip.id !== 'string' || !importing.trip.id) importing.trip = { ...importing.trip, id: 'trip-' + uid() };
   importing.library = isObj(o.library) ? Object.fromEntries(Object.values(o.library).filter(b => isObj(b) && isObj(b.trip) && typeof b.trip.id === 'string' && b.trip.id && b.trip.id !== importing.trip.id).map(b => [b.trip.id, cleanBundle(b)])) : {};
@@ -786,7 +786,7 @@ async function syncNow() {
   catch (e) { onCalErr(e); }
 }
 function toCal(x) {
-  const n = norm(x), desc = [x.note, ...(x.codes || []).map(c => `${c.l ? c.l + ': ' : ''}${c.c}`), 'Added from Waypoint'].filter(Boolean).join('\n');
+  const n = norm(x), desc = [x.note, ...(x.codes || []).map(c => `${c.l ? c.l + ': ' : ''}${c.c}`), 'Added from Waypoko'].filter(Boolean).join('\n');
   if (x.cat === 'flight') return { summary: `Flight ${x.no}: ${x.from} → ${x.to}`, startTime: isoToWall(x.dep, n.F.tz) + ':00', endTime: isoToWall(x.arr, n.F.tz) + ':00', timeZone: n.F.tz, location: `${n.F.city} (${x.from})`, description: desc };
   if (x.cat === 'stay') { const tz = itemTz(x), a = ymd(n.i, tz), b = ymd(n.o, tz); return { summary: `Stay: ${x.name}`, allDay: true, startTime: a + 'T00:00:00', endTime: addDays(b, 1) + 'T00:00:00', location: x.addr || x.name, description: desc }; }
   if (x.cat === 'plan' && x.time) { const w = x.date + 'T' + x.time, s = Date.parse(wallToIso(w, itemTz(x))); return { summary: x.name, startTime: w + ':00', endTime: isoToWall(new Date(s + 2 * 36e5).toISOString(), itemTz(x)) + ':00', timeZone: itemTz(x), location: x.place || '', description: desc }; }
@@ -889,7 +889,7 @@ Use "plan" for event, museum, tour, transport or attraction tickets. Times are l
 async function uploadPhoto(blob) {
   let assets = null; try { assets = window.claude && await window.claude.use('assets'); } catch {}
   if (!assets) {
-    if (inClaude) { toast('Photos can only be saved by people who can edit Waypoint'); return null; }
+    if (inClaude) { toast('Photos can only be saved by people who can edit Waypoko'); return null; }
     const id = uid(); try { await putPhoto(id, blob); return { id, local: true }; } catch { toast('Couldn’t save the photo on this device'); return null; }
   }
   try { const r = await assets.upload(blob); return { id: r.id, url: r.url }; } catch (e) { toast(e && e.message ? String(e.message) : 'Photo upload failed'); return null; }
@@ -904,10 +904,10 @@ function addSheet(targetId) {
 }
 async function handlePhoto(file, targetId) {
   openSheet('Getting it ready', '<div class="row"><div class="spin"></div><span>One moment…</span></div>');
-  let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that file', `<p>${isPdf(file) ? 'That PDF couldn’t be read. Try a screenshot of it.' : 'Waypoint reads photos and PDFs. Try another file, or a screenshot.'}</p>`); }
+  let blob; try { blob = await downscale(file); } catch { return openSheet('Couldn’t open that file', `<p>${isPdf(file) ? 'That PDF couldn’t be read. Try a screenshot of it.' : 'Waypoko reads photos and PDFs. Try another file, or a screenshot.'}</p>`); }
   pending = { blob, file, url: URL.createObjectURL(blob), target: targetId || '' };
   const pre = `<img class="preview" src="${pending.url}" alt="Your photo">`;
-  if (targetId) return openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px"><button class="choice" data-scan="into">${ico('search')}<span><b>Details for this entry</b><span>Read the address, times and codes, then you pick what to add</span></span></button><button class="choice" data-scan="qr">${ico('qr')}<span><b>The QR code for this entry</b><span>Waypoint reads the code and shows it big at the gate</span></span></button><button class="choice" data-scan="photo">${ico('image')}<span><b>A photo for this entry</b><span>Keep the picture with it</span></span></button></div>`);
+  if (targetId) return openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px"><button class="choice" data-scan="into">${ico('search')}<span><b>Details for this entry</b><span>Read the address, times and codes, then you pick what to add</span></span></button><button class="choice" data-scan="qr">${ico('qr')}<span><b>The QR code for this entry</b><span>Waypoko reads the code and shows it big at the gate</span></span></button><button class="choice" data-scan="photo">${ico('image')}<span><b>A photo for this entry</b><span>Keep the picture with it</span></span></button></div>`);
   openSheet('What is it?', `${pre}<div class="stack" style="margin-top:14px">
     <button class="choice" data-scan="receipt">${ico('receipt')}<span><b>A receipt</b><span>Add it to your expenses with the amount it shows</span></span></button>
     <button class="choice" data-scan="new">${ico('ticket')}<span><b>A new ticket or booking</b><span>Read the details and the QR code, then you check them</span></span></button>
@@ -924,7 +924,7 @@ async function attach(mode, id) {
   openSheet('Saving', '<div class="row"><div class="spin"></div><span>Working…</span></div>');
   if (mode === 'qr') {
     const qr = await decodeQR(pending.blob);
-    if (!qr) return openSheet('No QR code found', `<p>Waypoint couldn’t find a QR code in that photo. Try again closer and flatter, or keep the photo instead.</p><div class="btns"><button class="btn fill" data-pick="${esc(id)}" data-mode="photo">Keep as photo</button><button class="btn" data-add>Take another</button></div>`);
+    if (!qr) return openSheet('No QR code found', `<p>Waypoko couldn’t find a QR code in that photo. Try again closer and flatter, or keep the photo instead.</p><div class="btns"><button class="btn fill" data-pick="${esc(id)}" data-mode="photo">Keep as photo</button><button class="btn" data-add>Take another</button></div>`);
     x.qr = qr;
   }
   if (mode === 'photo' || store.get('keepPhoto', true)) { const ph = await uploadPhoto(pending.blob); if (ph) x.photos = [...(x.photos || []), ph]; }
@@ -940,8 +940,8 @@ async function scanNew() {
   const cat = ['flight', 'stay', 'plan', 'place', 'note'].includes(e.category) ? e.category : 'plan';
   const row = (k, label, v, type = 'text') => `<div class="keep"><input type="checkbox" name="keep-${k}"${v ? ' checked' : ''} aria-label="Keep ${esc(label)}"><label>${esc(label)}${type === 'textarea' ? `<textarea name="${k}">${esc(v || '')}</textarea>` : `<input type="${type}" name="${k}" value="${esc(v || '')}">`}</label></div>`;
   const codes = (Array.isArray(e.codes) ? e.codes : []).filter(c => c && c.code);
-  openSheet('Check what Waypoint found', `<form class="fm" id="scanform">
-    ${ext && ext.err ? `<div class="warnbox">${ico('alert', 's')}<span>${esc(ext.err)}${e.title || (e.codes || []).length ? ' Waypoint filled in what it could spot.' : ''} Fill in what you need.</span></div>` : '<p class="small muted" style="margin:0">Untick anything wrong, fix any text, then save.</p>'}
+  openSheet('Check what Waypoko found', `<form class="fm" id="scanform">
+    ${ext && ext.err ? `<div class="warnbox">${ico('alert', 's')}<span>${esc(ext.err)}${e.title || (e.codes || []).length ? ' Waypoko filled in what it could spot.' : ''} Fill in what you need.</span></div>` : '<p class="small muted" style="margin:0">Untick anything wrong, fix any text, then save.</p>'}
     <label>Save as<select name="cat">${['plan', 'flight', 'stay', 'place', 'note'].map(c => `<option value="${c}"${c === cat ? ' selected' : ''}>${esc(CATS[c].one[0].toUpperCase() + CATS[c].one.slice(1))}</option>`).join('')}</select></label>
     ${row('title', 'Name', e.title)}
     <div class="two">${row('date', 'Date', e.date, 'date')}${row('time', 'Time', e.time, 'time')}</div>
@@ -1155,7 +1155,7 @@ new MutationObserver(() => { if (!hsQ) hsQ = requestAnimationFrame(() => { hsQ =
 
 // Nothing on this device yet (no trip planned or loaded): show only the welcome screen.
 const blank = () => !db && !items.length && !store.get('trip', null) && !Object.keys(lib()).length;
-const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png" alt="" width="88" height="88"><h1>Waypoint</h1>
+const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png" alt="" width="88" height="88"><h1>Waypoko</h1>
   <p class="sub">Your trip in one place: stays, flights, plans and places on a map, with local phrases and help.</p>
   ${NATIVE ? (gOn() ? `<p class="small muted">${ico('cloud', 's')} Signed in to Google. No trips saved there yet.</p>` : `<div class="btns col"><button class="btn fill" data-gconnect>${ico('cloud', 's')}Continue with Google</button></div><p class="fine">Brings back trips you’ve saved to Google, and keeps this phone in step with your other devices.</p>`) : ''}
   <div class="btns col"><button class="btn${NATIVE && !gOn() ? '' : ' fill'}" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}</div>
@@ -1259,7 +1259,7 @@ document.addEventListener('click', async e => {
   if (d.wx != null) { if (popAnchor === t) return popClose(); wxRefresh(); return popOpen(t, wxPopHTML()); }
   if (d.gconnect != null) return gConnect();
   if (d.gsync != null) return gSync(true);
-  if (d.gdisc != null) return confirmBox('Disconnect Google? Syncing stops. Your trips stay on this device and in Google Drive, the Waypoint calendar and the task list.', 'Disconnect', 'data-gdiscok');
+  if (d.gdisc != null) return confirmBox('Disconnect Google? Syncing stops. Your trips stay on this device and in Google Drive, the Waypoko calendar and the task list.', 'Disconnect', 'data-gdiscok');
   if (d.gdiscok != null) return gDisconnect();
   if (d.go) { localTab = d.ltab || localTab; store.set('localTab', localTab); location.hash = d.go; if (view === d.go) render(); if (d.aiset != null) setTimeout(() => $('#ai-settings')?.scrollIntoView({ block: 'start' }), 80); return; }
   if (d.shshare != null) return shareSheet();

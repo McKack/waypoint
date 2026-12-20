@@ -1,10 +1,10 @@
 // ============ ASSISTANT: swappable providers, shared trip actions ============
 // Providers (all allowed by their terms):
-//  claude     – only when Waypoint runs inside Claude (uses the viewer's own Claude plan)
+//  claude     – only when Waypoko runs inside Claude (uses the viewer's own Claude plan)
 //  openrouter – "Sign in with OpenRouter" (OAuth PKCE, user-owned key) for their free models
 //  byok       – the user's own API key: any OpenAI-compatible endpoint, or Anthropic
 const PROVIDERS = {
-  claude: { l: 'Claude (inside Claude)', d: 'Uses your own Claude plan while Waypoint runs inside Claude.' },
+  claude: { l: 'Claude (inside Claude)', d: 'Uses your own Claude plan while Waypoko runs inside Claude.' },
   openrouter: { l: 'OpenRouter free models', d: 'Sign in with your OpenRouter account and pick a free model. Can look things up in your trip and suggest new entries.' },
   byok: { l: 'Your own API key', d: 'Any OpenAI-compatible API (OpenAI, Gemini, Groq, Mistral, a local Ollama) or Anthropic. Usage is billed to your key.' }
 };
@@ -85,7 +85,7 @@ function snapshot(short) {
   return [`Now: ${dayLabel(now, trip.tz)} ${hm(now, trip.tz)} in ${trip.place} (${trip.tz}).`, stay ? `Staying at: ${stay.name}${stay.addr ? ', ' + stay.addr : ''}${stay.near ? ' (' + stay.near + ')' : ''}.` : '', up.length ? 'Coming up:\n- ' + up.join('\n- ') : '', todos.length ? 'Open to-dos: ' + todos.join('; ') : '', `Money: ${trip.cur} local, ${trip.home} at home, 1 ${trip.cur} = ${rate()} ${trip.home}.`].filter(Boolean).join('\n');
 }
 function systemPrompt(withTools) {
-  return `You are the Travel Agent inside Waypoint, a trip app used by ${names().join(' and ') || 'the travellers'} on a trip to ${trip.name}. Be brief, warm and practical; short paragraphs or a few bullets. Reply in the user’s language.
+  return `You are the Travel Agent inside Waypoko, a trip app used by ${names().join(' and ') || 'the travellers'} on a trip to ${trip.name}. Be brief, warm and practical; short paragraphs or a few bullets. Reply in the user’s language.
 ${withTools ? 'Use find_entries to check the itinerary before answering questions about it, and never invent bookings, times, codes or addresses. To add anything, use a propose_ tool (booking, stay, flight, place, todo). To change an entry use propose_edit, mark_done or set_location with the [id] from find_entries; to point at one use show_on_map. These only suggest: the user approves each one.' : 'Only state trip facts that appear below. If something isn’t listed, say you don’t see it.'}
 Files the user attaches arrive in their message as [Attached file: name] and the file's text (often read from a photo, so it may contain misread characters). When they hold flights, stays, bookings or plans, first check find_entries, then propose each one that's missing (propose_booking and the like) with its exact dates, times, places and booking codes, and propose_edit for entries whose details differ. Never make up what the file doesn't say.
 You can't open Google Drive or other apps yourself; the user can attach files with the paperclip (the file picker reaches Drive).
@@ -167,7 +167,7 @@ const httpMsg = (s, body) => s === 401 || s === 403 ? 'The key was refused. Chec
 // ---------- OpenRouter sign-in (OAuth PKCE, no secret) ----------
 const b64url = b => btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 async function orSignIn() {
-  if (framed) return toast('Sign in from the installed Waypoint app');
+  if (framed) return toast('Sign in from the installed Waypoko app');
   const v = b64url(crypto.getRandomValues(new Uint8Array(32)));
   const ch = b64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))));
   store.set('ai:or:v', v);
@@ -234,7 +234,7 @@ async function visionJSON(prompt, blob) {
   const pref = store.get('ai:or:visok', ''); if (pref && ids.includes(pref)) ids = [pref, ...ids.filter(i => i !== pref)];
   let last = '';
   for (const m of ids.slice(0, 3)) {
-    try { const v = await ask('https://openrouter.ai/api/v1', AI.or.key, m, { 'X-Title': 'Waypoint' }); store.set('ai:or:visok', m); return v; }
+    try { const v = await ask('https://openrouter.ai/api/v1', AI.or.key, m, { 'X-Title': 'Waypoko' }); store.set('ai:or:visok', m); return v; }
     catch (e) { last = e && e.message || ''; }
   }
   return { err: ids.length ? (/rate-limiting/.test(last) ? 'The free photo models are busy. Try again in a minute.' : 'Couldn’t read the photo this time.') : 'No free model that reads photos is available right now.' };
@@ -270,7 +270,7 @@ async function textJSON(prompt) {
   let last = null;
   for (let a = 0; a < Math.min(4, order.length); a++) {
     if (a) await new Promise(z => setTimeout(z, 600 * a));
-    try { const v = await ask('https://openrouter.ai/api/v1', AI.or.key, order[a], { models: order.slice(a, a + 3) }, { 'X-Title': 'Waypoint' }); store.set('ai:or:txtok', order[a]); return v; }
+    try { const v = await ask('https://openrouter.ai/api/v1', AI.or.key, order[a], { models: order.slice(a, a + 3) }, { 'X-Title': 'Waypoko' }); store.set('ai:or:txtok', order[a]); return v; }
     catch (e) { last = e; if (e.status && !RETRY.has(e.status) && e.status !== 404 && e.status !== 400) break; }
   }
   return { err: last && /busy|rate/.test(last.message) ? 'The free models are busy. Try again in a minute.' : 'Couldn’t read it this time.' };
@@ -356,7 +356,7 @@ async function aiSend(text) {
     AI.att = []; aiAttRender();
   }
   const p = curProv();
-  if (framed && p !== 'claude') { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: claudeSample ? 'Inside Claude, pages can’t reach other AI services. Pick “Claude (inside Claude)” in Settings → Travel Agent, or use this one in the installed app.' : 'The Travel Agent only works in the installed Waypoint app.' }); saveMsgs(); return aiRefresh(); }
+  if (framed && p !== 'claude') { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: claudeSample ? 'Inside Claude, pages can’t reach other AI services. Pick “Claude (inside Claude)” in Settings → Travel Agent, or use this one in the installed app.' : 'The Travel Agent only works in the installed Waypoko app.' }); saveMsgs(); return aiRefresh(); }
   if (!provReady(p)) { AI.msgs.push({ role: 'user', text }); AI.msgs.push({ role: 'assistant', text: 'The Travel Agent isn’t set up yet. Open Settings → Travel Agent.' }); saveMsgs(); return aiRefresh(); }
   AI.msgs.push(files ? { role: 'user', text, show, files } : { role: 'user', text }); AI.busy = true; document.documentElement.classList.add('aibusy'); aiRefresh();
   const log = $('#ai-log'); const b = document.createElement('div'); b.className = 'bub assistant'; b.innerHTML = '<span class="spin"></span>'; log.append(b); log.scrollTop = log.scrollHeight;
@@ -366,7 +366,7 @@ async function aiSend(text) {
     let out = '';
     if (p === 'claude') out = await claudeChat(hist, onText);
     else if (p === 'openrouter') { if (!AI.or.models.length) await orModels(); const ok = store.get('ai:or:ok', ''), alt = [ok, ...AI.or.models.map(m => m.id)].filter((m, i, a) => m && a.indexOf(m) === i).slice(0, 5);
-      out = await openaiChat({ base: 'https://openrouter.ai/api/v1', key: AI.or.key, model: AI.or.model, alt, headers: { 'HTTP-Referer': 'https://mckack.github.io/waypoint/', 'X-Title': 'Waypoint' } }, hist, onText); }
+      out = await openaiChat({ base: 'https://openrouter.ai/api/v1', key: AI.or.key, model: AI.or.model, alt, headers: { 'HTTP-Referer': 'https://mckack.github.io/waypoint/', 'X-Title': 'Waypoko' } }, hist, onText); }
     else if (p === 'byok') out = AI.byok.kind === 'anthropic' ? await anthropicChat(AI.byok, hist, onText) : await openaiChat(AI.byok, hist, onText);
     AI.msgs.push({ role: 'assistant', text: out.trim() || 'I don’t have an answer for that.' });
   } catch (e) { AI.msgs.push({ role: 'assistant', text: 'Something went wrong: ' + (e && e.code === 'not_granted' ? 'Claude needs your permission for this page.' : e.message || 'unknown error') }); }
@@ -378,7 +378,7 @@ function aiSettingsHTML() {
   return `<div class="card fm" id="ai-settings"><div class="list">${keys.map(opt).join('')}</div>
     <h3 style="margin-top:8px">OpenRouter</h3>
     ${AI.or.key ? `<label>Free model<select data-ormodel>${(AI.or.models.length ? AI.or.models : [{ id: AI.or.model, name: AI.or.model }]).filter(m => m.id).map(m => `<option value="${esc(m.id)}"${m.id === AI.or.model ? ' selected' : ''}>${esc(m.name || m.id)}</option>`).join('')}</select></label><div class="row between"><span class="small muted">Signed in. Free models are rate-limited, and some providers may log prompts; see openrouter.ai.</span><button class="btn plain" data-orout>Sign out</button></div>`
-      : `<button class="btn" data-orin>${ico('user', 's')}Sign in with OpenRouter</button><p class="fine" style="margin-top:0">${framed ? 'Works in the installed app, not inside Claude.' : 'Free account. Waypoint gets a key tied to your account, which you can revoke on openrouter.ai.'}</p>`}
+      : `<button class="btn" data-orin>${ico('user', 's')}Sign in with OpenRouter</button><p class="fine" style="margin-top:0">${framed ? 'Works in the installed app, not inside Claude.' : 'Free account. Waypoko gets a key tied to your account, which you can revoke on openrouter.ai.'}</p>`}
     <h3 style="margin-top:8px">Your own API key</h3>
     <label>Type<select data-byok="kind"><option value="openai"${AI.byok.kind === 'openai' ? ' selected' : ''}>OpenAI-compatible</option><option value="anthropic"${AI.byok.kind === 'anthropic' ? ' selected' : ''}>Anthropic (Claude API)</option></select></label>
     ${AI.byok.kind === 'openai' ? `<label>Base URL<input data-byok="base" value="${esc(AI.byok.base)}" placeholder="https://api.openai.com/v1"></label>` : ''}

@@ -1,7 +1,7 @@
 {
   "name": "waypoint",
   "private": true,
-  "description": "Waypoint travel app: Android build with Capacitor. The web app itself has no npm dependencies (python3 build.py).",
+  "description": "Waypoko travel app: Android build with Capacitor. The web app itself has no npm dependencies (python3 build.py).",
   "scripts": {
     "postinstall": "node scripts/patch-maps.js",
     "build": "python3 build.py --check",

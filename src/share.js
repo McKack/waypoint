@@ -181,7 +181,7 @@ const shCount = () => Object.values(SH.socks).filter(w => w.readyState === 1).le
 function shareSheet() {
   if (!trip.share) { trip.share = shNewCode(); saveTrip(); shStart(); }
   const c = shFmt(trip.share);
-  openSheet('Share this trip', `<p style="margin-top:0">Anyone with this code can see and change ${esc(trip.name)} in their own Waypoint. Changes reach everyone within seconds when online.</p>
+  openSheet('Share this trip', `<p style="margin-top:0">Anyone with this code can see and change ${esc(trip.name)} in their own Waypoko. Changes reach everyone within seconds when online.</p>
     <div class="shcode">${esc(c)}</div>
     <div class="shqr" data-qr="${esc(shUrl(c))}"></div>
     <div class="btns"><button class="btn fill" data-shsend>${ico('share', 's')}Send the code</button><button class="btn" data-copy="${esc(c)}">${ico('copy', 's')}Copy</button></div>
@@ -201,7 +201,7 @@ function shareHTML() {
     <div class="btns"><button class="btn" data-shshare>${ico('share', 's')}Trip code</button><button class="btn" data-shjoin>${ico('users', 's')}Join a trip</button></div>`;
 }
 async function shSend() {
-  const c = shFmt(trip.share), text = `Join “${trip.name}” in Waypoint. Trip code: ${c}\n${shUrl(c)}`;
+  const c = shFmt(trip.share), text = `Join “${trip.name}” in Waypoko. Trip code: ${c}\n${shUrl(c)}`;
   try { if (NATIVE && NP.share) return await NP.share.share({ title: trip.name, text }); if (navigator.share) return await navigator.share({ title: trip.name, text }); } catch (e) { if (e && e.name === 'AbortError') return; }
   try { await navigator.clipboard.writeText(text); toast('Copied the invitation'); } catch { toast('Copy the code above'); }
 }

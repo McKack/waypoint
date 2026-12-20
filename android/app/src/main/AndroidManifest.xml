@@ -27,14 +27,14 @@
                 <data android:host="entry" />
             </intent-filter>
 
-            <!-- Places shared from Google Maps (or any text with a place and a link): Waypoint is in the share sheet -->
-            <intent-filter android:label="Add to Waypoint">
+            <!-- Places shared from Google Maps (or any text with a place and a link): Waypoko is in the share sheet -->
+            <intent-filter android:label="Add to Waypoko">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="text/plain" />
             </intent-filter>
-            <!-- E-tickets and confirmations: a PDF or a picture shared to Waypoint is read like a picked file -->
-            <intent-filter android:label="Add to Waypoint">
+            <!-- E-tickets and confirmations: a PDF or a picture shared to Waypoko is read like a picked file -->
+            <intent-filter android:label="Add to Waypoko">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
@@ -113,31 +113,31 @@
                 <action android:name="android.intent.action.LOCALE_CHANGED" />
             </intent-filter>
         </receiver>
-        <receiver android:name=".TaxiWidget" android:label="Waypoint taxi" android:exported="false">
+        <receiver android:name=".TaxiWidget" android:label="Waypoko taxi" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_taxi_info" />
         </receiver>
-        <receiver android:name=".ClockWidget" android:label="Waypoint clock" android:exported="false">
+        <receiver android:name=".ClockWidget" android:label="Waypoko clock" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_clock_info" />
         </receiver>
-        <receiver android:name=".RateWidget" android:label="Waypoint currency" android:exported="false">
+        <receiver android:name=".RateWidget" android:label="Waypoko currency" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_rate_info" />
         </receiver>
-        <receiver android:name=".NextWidget" android:label="Waypoint up next" android:exported="false">
+        <receiver android:name=".NextWidget" android:label="Waypoko up next" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_next_info" />
         </receiver>
-        <receiver android:name=".MapWidget" android:label="Waypoint map" android:exported="false">
+        <receiver android:name=".MapWidget" android:label="Waypoko map" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_map_info" />
         </receiver>
-        <receiver android:name=".StayWidget" android:label="Waypoint stay" android:exported="false">
+        <receiver android:name=".StayWidget" android:label="Waypoko stay" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_stay_info" />
         </receiver>
-        <receiver android:name=".PhraseWidget" android:label="Waypoint phrase of the day" android:exported="false">
+        <receiver android:name=".PhraseWidget" android:label="Waypoko phrase of the day" android:exported="false">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_phrase_info" />
         </receiver>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build Waypoint into dist/: one self-contained index.html plus the static assets.
+"""Build Waypoko into dist/: one self-contained index.html plus the static assets.
 
     python3 build.py            # build to dist/
     python3 build.py --check    # also syntax-check the bundled JS with node

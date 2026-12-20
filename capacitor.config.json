@@ -1,6 +1,6 @@
 {
   "appId": "io.github.mckack.waypoint",
-  "appName": "Waypoint",
+  "appName": "Waypoko",
   "webDir": "dist",
   "server": {
     "androidScheme": "https",

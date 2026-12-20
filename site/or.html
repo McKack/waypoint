@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Back to Waypoint</title>
+<title>Back to Waypoko</title>
 <!-- OpenRouter sign-in from the Android app returns here (the app's own pages have no web address).
      This page only passes the one-time code on to the app, which finishes the sign-in with the secret it kept. -->
 <style>
@@ -21,17 +21,17 @@
 <main>
   <img src="icons/icon-192.png" alt="" width="72" height="72">
   <h1 id="t">Signed in to OpenRouter</h1>
-  <p id="m">Go back to the Waypoint app to finish.</p>
-  <a class="btn" id="go" href="#">Open Waypoint</a>
+  <p id="m">Go back to the Waypoko app to finish.</p>
+  <a class="btn" id="go" href="#">Open Waypoko</a>
 </main>
 <script>
   const code = new URLSearchParams(location.search).get('code');
   const go = document.getElementById('go');
   if (!code) {
     document.getElementById('t').textContent = 'Nothing to do here';
-    document.getElementById('m').textContent = 'Start the OpenRouter sign-in from Waypoint’s settings.';
+    document.getElementById('m').textContent = 'Start the OpenRouter sign-in from Waypoko’s settings.';
     go.href = './';
-    go.textContent = 'About Waypoint';
+    go.textContent = 'About Waypoko';
   } else {
     const app = 'io.github.mckack.waypoint://openrouter?code=' + encodeURIComponent(code);
     go.href = /Android/i.test(navigator.userAgent)

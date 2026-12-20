@@ -10,7 +10,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        // Waypoint's own plugins (the npm ones register themselves)
+        // Waypoko's own plugins (the npm ones register themselves)
         registerPlugin(WidgetBridge.class);
         registerPlugin(GoogleAuth.class);
         registerPlugin(AppInfo.class);
@@ -28,7 +28,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * Text shared to Waypoint (a place from Google Maps: its name, maybe the address, and a link) becomes
+     * Text shared to Waypoko (a place from Google Maps: its name, maybe the address, and a link) becomes
      * io.github.mckack.waypoint://share?text=…, which the web app gets like any other link into the app (nOnAppUrl).
      */
     Intent fromShare(Intent i) {
@@ -43,7 +43,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     /**
-     * A PDF or picture shared to Waypoint (an e-ticket from an email or a booking app): copied into the app's cache as
+     * A PDF or picture shared to Waypoko (an e-ticket from an email or a booking app): copied into the app's cache as
      * shared/<name>, then io.github.mckack.waypoint://sharefile?path=shared/…&type=…&name=…; the web app reads it with the
      * Filesystem plugin and opens it like a picked file.
      */

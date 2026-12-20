@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>Join a trip in Waypoint</title>
+<title>Join a trip in Waypoko</title>
 <!-- Invite links: …/waypoint/join.html#CODE. Opens the app (io.github.mckack.waypoint://join?code=…) or offers the download.
      The code stays in the address's # part, so it never reaches the web server. -->
 <style>
@@ -24,11 +24,11 @@
 <main>
   <img src="icons/icon-192.png" alt="" width="72" height="72">
   <h1>You’re invited to a trip</h1>
-  <p id="m">Open it in Waypoint to plan together. Everyone’s phone stays in step.</p>
+  <p id="m">Open it in Waypoko to plan together. Everyone’s phone stays in step.</p>
   <div class="code" id="c"></div>
-  <a class="btn" id="go" href="#">Open in Waypoint</a>
+  <a class="btn" id="go" href="#">Open in Waypoko</a>
   <a class="btn alt" href="https://github.com/McKack/waypoint/releases/download/android/waypoint.apk">Get the app for Android</a>
-  <p style="font-size:14px">Already have it? In Waypoint, open Settings, tap Join a trip and type the code.</p>
+  <p style="font-size:14px">Already have it? In Waypoko, open Settings, tap Join a trip and type the code.</p>
 </main>
 <script>
   const code = decodeURIComponent(location.hash.slice(1)).replace(/^join=/, '').replace(/[^0-9A-Za-z-]/g, '').toUpperCase();

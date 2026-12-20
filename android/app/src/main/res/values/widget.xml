@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_open_app">Open Waypoint to set up</string>
+    <string name="widget_open_app">Open Waypoko to set up</string>
     <string name="widget_clock_desc">Time at your destination and at home</string>
     <string name="widget_rate_desc">Convert between the trip currency and yours. Tap the amount to type another</string>
     <string name="widget_next_desc">Your next plan, flight or check-in</string>
@@ -13,7 +13,7 @@
     <string name="widget_map_empty">Nothing on the map yet</string>
     <string name="widget_taxi_desc">Places you showed a taxi driver. Tap one to show it again</string>
     <string name="widget_taxi_title">Taxi</string>
-    <string name="widget_taxi_empty">Places you show a driver in Waypoint appear here</string>
+    <string name="widget_taxi_empty">Places you show a driver in Waypoko appear here</string>
     <color name="w_bg">#F4F1FB</color>
     <color name="w_ink">#1B1930</color>
     <color name="w_ink2">#5E5A78</color>
