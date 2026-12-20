@@ -3,21 +3,24 @@
 // the plain ic_launcher, the splash screens, the website icons and icons/app/<name>.png (previews for the picker).
 const { chromium } = require('playwright'); const fs = require('fs'); const path = require('path');
 const root = path.join(__dirname, '..'), res = path.join(root, 'android/app/src/main/res');
-const PLANE = 'M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z';
+// The Travel Agent (src/shell.html symbol #i-agent: a suitcase with a sparkle) on the look's colour. Navy, midnight and
+// forest use the app's dark-mode mascot (outlined body); the others a filled body that stands out from the background.
 const LOOKS = {
-  navy: { l: 'Navy', bg: '#14284b', plane: '#fff', line: '#9fd3ff', w: 26, dash: '40 38' },
-  midnight: { l: 'Midnight', bg: '#15161f', plane: '#fff', line: '#ffc83d', w: 24, dash: '0 50' },
-  sunset: { l: 'Sunset', bg: '#ff7a45', disc: '#232a6b', plane: '#fff', line: '#ffe3a3', w: 36, dash: '0 72' },
-  forest: { l: 'Forest', bg: '#123d33', plane: '#f3e9d2', line: '#d9a441', w: 26, dash: '0 54' },
-  white: { l: 'White', bg: '#f6f6fb', plane: '#3d42d6', line: '#ff7a45', w: 32, dash: '0 72' },
-  purple: { l: 'Purple', bg: '#7b4ff0', plane: '#fff', line: '#ffd23d', w: 52, dash: '0 92' },
+  navy: { l: 'Navy', bg: '#14284b', body: '#14284b', rim: '#9fd3ff', band: '#9fd3ff', eye: '#fff', star: '#9fd3ff' },
+  midnight: { l: 'Midnight', bg: '#15161f', body: '#24263a', rim: '#ffc83d', band: '#ffc83d', eye: '#fff', star: '#ffc83d' },
+  sunset: { l: 'Sunset', bg: '#ff7a45', body: '#232a6b', band: '#ffe3a3', eye: '#fff', star: '#fff' },
+  forest: { l: 'Forest', bg: '#123d33', body: '#123d33', rim: '#d9a441', band: '#d9a441', eye: '#f3e9d2', star: '#d9a441' },
+  white: { l: 'White', bg: '#f6f6fb', body: '#3d42d6', band: '#ff7a45', eye: '#fff', star: '#ff7a45' },
+  purple: { l: 'Purple', bg: '#7b4ff0', body: '#fff', band: '#ffd23d', eye: '#7b4ff0', star: '#ffd23d' },
 };
-// The art on a 1024 canvas: solid line behind the plane, dots or dashes ahead of it, along its heading
 const art = (o, withBg) => `${withBg ? `<rect width="1024" height="1024" fill="${o.bg}"/>` : ''}
-${o.disc ? `<circle cx="512" cy="512" r="300" fill="${o.disc}"/>` : ''}
-<path d="M40 984 L512 512" fill="none" stroke="${o.line}" stroke-width="${o.w}" stroke-linecap="round"/>
-<path d="M736 288 L1000 24" fill="none" stroke="${o.line}" stroke-width="${o.w}" stroke-linecap="round" stroke-dasharray="${o.dash}"/>
-<g transform="translate(512 512) scale(19) translate(-12 -12)"><path d="${PLANE}" fill="${o.disc || o.bg}" stroke="${o.disc || o.bg}" stroke-width="3" stroke-linejoin="round"/><path d="${PLANE}" fill="${o.plane}" stroke="${o.plane}" stroke-width=".6" stroke-linejoin="round"/></g>`;
+<g transform="translate(512 520) scale(15.5) translate(-25.2 -24.8)">
+<path d="M15 15v-3a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3" fill="none" stroke="${o.rim || o.body}" stroke-width="3"/>
+<rect x="4" y="15" width="34" height="28" rx="7" fill="${o.body}"/><rect x="4" y="33" width="34" height="4" fill="${o.band}"/>
+${o.rim ? `<rect x="4" y="15" width="34" height="28" rx="7" fill="none" stroke="${o.rim}" stroke-width="2.8"/>` : ''}
+<circle cx="15" cy="23" r="2.6" fill="${o.eye}"/><circle cx="27" cy="23" r="2.6" fill="${o.eye}"/>
+<path d="M18.5 28.2q2.5 2 5 0" fill="none" stroke="${o.eye}" stroke-width="2.4" stroke-linecap="round"/>
+<path d="M41 6.5L42.65 10.35L46.5 12L42.65 13.65L41 17.5L39.35 13.65L35.5 12L39.35 10.35z" fill="${o.star}"/></g>`;
 const svg = (inner, { rx, view = '0 0 1024 1024', size = 1024 } = {}) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${view}" width="${size}" height="${size}">${rx != null ? `<clipPath id="c"><rect x="${view.split(' ')[0]}" y="${view.split(' ')[1]}" width="${view.split(' ')[2]}" height="${view.split(' ')[3]}" rx="${rx}"/></clipPath><g clip-path="url(#c)">${inner}</g>` : inner}</svg>`;
 const D = { mdpi: 1, hdpi: 1.5, xhdpi: 2, xxhdpi: 3, xxxhdpi: 4 };
 (async () => {
