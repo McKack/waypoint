@@ -1247,7 +1247,7 @@ addEventListener('popstate', e => {
 addEventListener('hashchange', route);
 // Hide header + footer while scrolling down, reveal on scroll up (with a little hysteresis)
 let lastY = scrollY, travel = 0;
-const bars = hide => { document.documentElement.classList.toggle('barsoff', hide); if (typeof frostFollow === 'function') frostFollow(); };
+const bars = hide => { document.documentElement.classList.toggle('barsoff', hide); if (typeof glassMove === 'function') glassMove(); };
 addEventListener('scroll', () => {
   const y = scrollY, dy = y - lastY; lastY = y;
   $('#top').classList.toggle('on', y > 8);
@@ -1268,7 +1268,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
+const ACT = '[data-gwide],[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1278,6 +1278,7 @@ document.addEventListener('click', async e => {
   if (d.wx != null) { if (popAnchor === t) return popClose(); wxRefresh(); return popOpen(t, wxPopHTML()); }
   if (d.gconnect != null) return gConnect();
   if (d.gsync != null) return gSync(true);
+  if (d.gwide != null) { store.set('g:wideNo', false); return gSync(true); }
   if (d.gdisc != null) return confirmBox('Disconnect Google? Syncing stops. Your trips stay on this device and in Google Drive, the Waypoko calendar and the task list.', 'Disconnect', 'data-gdiscok');
   if (d.gdiscok != null) return gDisconnect();
   if (d.go) { localTab = d.ltab || localTab; store.set('localTab', localTab); location.hash = d.go; if (view === d.go) render(); if (d.aiset != null) setTimeout(() => $('#ai-settings')?.scrollIntoView({ block: 'start' }), 80); return; }
@@ -1398,7 +1399,7 @@ document.addEventListener('change', e => {
   if (t.matches('[data-plkind]')) t.form.querySelectorAll('[data-plk]').forEach(x => x.hidden = x.dataset.plk !== t.value);
   if (t.matches('[data-gmfile]')) { const f = t.files && t.files[0]; if (f) gmImport(f); t.value = ''; }
   if (t.matches('[data-importfile]')) { const f = t.files && t.files[0]; if (f) readTripFile(f); t.value = ''; }
-  if (t.matches('[data-gopt]')) { store.set('g:' + t.dataset.gopt + 'On', t.checked); gSchedule(500); }
+  if (t.matches('[data-gopt]')) { store.set('g:' + t.dataset.gopt + 'On', t.checked); if (t.dataset.gopt === 'merge' && t.checked) { store.set('g:wideNo', false); gSync(true); } else gSchedule(500); }
   if (t.matches('[data-aifile]')) { aiAttach([...(t.files || [])]); t.value = ''; }
   if (t.matches('[data-receipt]')) { const f = t.files && t.files[0]; if (f) receiptPhoto(f); t.value = ''; }
   if (t.matches('[data-photo]')) { const f = t.files && t.files[0]; if (f) handlePhoto(f, t.dataset.target); t.value = ''; }

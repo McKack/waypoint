@@ -1,9 +1,12 @@
 // ============ GOOGLE: Drive app storage, a "Waypoko" calendar and task list ============
 // Sign-in is Android's own (GoogleAuth plugin, nGoogleToken in native.js): Google blocks web sign-in in WebViews.
 // - Drive: one file, waypoint.json, in the app's hidden appDataFolder (scope drive.appdata: Waypoko can't see other files).
-// - Calendar: a calendar named "Waypoko" that the app creates (scope calendar.app.created: no access to other calendars).
-// - Tasks: a task list named "Waypoko" (the tasks scope covers all lists; the app only ever reads and writes this one).
-const G_SCOPES = { drive: 'https://www.googleapis.com/auth/drive.appdata', cal: 'https://www.googleapis.com/auth/calendar.app.created', tasks: 'https://www.googleapis.com/auth/tasks' };
+// - Calendar: a calendar named "Waypoko" that the app creates (scope calendar.app.created). With calendar.events and
+//   calendar.calendarlist.readonly it also links entries to events already in the user's other calendars (gmerge.js).
+// - Tasks: a task list named "Waypoko" ; to-dos already in another list are linked there instead (gmerge.js).
+const G_SCOPES = { drive: 'https://www.googleapis.com/auth/drive.appdata', cal: 'https://www.googleapis.com/auth/calendar.app.created', tasks: 'https://www.googleapis.com/auth/tasks',
+  events: 'https://www.googleapis.com/auth/calendar.events', callist: 'https://www.googleapis.com/auth/calendar.calendarlist.readonly' };
+const G_WIDE = ['events', 'callist'];
 const G = { state: store.get('g:on', false) ? 'paused' : 'off', msg: '', note: '', at: store.get('g:at', 0), busy: false, again: false, token: null, granted: {}, until: 0, wait: 0, partOff: {} };
 const gOn = () => store.get('g:on', false);
 let gQuiet = false, gT = 0;
@@ -18,7 +21,7 @@ function gSchedule(ms = 20000) {
   gT = setTimeout(() => gSync(false), at - Date.now()); G.pending = true;
 }
 // Deletions are remembered so other devices (and Google) delete them too, instead of copying them back.
-function tombAdd(key, x) { const t = store.get('tomb', {}); t[key] = { t: Date.now(), ...(x && x.gev ? { gev: x.gev } : {}), ...(x && x.gtask ? { gtask: x.gtask } : {}) }; store.set('tomb', t); gSchedule(); }
+function tombAdd(key, x) { const t = store.get('tomb', {}); t[key] = { t: Date.now(), ...(x && x.gev ? { gev: x.gev } : {}), ...(x && x.gtask && !x.gtl ? { gtask: x.gtask } : {}) }; store.set('tomb', t); gSchedule(); }
 
 // Loading a file brings back anything in it that was deleted earlier.
 function untomb(b) {
@@ -30,7 +33,8 @@ function untomb(b) {
 // ---- sign-in
 async function gToken(interactive) {
   const t = store.get('g:tok', null);
-  if (t && t.exp > Date.now() + 6e4) { G.token = t.token; G.granted = t.granted || {}; return t.token; }
+  const ask = interactive && t && gMergeOn() && !store.get('g:wideNo') && G_WIDE.some(k => !(t.granted || {})[k]); // newer permission, not asked for yet
+  if (t && t.exp > Date.now() + 6e4 && !ask) { G.token = t.token; G.granted = t.granted || {}; return t.token; }
   G.token = null;
   if (NATIVE) return nGoogleToken(interactive);
   if (!interactive) return null;
@@ -95,7 +99,7 @@ async function driveWrite(id, data) {
 }
 
 // ---- merging this device with the copy in Drive: newest change wins, per entry and per traveller
-const G_LINK = ['gev', 'gevu', 'gcalh', 'gtask', 'gtu', 'gtaskh', 'noCal'];
+const G_LINK = ['gev', 'gevu', 'gcalh', 'gtask', 'gtu', 'gtaskh', 'gtl', 'noCal', 'gxc', 'gxe', 'gxh', 'gxs', 'gxd'];
 function mergeOne(a, b) {
   const [w, l] = (+b.updated || 0) > (+a.updated || 0) ? [b, a] : [a, b], o = { ...w };
   const link = String(l.gevu || '') > String(w.gevu || '') || String(l.gtu || '') > String(w.gtu || '') || (!w.gev && !w.gtask && (l.gev || l.gtask)) ? l : w;
@@ -149,7 +153,7 @@ function gEvent(x) {
   const at = (s) => c.allDay ? { date: s.slice(0, 10) } : { dateTime: s, timeZone: tz };
   return { summary: c.summary, location: c.location || '', description: String(c.description || '').replace(/Added from Waypo(int|ko)/, 'From Waypoko'), start: at(c.startTime), end: at(c.endTime), extendedProperties: { private: { wp: x.id } } };
 }
-async function gCalendar(out, rem, tomb) {
+async function gCalendar(out, rem, tomb, interactive) {
   let id = store.get('g:cal', '') || (rem.google && rem.google.cal) || '';
   if (id) try {
     const c = await gApi('calendar/v3/calendars/' + encodeURIComponent(id));
@@ -188,9 +192,10 @@ async function gCalendar(out, rem, tomb) {
   }
   // entries deleted in Waypoko
   for (const v of Object.values(tomb)) if (v.gev && !v.gdone) { await gApi(base + '/' + encodeURIComponent(v.gev), { method: 'DELETE' }).catch(e => { if (![404, 410].includes(e.status)) throw e; }); v.gdone = true; }
+  await gOthers(out, id, interactive); // what is already in the other calendars
   // new and changed entries
   for (const { x } of all) {
-    const ev = gEvent(x);
+    if (x.gxe) continue; const ev = gEvent(x);
     if (!ev) { if (x.gev && !x.noCal) { await gApi(base + '/' + encodeURIComponent(x.gev), { method: 'DELETE' }).catch(() => {}); x.gev = ''; } continue; }
     const hsh = gHash(JSON.stringify(ev)); if ((x.gev && x.gcalh === hsh) || x.gcalh === 'bad:' + hsh) continue;
     let r;
@@ -207,7 +212,7 @@ async function gCalendar(out, rem, tomb) {
 const taskBody = x => ({ title: String(x.name || 'To-do').slice(0, 1000), notes: String(x.note || '').slice(0, 8000), status: x.done ? 'completed' : 'needsAction', due: /^\d{4}-\d\d-\d\d$/.test(x.due || '') ? x.due + 'T00:00:00.000Z' : null, ...(x.done ? {} : { completed: null }) });
 // Entries Google refused (400) are left out of the calendar or task list until they change; Settings names them
 function gSkip(x, e) { (G.skipped = G.skipped || []).push((x.name || x.no || 'An entry') + (e.reason ? ` (${e.reason})` : '')); }
-async function gTasks(out, rem, tomb) {
+async function gTasks(out, rem, tomb, interactive) {
   let id = store.get('g:list', '') || (rem.google && rem.google.list) || '';
   const lists = await gApi('tasks/v1/users/@me/lists?maxResults=100'), ls = lists && lists.items || [];
   if (!id || !ls.some(l => l.id === id)) { const f = ls.find(l => l.title === 'Waypoko' || l.title === 'Waypoint'); id = f ? f.id : (await gApi('tasks/v1/users/@me/lists', { method: 'POST', body: JSON.stringify({ title: 'Waypoko' }) })).id; }
@@ -219,7 +224,7 @@ async function gTasks(out, rem, tomb) {
   const byId = new Map(got.map(t => [t.id, t])), mapped = new Set(), gone = new Set(Object.values(tomb).map(v => v.gtask).filter(Boolean));
   for (const b of Object.values(out)) {
     b.items = b.items.filter(x => {
-      if (x.cat !== 'task' || !x.gtask) return true;
+      if (x.cat !== 'task' || !x.gtask || x.gtl) return true;
       const t = byId.get(x.gtask); mapped.add(x.gtask);
       if (!t || t.deleted) { tomb[x.id] = { t: Date.now() }; return false; } // deleted in Google Tasks
       if (t.updated !== x.gtu) { x.name = t.title || x.name; x.note = t.notes || ''; x.due = t.due ? t.due.slice(0, 10) : ''; x.done = t.status === 'completed'; x.gtu = t.updated; x.gtaskh = gHash(JSON.stringify(taskBody(x))); x.updated = Date.now(); }
@@ -231,9 +236,10 @@ async function gTasks(out, rem, tomb) {
     const x = { id: uid(), cat: 'task', name: t.title, note: t.notes || '', due: t.due ? t.due.slice(0, 10) : '', done: t.status === 'completed', gtask: t.id, gtu: t.updated, updated: Date.now() };
     x.gtaskh = gHash(JSON.stringify(taskBody(x))); open.items.push(x);
   }
+  await gOtherTasks(out, ls, id, interactive);
   for (const v of Object.values(tomb)) if (v.gtask && !v.tdone) { await gApi(base + '/' + encodeURIComponent(v.gtask), { method: 'DELETE' }).catch(e => { if (![404, 410].includes(e.status)) throw e; }); v.tdone = true; }
   for (const b of Object.values(out)) for (const x of b.items) {
-    if (x.cat !== 'task') continue;
+    if (x.cat !== 'task' || x.gtl) continue;
     const body = taskBody(x), hsh = gHash(JSON.stringify(body)); if ((x.gtask && x.gtaskh === hsh) || x.gtaskh === 'bad:' + hsh) continue;
     let r;
     try { r = x.gtask ? await gApi(base + '/' + encodeURIComponent(x.gtask), { method: 'PATCH', body: JSON.stringify({ ...body, id: x.gtask }) }) : await gApi(base, { method: 'POST', body: JSON.stringify(body) }); }
@@ -260,8 +266,8 @@ async function gSync(interactive) {
       try { await fn(); G.partOff[k] = 0; }
       catch (e) { if (e.code === 'auth') throw e; G.partOff[k] = Date.now() + (e.busy ? 15 : 60) * 6e4; G.note = `${label} didn’t sync this time${e.status ? ` (error ${e.status}${e.reason ? ', ' + e.reason : ''})` : ''}; Waypoko tries again later.`; }
     };
-    if (G.granted.cal && store.get('g:calOn', true)) await part('cal', 'The calendar', () => gCalendar(out, rem, tomb));
-    if (G.granted.tasks && store.get('g:tasksOn', true)) await part('tasks', 'The task list', () => gTasks(out, rem, tomb));
+    if (G.granted.cal && store.get('g:calOn', true)) await part('cal', 'The calendar', () => gCalendar(out, rem, tomb, interactive));
+    if (G.granted.tasks && store.get('g:tasksOn', true)) await part('tasks', 'The task list', () => gTasks(out, rem, tomb, interactive));
     applyBundles(out, wasBlank && rem.trip ? rem.trip.id : trip.id);
     for (const [k, v] of Object.entries(isObj(rem.prefs) ? rem.prefs : {})) if (prefKey(k) && store.get(k, null) == null) store.set(k, v);
     const cut = Date.now() - 90 * 864e5; for (const [k, v] of Object.entries(tomb)) if (v.t < cut) delete tomb[k];
@@ -281,11 +287,12 @@ const gWhen = t => !t ? 'never' : Date.now() - t < 9e4 ? 'just now' : Date.now()
 function googleHTML() {
   if (inClaude) return '';
   const on = gOn(), s = G.state;
-  const status = !on ? 'Back up all trips to your Google Drive and sync with a “Waypoko” calendar and task list. Nothing else in your Google account is touched.'
+  const status = !on ? 'Back up all trips to your Google Drive and sync with your Google calendar and tasks.'
     : s === 'syncing' ? 'Syncing…' : s === 'on' ? `Synced ${gWhen(G.at)}.${G.pending ? ' Recent changes sync shortly.' : ''}${G.note ? ' ' + G.note : ''}` : G.msg || `Last synced ${gWhen(G.at)}.`;
   const opt = (k, label, scope) => `<label class="row" style="gap:10px;font-weight:600"><input type="checkbox" data-gopt="${k}"${store.get('g:' + k + 'On', true) && (!scope || G.granted[scope] !== false) ? ' checked' : ''}${scope && G.granted[scope] === false ? ' disabled' : ''}>${label}${scope && G.granted[scope] === false ? ' <span class="small muted">(not allowed when you connected)</span>' : ''}</label>`;
   return `<h2>Google ${info('Trips are saved in a hidden app folder in your Drive that only Waypoko can open. Photos and assistant keys stay on this device. <a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a>')}</h2><article class="card"><div class="row"><div class="tone">${ico('cloud')}</div><div><b>${on ? 'Google sync' : 'Save to Google'}</b><div class="small muted">${esc(status)}</div></div></div>
-    ${on ? `<div class="stack" style="margin-top:12px;gap:8px">${opt('cal', 'Flights, stays and plans in the Waypoko calendar', 'cal')}${opt('tasks', 'To-dos in the Waypoko task list', 'tasks')}</div>` : ''}
+    ${on ? `<div class="stack" style="margin-top:12px;gap:8px">${opt('cal', 'Flights, stays and plans in the Waypoko calendar', 'cal')}${opt('tasks', 'To-dos in the Waypoko task list', 'tasks')}
+      <div class="row" style="gap:6px">${opt('merge', 'Use events and tasks I already have')}${info('Before adding something, Waypoko looks for the same flight, stay, plan or to-do in your other calendars and task lists. If it’s there, that one is filled in and corrected, and Waypoko’s own copy is removed. Titles stay as they are and nothing of yours is deleted. Booking codes are only added in your main calendar, since others may be shared.')}</div>${gMergeOn() && G.token && !gWide() ? '<div class="small muted">Needs access to your calendars. <button class="btn plain" data-gwide style="min-height:36px">Allow</button></div>' : ''}</div>` : ''}
     <div class="btns">${on ? `<button class="btn fill" data-gsync${s === 'syncing' ? ' disabled' : ''}>${ico('sync', 's')}Sync now</button><button class="btn" data-gdisc>Disconnect</button>` : `<button class="btn fill" data-gconnect>${ico('cloud', 's')}Connect Google</button>`}</div>
     </article>`;
 }

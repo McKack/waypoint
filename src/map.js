@@ -169,7 +169,7 @@ function pageSwap(snap, put) {
   clearTimeout(swapT); p.classList.add('anim', 'swap'); p.style.translate = `0 ${snapPx('full') + 40}px`;
   swapT = setTimeout(() => { try { put(); } finally { p.classList.remove('swap'); requestAnimationFrame(to); } }, 160);
 }
-const slide = h => { const p = $('#mpanel'); if (p) p.style.translate = `0 ${Math.max(0, snapPx('full') - h)}px`; if (frostAt) frostFollow(); };
+const slide = h => { const p = $('#mpanel'); if (p) p.style.translate = `0 ${Math.max(0, snapPx('full') - h)}px`; glassMove(); };
 // App map: only touches that start where the map is actually visible go through the map plugin; the drawer, the bars and
 // the search area get their touches straight away, so they scroll natively (patch in scripts/patch-maps.js)
 let nTouch = false;
@@ -192,7 +192,7 @@ function panelChrome(h) {
   const top = innerHeight - h, sb = $('.msearch'), side = $('.mside'), sBottom = sb ? sb.offsetTop + sb.offsetHeight : 180;
   de.classList.toggle('mside-off', top - 30 - (side ? side.offsetHeight : 200) < sBottom + 8);
   de.classList.toggle('msearch-off', top < sBottom + 12);
-  if (frostAt) frostFollow();
+  glassMove();
 }
 // The panel drags from its handle, and from anywhere on its content like a bottom sheet: swiping up grows it until it's
 // full, swiping down at the top of the content shrinks it. Otherwise the content scrolls; sideways swipes go to chip rows.
@@ -391,7 +391,7 @@ function mShow() {
   const body = mList.map((pl, i) => mRow(pl, i, o)).join('');
   box.innerHTML = head + (body ? `<div class="list">${body}</div>` : '') + foot;
   box.hidden = !mOpen || !head;
-  if (frostAt) frostPos();
+  glassMove(0, 0, 0);
 }
 function mSearch(q) {
   mq = q; clearTimeout(mT); if (mAbort) mAbort.abort();
@@ -486,7 +486,7 @@ async function initBigMap() {
   mFly = null;
   bigMap.on('dragstart', () => { mMoved = true; });
   bigMap.on('zoomend', onZoom);
-  bigMap.on('moveend', () => frostSoon());
+  bigMap.on('moveend', glassMap);
   bigMap.on('moveend', () => { if (!bigMap || !mMoved) return; const c = bigMap.getCenter(); store.set('map:' + trip.id, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: bigMap.getZoom() }); });
   bigMap.on('click', e => { if (mOpen) { mOpen = false; mShow(); $('#mq')?.blur(); return; } if (mFor) dropPin(e.latlng); else tapPick(e.latlng, e.poi); });
   bigMap.on('contextmenu', e => dropPin(e.latlng));
@@ -521,7 +521,7 @@ async function tripCenter() {
 const pinIcon = (kind, sel, label) => L.divIcon({ className: 'mpinw', html: `<span class="mpin ${kind}${sel ? ' sel' : ''}">${ico({ fav: 'star', stay: 'bed', plan: 'ticket', place: 'pin', res: 'pin' }[kind] || 'pin', 'xs')}</span>${label ? `<span class="mlab">${esc(label)}</span>` : ''}`, iconSize: [32, 32], iconAnchor: [16, 16] });
 function mapRefresh() {
   if (bigMap && bigMap.native) {
-    frostSoon(900); // pins show in the picture
+    glassMove(); // new chips and buttons
     const sel = mSel && matchItem(mSel);
     const list = shown().map(x => { const isSel = sel && sel.id === x.id; return { lat: +x.lat, lng: +x.lng, kind: isSaved(x) ? 'fav' : x.cat, sel: isSel, title: x.name, z: isSel ? 600 : x.cat === 'stay' ? 300 : isSaved(x) ? 200 : 0, onClick: () => selectPlace(placeOf(x), false) }; });
     if (mSel && !sel) list.push({ lat: mSel.lat, lng: mSel.lng, kind: 'res', sel: true, title: mSel.name, z: 700, onClick: () => renderPanel() });
@@ -1016,35 +1016,30 @@ async function mShot(on) {
     el.classList.add('on'); store.set('mshotErr', '');
   } catch (e) { fail(String(e && (e.message || e.code) || e).slice(0, 120)); }
 }
-// Frosted drawer and buttons over the app's map: the same snapshot, blurred once in a canvas, is the background of the drawer,
-// the search bar, chips and side buttons, each lined up with the map behind it (--fx/--fy). Refreshed when the map stops moving.
-let frostT = 0, frostBusy = false, frostAt = 0, frostRaf = 0;
-const FROST = '.mpanel,.glass,.top.on';
-async function frostRefresh() {
-  if (!NATIVE || frostBusy || !bigMap || !bigMap.native || !bigMap.m || document.hidden) return;
-  frostBusy = true;
-  try {
-    const r = await nPlug('CapacitorGoogleMaps').wpSnapshot({ id: bigMap.m.id, scale: 4 });
-    if (!r || !r.data) throw new Error('empty picture');
-    const img = new Image(); img.src = 'data:image/jpeg;base64,' + r.data; await img.decode();
-    const c = document.createElement('canvas'), pad = 12; c.width = img.width; c.height = img.height;
-    const x = c.getContext('2d'); x.filter = 'blur(5px) saturate(1.2)'; x.drawImage(img, -pad, -pad, img.width + 2 * pad, img.height + 2 * pad); // drawn a little larger: no pale edges
-    const de = document.documentElement;
-    de.style.setProperty('--frost', `url(${c.toDataURL('image/jpeg', .8)})`); de.style.setProperty('--fw', innerWidth + 'px'); de.style.setProperty('--fh', innerHeight + 'px');
-    de.classList.add('frost'); frostAt = Date.now(); frostFollow(); store.set('mshotErr', '');
-  } catch (e) { store.set('mshotErr', String(e && (e.message || e.code) || e).slice(0, 120)); }
-  frostBusy = false;
+// Glass look for the drawer, search bar, chips and buttons over the app's map (which the page can't blur live): soft colour spots
+// (.glass / .mpanel in views.css) that seem to lie still behind the glass. Each element shows its own part (--gx/--gy), and the
+// spots drift a little with the map and with scrolling.
+const GLASS = '.mpanel,.glass,.top.on', glass = { x: 0, y: 0, tx: 0, ty: 0, end: 0, raf: 0 };
+function glassFrame(t) {
+  const g = glass, dx = g.tx - g.x, dy = g.ty - g.y, still = Math.abs(dx) + Math.abs(dy) < .5;
+  if (still) { g.x = g.tx; g.y = g.ty; } else { g.x += dx * .16; g.y += dy * .16; }
+  const at = [...document.querySelectorAll(GLASS)].map(el => [el, el.getBoundingClientRect()]); // read all, then write all
+  for (const [el, b] of at) if (b.width) { el.style.setProperty('--gx', (g.x - b.left).toFixed(1) + 'px'); el.style.setProperty('--gy', (g.y - b.top).toFixed(1) + 'px'); }
+  g.raf = !still || t < g.end ? requestAnimationFrame(glassFrame) : 0;
 }
-const frostSoon = (ms = 350) => { clearTimeout(frostT); frostT = setTimeout(frostRefresh, ms); };
-function frostPos() {
-  if (!document.documentElement.classList.contains('frost')) return;
-  for (const el of document.querySelectorAll(FROST)) { const b = el.getBoundingClientRect(); el.style.setProperty('--fx', -b.left + 'px'); el.style.setProperty('--fy', -b.top + 'px'); }
+// Keep up while things slide (transitions run up to ~.35 s); dx, dy = drift
+function glassMove(dx = 0, dy = 0, ms = 450) {
+  if (!document.documentElement.classList.contains('nmap')) return;
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { glass.tx += dx; glass.ty += dy; }
+  glass.end = performance.now() + ms; if (!glass.raf) glass.raf = requestAnimationFrame(glassFrame);
 }
-// keep the picture lined up while things slide (CSS transitions run up to ~.35 s)
-function frostFollow(ms = 450) { const end = performance.now() + ms; cancelAnimationFrame(frostRaf); const f = t => { frostPos(); if (t < end) frostRaf = requestAnimationFrame(f); }; frostRaf = requestAnimationFrame(f); }
-addEventListener('resize', () => frostSoon(200));
-addEventListener('scroll', () => frostFollow(), { capture: true, passive: true });
-document.addEventListener('visibilitychange', () => { if (!document.hidden) frostSoon(500); });
+const glassTop = new WeakMap(); let glassCam = null;
+addEventListener('scroll', e => { const el = e.target === document ? document.scrollingElement : e.target, y = el.scrollTop, was = glassTop.get(el); glassTop.set(el, y); glassMove(0, Math.max(-200, Math.min(200, ((was || 0) - y) * .35))); }, { capture: true, passive: true });
+addEventListener('resize', () => glassMove());
+function glassMap() { // the map came to rest somewhere else: the spots glide the same way
+  const c = bigMap.getCenter(), px = 256 * 2 ** bigMap.getZoom() / 360, was = glassCam, lim = v => Math.max(-160, Math.min(160, v * .5)); glassCam = c;
+  if (was) glassMove(lim((was.lng - c.lng) * px), lim((c.lat - was.lat) * px)); else glassMove();
+}
 const anyDlg = () => ['sheet', 'ai'].some(id => $('#' + id)?.open);
 (() => {
   const mo = new MutationObserver(() => mShot(anyDlg()));

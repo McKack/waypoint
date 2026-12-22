@@ -195,10 +195,10 @@ dialog.ai[open]{display:flex;flex-direction:column;height:92dvh;overflow:hidden;
 html.nmap,html.nmap body,html.nmap .bigmap{background:transparent!important}
 /* The page can't blur Google's native map underneath it, so the floating controls are solid in the app */
 html.nmap .glass,html.nmap .top.on{background:light-dark(oklch(.985 .006 var(--h)),oklch(.24 .022 var(--h)));-webkit-backdrop-filter:none;backdrop-filter:none}
-/* frosted map behind the drawer and floating controls (app map; picture from frostRefresh in map.js) */
-html.nmap.frost :is(.mpanel,.glass:not([aria-pressed=true]),.top.on){background:linear-gradient(var(--ft),var(--ft)),var(--frost) var(--fx,0) var(--fy,0)/var(--fw) var(--fh) no-repeat}
-html.nmap.frost :is(.glass,.top.on){--ft:light-dark(oklch(.985 .006 var(--h)/.74),oklch(.24 .022 var(--h)/.74))}
-html.nmap.frost .mpanel{--ft:color-mix(in oklch,var(--bg) 82%,transparent)}
+/* Glass look over the app's map: drifting colour spots (glassMove in map.js sets --gx/--gy). The tile repeats and the spots end inside it, so it has no seams */
+html.nmap :is(.mpanel,.top.on),html.nmap .glass:not([aria-pressed=true]){--g1:light-dark(oklch(.89 .06 235),oklch(.36 .065 250));--g2:light-dark(oklch(.92 .06 155),oklch(.33 .045 165));--g3:light-dark(oklch(.9 .07 var(--h)),oklch(.36 .08 var(--h)));--g4:light-dark(oklch(.94 .06 85),oklch(.33 .05 60));
+background:radial-gradient(closest-side,var(--g1),transparent) var(--gx,0) var(--gy,0)/520px 460px,radial-gradient(closest-side,var(--g2),transparent) calc(var(--gx,0px) + 250px) calc(var(--gy,0px) + 190px)/480px 520px,radial-gradient(closest-side,var(--g3),transparent) calc(var(--gx,0px) + 110px) calc(var(--gy,0px) + 330px)/600px 560px,radial-gradient(closest-side,var(--g4),transparent) calc(var(--gx,0px) + 380px) calc(var(--gy,0px) + 60px)/560px 620px,light-dark(oklch(.975 .012 var(--h)),oklch(.25 .025 var(--h)))}
+html.nmap #mpanel{--g1:light-dark(oklch(.93 .04 235),oklch(.27 .045 250));--g2:light-dark(oklch(.945 .04 155),oklch(.26 .035 165));--g3:light-dark(oklch(.935 .04 var(--h)),oklch(.27 .05 var(--h)));--g4:light-dark(oklch(.96 .03 85),oklch(.25 .03 60))}
 html.nmap .mchip[aria-pressed=true],html.nmap .mside .ib[aria-pressed=true]{background:var(--pc)}
 html.nmap body::before{display:none}
 .bigmap .leaflet-bottom{bottom:var(--ph,240px);transition:bottom .32s cubic-bezier(.2,.8,.2,1)}

@@ -94,13 +94,20 @@ async function nSaveFile(name, text) {
 // Google sign-in: Google blocks its web sign-in inside apps, so the app asks Android's own Google account
 // (Authorization API). It can renew the hour-long token silently once you have said yes.
 async function nGoogleToken(interactive) {
-  const scopes = Object.values(G_SCOPES);
-  let r;
-  try { r = await NP.gauth.authorize({ scopes, interactive: !!interactive }); }
+  // The wider calendar access is optional: silent renewals only ask for it once it has been given, and saying no leaves the rest working
+  const wide = store.get('g:wide', false), all = Object.values(G_SCOPES), some = Object.entries(G_SCOPES).filter(([k]) => !G_WIDE.includes(k)).map(([, s]) => s);
+  const ask = wide || (interactive && gMergeOn() && !store.get('g:wideNo'));
+  let scopes = ask ? all : some, r;
+  try {
+    try { r = await NP.gauth.authorize({ scopes, interactive: !!interactive }); }
+    catch (e) { if (!ask || wide || !gOn()) throw e; store.set('g:wideNo', true); scopes = some; r = await NP.gauth.authorize({ scopes, interactive: false }); }
+    if (wide && !interactive && !(r && r.accessToken)) { store.set('g:wide', false); scopes = some; r = await NP.gauth.authorize({ scopes, interactive: false }); } // taken away again
+  }
   catch (e) { const m = String(e && e.message || e); throw Object.assign(new Error(m), { code: /cancel/i.test(m) ? 'popup_closed' : 'denied' }); }
   if (!r || !r.accessToken) { if (!interactive) return null; throw Object.assign(new Error('Google didn’t give access'), { code: 'denied' }); }
   const got = new Set(r.grantedScopes || scopes);
   const granted = Object.fromEntries(Object.entries(G_SCOPES).map(([k, s]) => [k, got.has(s)]));
+  if (ask) { const ok = G_WIDE.every(k => granted[k]); store.set('g:wide', ok); if (interactive) store.set('g:wideNo', !ok); }
   const tok = { token: r.accessToken, exp: Date.now() + 50 * 6e4, granted, native: true };
   store.set('g:tok', tok); G.token = tok.token; G.granted = granted;
   return tok.token;
