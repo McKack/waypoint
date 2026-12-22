@@ -63,9 +63,9 @@ async function wvCity(city) {
 }
 const dCities = () => [...new Set([trip.place, ...store.get('dcity:' + trip.id, [])].map(s => String(s || '').trim()).filter(Boolean))];
 function dLoad(city) {
-  if (dState[city] && !dState[city].err) return;
+  const was = dState[city]; if (was && (!was.err || Date.now() - was.at < 3e4)) return; // after a failure wait: every redraw comes through here
   dState[city] = { loading: true };
-  wvCity(city).then(r => { dState[city] = r; }, () => { dState[city] = { err: true }; }).then(() => { if (view === 'discover') render(true); });
+  wvCity(city).then(r => { dState[city] = r; }, () => { dState[city] = { err: true, at: Date.now() }; }).then(() => { if (view === 'discover') render(true); });
 }
 const commons = (f, w = 480) => 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(f.replace(/ /g, '_')) + '?width=' + w;
 function dCard(x, i) {

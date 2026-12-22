@@ -92,7 +92,7 @@ class OMap {
   padNow() {
     if (!this.m) return;
     const dk = desk(), top = dk ? 16 : ($('.msearch')?.getBoundingClientRect().bottom || 120) + 4;
-    const bottom = dk ? 8 : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ph')) || 240) + 4;
+    const bottom = dk ? 8 : phNow + 4;
     this.m.setPadding({ top, bottom: Math.min(bottom, innerHeight - top - 60), left: 0, right: 0 });
   }
   getCenter() { if (!this.m) return { lat: 0, lng: 0 }; const c = this.m.getCenter(); return { lat: c.lat, lng: c.lng }; }

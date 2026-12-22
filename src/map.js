@@ -92,14 +92,15 @@ function photonPlace(f) {
 // ---- view
 const FILTERS = [['all', 'All'], ['today', 'Today'], ['stay', 'Stays'], ['plan', 'Plans'], ['fav', 'Places']];
 const filterChips = () => FILTERS.map(([k, l]) => `<button class="mchip glass" data-mfilter="${k}" aria-pressed="${mFilter === k}">${k === 'fav' ? ico('star', 'xs') : ''}${l}${k === 'fav' ? ` <b>${favs().length}</b>` : ''}</button>`).join('');
+const GL = '<i class="gl" aria-hidden="true"><i></i></i>'; // drifting colour behind the glass (glassTo)
 V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="application" aria-label="Trip map"></div>
   <div class="msearch">
-    <form id="msform" class="mbox glass" role="search" autocomplete="off">${ico('search', 's')}<input id="mq" type="search" placeholder="Search places" value="${esc(mq)}" enterkeyhint="search" aria-label="Search places" aria-controls="mres"><button type="button" class="ib" data-mclear aria-label="Clear search"${mq ? '' : ' hidden'}>${ico('x', 's')}</button></form>
+    <form id="msform" class="mbox glass" role="search" autocomplete="off">${GL}${ico('search', 's')}<input id="mq" type="search" placeholder="Search places" value="${esc(mq)}" enterkeyhint="search" aria-label="Search places" aria-controls="mres"><button type="button" class="ib" data-mclear aria-label="Clear search"${mq ? '' : ' hidden'}>${ico('x', 's')}</button></form>
     <div class="mchips" role="group" aria-label="Show on the map">${filterChips()}</div>
     <div id="mres" class="mres glass" hidden></div>
   </div>
   <div class="mside"><button class="ib glass" data-mfit aria-label="Show the whole trip">${ico('expand', 's')}</button><button class="ib glass" data-mlocate aria-label="Show my location">${ico('locate', 's')}</button><button class="ib glass" data-mhide aria-label="Hide the trip panel">${ico('chev', 's')}</button>${mapStyles().length > 1 ? `<button class="ib glass" data-mstyle aria-pressed="${mapStyle() !== 'std'}" aria-label="Change the map style">${ico('layers', 's')}</button>` : ''}</div>
-  <section class="mpanel anim" id="mpanel" aria-label="Trip panel"><div class="mgrab" data-mgrab role="button" tabindex="0" aria-label="Resize panel"></div><div class="mpbody" id="mpbody"></div></section>
+  <section class="mpanel anim" id="mpanel" aria-label="Trip panel">${GL}<div class="mgrab" data-mgrab role="button" tabindex="0" aria-label="Resize panel"></div><div class="mpbody" id="mpbody"></div></section>
 </div>`;
 
 // ---- panel (overview or a place)
@@ -108,6 +109,29 @@ V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="applicati
 let mDrag = false, mDragAt = 0, mPanelLater = false, mPanelHTML = '';
 // A drag whose finger-up never arrived (the map plugin can swallow it) must not hold the drawer's content back
 const dragging = () => { if (mDrag && performance.now() - mDragAt > 900) { mDrag = false; $('.mside')?.classList.remove('drag'); } return mDrag; };
+// The same page again with small changes (a minute passed, one entry was edited): only the parts whose HTML changed are
+// swapped, so the rest keeps its layout and its scroll position. Each container remembers the HTML and element of each child.
+// Not for Settings and other pages with form controls, which must go back to what the HTML says.
+const PATCHED = new Set(['map', 'plan', 'discover']);
+const patchParse = html => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
+const patchNote = (box, html) => { const src = [...patchParse(html).children].map(n => n.outerHTML), live = [...box.children]; box.wpKids = src.length === live.length ? live.map((node, i) => ({ node, html: src[i] })) : null; };
+const patchText = n => [...n.childNodes].some(c => c.nodeType === 3 && c.data.trim()); // text between the elements isn't tracked
+function patchKids(box, html) {
+  const doc = patchParse(html), next = [...doc.children], old = patchText(doc) ? null : box.wpKids;
+  const at = o => { let n = o.node; while (n && n.parentElement !== box) n = n.parentElement; return n; }; // a chip row gets a wrapper (hsEnhance)
+  if (!old || !old.length || !next.length || old.some(o => !at(o))) { box.innerHTML = html; return patchNote(box, html); }
+  const src = next.map(n => n.outerHTML); let a = 0, z = 0;
+  while (a < old.length && a < next.length && old[a].html === src[a]) a++;
+  while (z < old.length - a && z < next.length - a && old[old.length - 1 - z].html === src[next.length - 1 - z]) z++;
+  const kids = old.slice(0, a), before = z ? at(old[old.length - z]) : null, out = old.slice(a, old.length - z), into = next.slice(a, next.length - z);
+  into.forEach((n, i) => {
+    const o = out[i], live = o && out.length === into.length ? at(o) : null;
+    if (live && live === o.node && n.children.length > 2 && !patchText(n) && n.cloneNode(false).outerHTML === live.cloneNode(false).outerHTML) { if (!live.wpKids) patchNote(live, patchParse(o.html).firstElementChild.innerHTML); patchKids(live, n.innerHTML); kids.push({ node: live, html: src[a + i] }); }
+    else { if (live) live.replaceWith(n); else box.insertBefore(n, before); kids.push({ node: n, html: src[a + i] }); }
+  });
+  if (out.length !== into.length) out.forEach(o => { const n = at(o); if (n) n.remove(); });
+  box.wpKids = [...kids, ...old.slice(old.length - z)];
+}
 function renderPanel() {
   const b = $('#mpbody'); if (!b) return;
   if (dragging()) { mPanelLater = true; setTimeout(() => { if (mPanelLater && !dragging()) { mPanelLater = false; renderPanel(); } }, 1000); return; }
@@ -120,11 +144,13 @@ function renderPanel() {
     html = (forIt ? `<div class="warnbox mfor" style="margin-top:0">${ico('pin', 's')}<span style="flex:1">Choose the spot for “${esc(forIt.name)}”: search above, or tap the map.</span><button class="btn plain" data-mforx>Cancel</button></div>` : '')
       + (mSel ? placeCardHTML(mSel) : forIt ? '' : overviewHTML(model()));
   }
-  const st = b.scrollTop;
   if (html === mPanelHTML && key === panelKey && b.childElementCount) return;
-  b.innerHTML = mPanelHTML = html;
-  b.classList.toggle('page', view !== 'map'); b.dataset.view = view;
-  b.scrollTop = key === panelKey ? st : 0; panelKey = key;
+  const same = key === panelKey; mPanelHTML = html;
+  if (!same && b.scrollTop) b.scrollTop = 0; // before the change: after it, this would force a layout
+  b.classList.toggle('page', view !== 'map'); if (b.dataset.view !== view) b.dataset.view = view;
+  if (same && PATCHED.has(view)) { const st = b.scrollTop; patchKids(b, html); tapFlush(); if (b.scrollTop !== st) b.scrollTop = st; }
+  else { const st = same ? b.scrollTop : 0; b.innerHTML = html; b.wpKids = null; if (PATCHED.has(view)) patchNote(b, html); tapFlush(); if (st) b.scrollTop = st; }
+  panelKey = key;
   if (view === 'narita') { const svg = b.querySelector('#plan svg'); if (svg) { pz = panzoom(svg); markPlan(svg); } }
 }
 const deskMQ = matchMedia('(min-width: 900px)'), desk = () => deskMQ.matches;
@@ -141,23 +167,36 @@ function togglePanel(show = panelHidden()) {
   else setSnap(show ? (mSnap === 'hidden' ? 'peek' : mSnap) : 'hidden');
 }
 // Space the bottom nav takes, measured from its layout (not its position: it slides away on scroll, and that mustn't change the panel)
-const navSpace = () => { const nav = $('nav.bar'); if (!nav) return 90; return nav.offsetHeight + (parseFloat(getComputedStyle(nav).bottom) || 0); };
+const navSpace = () => measure().navH;
 function snapPx(s) {
-  const H = innerHeight, navH = navSpace(), top = ($('#top')?.offsetHeight || 60) + 4;
+  const { H, navH, top } = measure();
   return Math.round(s === 'full' ? H - top : s === 'half' ? Math.max(H * .56, navH + 300) : s === 'hidden' ? navH + 40 : Math.min(navH + 190, H * .46));
 }
+// The sizes a drag needs, measured once and kept until the window changes size: measuring during a drag forces a layout every frame
+let snapM = null, phNow = 240; // phNow: how much of the panel shows, px
+function measure() {
+  if (snapM) return snapM;
+  const nav = $('nav.bar'), sb = $('.msearch'), ch = sb && sb.querySelector('.mchips'), side = $('.mside');
+  const navH = nav ? nav.offsetHeight + (parseFloat(getComputedStyle(nav).bottom) || 0) : 90, sBottom = sb ? sb.offsetTop + (ch ? ch.offsetTop + ch.offsetHeight : sb.offsetHeight) : 180;
+  const m = { H: innerHeight, navH, top: ($('#top')?.offsetHeight || 60) + 4, sBottom, sideH: side ? side.offsetHeight : 200 };
+  return nav && nav.offsetHeight ? snapM = m : m;
+}
+addEventListener('resize', () => { snapM = null; });
 // The panel is always full height and slides with a transform (cheap: no layout while dragging). Its content gets extra
 // bottom padding for the part that's below the screen, so everything can still be scrolled into view at any snap.
 function setSnap(s, anim = true) {
-  mSnap = s; store.set('mSnap', s);
+  mSnap = s; store.set('mSnap', s); snapM = null;
   const p = $('#mpanel'); if (!p) return;
   const h = snapPx(s), F = snapPx('full'), side = $('.mside');
   p.classList.toggle('anim', anim); p.dataset.snap = s;
   if (desk()) { p.style.height = ''; p.style.translate = ''; }
   else { p.style.height = F + 'px'; slide(h); }
   if (side) side.style.translate = desk() ? '' : `0 ${-h}px`;
-  document.documentElement.style.setProperty('--ph', h + 'px'); panelChrome(h); mapTouchArea(h);
-  const body = $('#mpbody'); if (body) body.style.paddingBottom = desk() ? '' : (navSpace() + 16 + F - h) + 'px';
+  phNow = h; panelChrome(h); mapTouchArea(h); glassTo();
+  // --ph only where it's used: on the root it would restyle the whole page at every snap
+  if (!document.documentElement.classList.contains('nmap')) for (const el of [$('#bigmap'), side]) if (el) el.style.setProperty('--ph', h + 'px');
+  const body = $('#mpbody'), pb = desk() ? '' : (navSpace() + 16 + F - h) + 'px'; if (body && body.style.paddingBottom !== pb) body.style.paddingBottom = pb;
+  if (body && body.wpCheck) body.wpCheck();
   applySide();
 }
 // Changing page: the drawer drops away, the new page is put in, and it comes back up (phones; desktop swaps in place)
@@ -169,7 +208,7 @@ function pageSwap(snap, put) {
   clearTimeout(swapT); p.classList.add('anim', 'swap'); p.style.translate = `0 ${snapPx('full') + 40}px`;
   swapT = setTimeout(() => { try { put(); } finally { p.classList.remove('swap'); requestAnimationFrame(to); } }, 160);
 }
-const slide = h => { const p = $('#mpanel'); if (p) p.style.translate = `0 ${Math.max(0, snapPx('full') - h)}px`; glassMove(); };
+const slide = h => { const p = $('#mpanel'); if (p) p.style.translate = `0 ${Math.max(0, snapPx('full') - h)}px`; };
 // App map: only touches that start where the map is actually visible go through the map plugin; the drawer, the bars and
 // the search area get their touches straight away, so they scroll natively (patch in scripts/patch-maps.js)
 let nTouch = false;
@@ -189,10 +228,8 @@ function mapTouchArea(h = snapPx(mSnap)) {
 // and the search bar and filter chips slide up out of sight once the panel would cover them
 function panelChrome(h) {
   const de = document.documentElement; if (desk()) { de.classList.remove('mside-off', 'msearch-off'); return; }
-  const top = innerHeight - h, sb = $('.msearch'), side = $('.mside'), sBottom = sb ? sb.offsetTop + sb.offsetHeight : 180;
-  de.classList.toggle('mside-off', top - 30 - (side ? side.offsetHeight : 200) < sBottom + 8);
-  de.classList.toggle('msearch-off', top < sBottom + 12);
-  glassMove();
+  const { H, sBottom, sideH } = measure(), top = H - h, put = (c, on) => { if (de.classList.contains(c) !== on) de.classList.toggle(c, on); };
+  put('mside-off', top - 30 - sideH < sBottom + 8); put('msearch-off', top < sBottom + 12);
 }
 // The panel drags from its handle, and from anywhere on its content like a bottom sheet: swiping up grows it until it's
 // full, swiping down at the top of the content shrinks it. Otherwise the content scrolls; sideways swipes go to chip rows.
@@ -201,11 +238,11 @@ function attachPanelDrag() {
   let y0 = null, h0 = 0, moved = false, cur = 0, raf = 0, lim = null, vy = 0, ly = 0, lt = 0;
   const shown = () => innerHeight - p.getBoundingClientRect().top; // how much of the panel is on screen
   const start = y => {
-    y0 = ly = y; h0 = cur = shown(); lt = performance.now(); vy = 0; moved = false; mDrag = true; mDragAt = performance.now(); p.classList.remove('anim'); $('.mside')?.classList.add('drag');
+    snapM = null; y0 = ly = y; h0 = cur = shown(); lt = performance.now(); vy = 0; moved = false; mDrag = true; mDragAt = performance.now(); p.classList.remove('anim'); $('.mside')?.classList.add('drag');
     lim = [snapPx('hidden') * .9, snapPx('full')];
   };
   // Pointer and touch moves only record the height; one animation frame applies it (panel and side buttons by transform)
-  const frame = () => { raf = 0; slide(cur); const sd = $('.mside'); if (sd) sd.style.translate = `0 ${-cur}px`; panelChrome(cur); };
+  const sd = $('.mside'), frame = () => { raf = 0; slide(cur); if (sd && !document.documentElement.classList.contains('mside-off')) sd.style.translate = `0 ${-cur}px`; panelChrome(cur); };
   const move = y => {
     const dy = y - y0, now = performance.now(); mDragAt = now; if (Math.abs(dy) > 5) moved = true;
     if (now > lt) { vy = .6 * (y - ly) / (now - lt) + .4 * vy; ly = y; lt = now; } // recent speed, px/ms
@@ -242,7 +279,7 @@ function attachPanelDrag() {
     stopGlide(); if (desk() || e.touches.length > 1) return; const t = e.touches[0];
     tx = t.clientX; ty = sy = t.clientY; stt = performance.now(); sv = 0; st0 = body.scrollTop; mode = '';
   }, { passive: true });
-  body.addEventListener('touchmove', e => {
+  const onMove = e => {
     if (desk() || e.touches.length > 1) return; const t = e.touches[0], dx = t.clientX - tx, dy = t.clientY - ty;
     if (!mode) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
@@ -258,7 +295,8 @@ function attachPanelDrag() {
       else body.scrollTop = want;
     }
     if (mode === 'drag') { if (e.cancelable) e.preventDefault(); move(t.clientY); }
-  }, { passive: false });
+  };
+  body.wpCheck = moveListener(body, onMove, () => own() || mSnap !== 'full' || body.scrollTop <= 0);
   const tend = e => {
     if (mode === 'drag') { const t = e.changedTouches[0]; end(t ? t.clientY : y0, false); }
     else if (mode === 'scroll' && own() && performance.now() - stt < 100 && Math.abs(sv) > .1) {
@@ -391,7 +429,6 @@ function mShow() {
   const body = mList.map((pl, i) => mRow(pl, i, o)).join('');
   box.innerHTML = head + (body ? `<div class="list">${body}</div>` : '') + foot;
   box.hidden = !mOpen || !head;
-  glassMove(0, 0, 0);
 }
 function mSearch(q) {
   mq = q; clearTimeout(mT); if (mAbort) mAbort.abort();
@@ -486,7 +523,7 @@ async function initBigMap() {
   mFly = null;
   bigMap.on('dragstart', () => { mMoved = true; });
   bigMap.on('zoomend', onZoom);
-  bigMap.on('moveend', glassMap);
+  bigMap.on('moveend', glassTo);
   bigMap.on('moveend', () => { if (!bigMap || !mMoved) return; const c = bigMap.getCenter(); store.set('map:' + trip.id, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: bigMap.getZoom() }); });
   bigMap.on('click', e => { if (mOpen) { mOpen = false; mShow(); $('#mq')?.blur(); return; } if (mFor) dropPin(e.latlng); else tapPick(e.latlng, e.poi); });
   bigMap.on('contextmenu', e => dropPin(e.latlng));
@@ -521,7 +558,6 @@ async function tripCenter() {
 const pinIcon = (kind, sel, label) => L.divIcon({ className: 'mpinw', html: `<span class="mpin ${kind}${sel ? ' sel' : ''}">${ico({ fav: 'star', stay: 'bed', plan: 'ticket', place: 'pin', res: 'pin' }[kind] || 'pin', 'xs')}</span>${label ? `<span class="mlab">${esc(label)}</span>` : ''}`, iconSize: [32, 32], iconAnchor: [16, 16] });
 function mapRefresh() {
   if (bigMap && bigMap.native) {
-    glassMove(); // new chips and buttons
     const sel = mSel && matchItem(mSel);
     const list = shown().map(x => { const isSel = sel && sel.id === x.id; return { lat: +x.lat, lng: +x.lng, kind: isSaved(x) ? 'fav' : x.cat, sel: isSel, title: x.name, z: isSel ? 600 : x.cat === 'stay' ? 300 : isSaved(x) ? 200 : 0, onClick: () => selectPlace(placeOf(x), false) }; });
     if (mSel && !sel) list.push({ lat: mSel.lat, lng: mSel.lng, kind: 'res', sel: true, title: mSel.name, z: 700, onClick: () => renderPanel() });
@@ -871,13 +907,13 @@ function tlegPairs(g) {
 }
 const tlegKey = l => `${l.a.lat.toFixed(4)},${l.a.lng.toFixed(4)}>${l.b.lat.toFixed(4)},${l.b.lng.toFixed(4)}@${l.ms}`;
 function tlegText(l, c) {
-  if (!c) return `<span class="spin"></span><span>Travel time…</span>`;
+  if (!c) return `${ico('train', 'xs')}<span>Travel time…</span>`; // no spinner: one per row kept the whole screen redrawing
   if (c.e) return `${ico('walk', 'xs')}<span>${kmTxt(distM(l.a, l.b))} away</span>`;
   const lb = c.lb ? ` · <b>leave by ${hm(c.lb, trip.tz)}</b>` : '';
   return `${ico(c.m === 'foot' ? 'walk' : 'train', 'xs')}<span>${durTxt(c.s)} ${c.m === 'foot' ? 'walk' : 'by ' + esc(c.v || 'transit')}${lb}</span>`;
 }
 function tlegHTML(l) {
-  const k = tlegKey(l), c = (store.get('tleg') || {})[k];
+  const k = tlegKey(l), c = (store.peek('tleg') || {})[k];
   return `<a class="tleg" data-tleg="${esc(k)}" href="${esc(dirUrl(l.b, l.a, c && c.m === 'foot' ? 'foot' : 'transit'))}" target="_blank" rel="noopener">${tlegText(l, c)}</a>`;
 }
 async function tlegGet(l) {
@@ -896,6 +932,7 @@ async function tlegGet(l) {
 }
 function tlegFill() {
   const all = store.get('tleg') || {}, now = Date.now();
+  if (view !== 'plan') return;
   for (const k of Object.keys(all)) if (now - all[k].t > 7 * 864e5) delete all[k];
   document.querySelectorAll('a.tleg[data-tleg]').forEach(el => { const k = el.dataset.tleg; if (!all[k] && !TLEG.q.includes(k)) TLEG.q.push(k); });
   if (TLEG.busy || !TLEG.q.length || navigator.onLine === false) return;
@@ -1008,37 +1045,29 @@ async function mShot(on) {
   if (!on) { el.classList.remove('on'); return; }
   if (!NATIVE) return;
   const fail = why => store.set('mshotErr', why); // shown in Settings → Data until it works (to find out why it fails on a phone)
-  if (!bigMap) return fail('no map yet'); if (!bigMap.native) return fail('not the Google map'); if (!bigMap.m) return fail('Google map not ready');
+  if (!bigMap) return; if (!bigMap.native) return fail('not the Google map'); if (!bigMap.m) return fail('Google map not ready');
   try {
-    const r = await nPlug('CapacitorGoogleMaps').wpSnapshot({ id: bigMap.m.id, scale: 6 });
+    const r = await nPlug('CapacitorGoogleMaps').wpSnapshot({ id: bigMap.m.id, scale: 8 });
     if (!r || !r.data) return fail('empty picture'); if (!anyDlg()) return;
-    el.style.backgroundImage = `url(data:image/jpeg;base64,${r.data})`;
-    el.classList.add('on'); store.set('mshotErr', '');
+    // Blurred once, on the tiny picture; a CSS blur on the full screen would be worked out again in every frame of the sheet
+    const im = new Image(); im.src = 'data:image/jpeg;base64,' + r.data; await im.decode(); if (!anyDlg()) return;
+    const c = el.firstChild || el.appendChild(document.createElement('canvas')), x = c.getContext('2d');
+    c.width = im.width; c.height = im.height; x.filter = 'blur(4px) saturate(1.15)'; x.drawImage(im, -8, -8, im.width + 16, im.height + 16);
+    el.classList.add('on'); if (store.get('mshotErr', '')) store.set('mshotErr', '');
   } catch (e) { fail(String(e && (e.message || e.code) || e).slice(0, 120)); }
 }
-// Glass look for the drawer, search bar, chips and buttons over the app's map (which the page can't blur live): soft colour spots
-// (.glass / .mpanel in views.css) that seem to lie still behind the glass. Each element shows its own part (--gx/--gy), and the
-// spots drift a little with the map and with scrolling.
-const GLASS = '.mpanel,.glass,.top.on', glass = { x: 0, y: 0, tx: 0, ty: 0, end: 0, raf: 0 };
-function glassFrame(t) {
-  const g = glass, dx = g.tx - g.x, dy = g.ty - g.y, still = Math.abs(dx) + Math.abs(dy) < .5;
-  if (still) { g.x = g.tx; g.y = g.ty; } else { g.x += dx * .16; g.y += dy * .16; }
-  const at = [...document.querySelectorAll(GLASS)].map(el => [el, el.getBoundingClientRect()]); // read all, then write all
-  for (const [el, b] of at) if (b.width) { el.style.setProperty('--gx', (g.x - b.left).toFixed(1) + 'px'); el.style.setProperty('--gy', (g.y - b.top).toFixed(1) + 'px'); }
-  g.raf = !still || t < g.end ? requestAnimationFrame(glassFrame) : 0;
-}
-// Keep up while things slide (transitions run up to ~.35 s); dx, dy = drift
-function glassMove(dx = 0, dy = 0, ms = 450) {
+// Glass look for the drawer, search bar and nav over the app's map (which the page can't blur live): soft colour spots (.gl in
+// views.css), painted once as a layer larger than the glass. Moving it is a transform the GPU does alone: one new position when
+// something has come to rest (drawer height, page, map), and a CSS transition fills in between. Nothing runs per frame, and
+// scrolling inside a page doesn't touch it. x and y stay within the layer's spare edge (80 and 96 px).
+let glassAt = '';
+function glassTo() {
   if (!document.documentElement.classList.contains('nmap')) return;
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) { glass.tx += dx; glass.ty += dy; }
-  glass.end = performance.now() + ms; if (!glass.raf) glass.raf = requestAnimationFrame(glassFrame);
-}
-const glassTop = new WeakMap(); let glassCam = null;
-addEventListener('scroll', e => { const el = e.target === document ? document.scrollingElement : e.target, y = el.scrollTop, was = glassTop.get(el); glassTop.set(el, y); glassMove(0, Math.max(-200, Math.min(200, ((was || 0) - y) * .35))); }, { capture: true, passive: true });
-addEventListener('resize', () => glassMove());
-function glassMap() { // the map came to rest somewhere else: the spots glide the same way
-  const c = bigMap.getCenter(), px = 256 * 2 ** bigMap.getZoom() / 360, was = glassCam, lim = v => Math.max(-160, Math.min(160, v * .5)); glassCam = c;
-  if (was) glassMove(lim((was.lng - c.lng) * px), lim((c.lat - was.lat) * px)); else glassMove();
+  const tab = Math.max(0, [...document.querySelectorAll('nav.bar a')].findIndex(a => a.dataset.v === view));
+  let x = (tab - 3) * 12, y = (phNow / innerHeight - .5) * 110;
+  if (bigMap && bigMap.native) { const c = bigMap.getCenter(), px = 256 * 2 ** bigMap.getZoom() / 360; x -= 26 * Math.sin(c.lng * px / 260); y += 26 * Math.sin(c.lat * px / 260); }
+  const at = `${x.toFixed(0)}px ${y.toFixed(0)}px`; if (at === glassAt) return; glassAt = at;
+  document.querySelectorAll('.gl>i').forEach(el => { el.style.translate = at; });
 }
 const anyDlg = () => ['sheet', 'ai'].some(id => $('#' + id)?.open);
 (() => {

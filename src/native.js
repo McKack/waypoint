@@ -3,7 +3,7 @@
 // Plugins: WidgetBridge and GoogleAuth live in android/app/src/main/java/io/github/mckack/waypoint;
 // Filesystem, Share and TextToSpeech are Capacitor plugins from npm.
 const NATIVE = !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform());
-const nPlug = n => NATIVE && Capacitor.registerPlugin ? Capacitor.registerPlugin(n) : null;
+const nPlugs = {}, nPlug = n => NATIVE && Capacitor.registerPlugin ? nPlugs[n] || (nPlugs[n] = Capacitor.registerPlugin(n)) : null;
 const NP = NATIVE ? { widgets: nPlug('WidgetBridge'), gauth: nPlug('GoogleAuth'), fs: nPlug('Filesystem'), share: nPlug('Share'), tts: nPlug('TextToSpeech') } : {};
 if (NATIVE) document.documentElement.classList.add('native');
 
@@ -49,7 +49,7 @@ function homeLL() {
     fetch('https://photon.komoot.io/api/?limit=1&lang=en&osm_tag=place&q=' + encodeURIComponent(q)).then(r => r.json()).then(j => {
       const f = j.features && j.features[0], [lng, lat] = f ? f.geometry.coordinates : [];
       store.set('homeLL', { q, lat: f ? lat : null, lng: f ? lng : null }); if (f) { wLast = ''; widgetSync(); }
-    }).catch(() => { homeAsk = ''; }); }
+    }).catch(() => { setTimeout(() => { homeAsk = ''; }, 6e4); }); }
   return null;
 }
 
@@ -154,17 +154,20 @@ class NMap {
     await this.m.setOnCameraMoveStartedListener(d => { if (d && d.isGesture !== false) this.fire('dragstart'); });
     await this.m.setOnMapClickListener(d => this.fire(d.longPress ? 'contextmenu' : 'click', { latlng: { lat: d.latitude, lng: d.longitude }, poi: d.poi || null }));
     await this.m.setOnMarkerClickListener(d => { const f = this.mk.get(d.markerId); if (f) f(); });
-    this.padNow();
+    this.padNow(); this.rest();
     if (this.pending) { const p = this.pending; this.pending = null; p(); }
   }
   on(e, f) { (this.ev[e] = this.ev[e] || []).push(f); return this; }
   fire(e, a) { for (const f of this.ev[e] || []) try { f(a || {}); } catch {} }
-  ready(f) { if (this.m) f(); else { const p = this.pending; this.pending = () => { if (p) p(); f(); }; } }
+  // The map's renderer pauses once it has been still for a second (scripts/patch-maps.js): wake it before changing anything on it
+  wake() { const p = nPlug('CapacitorGoogleMaps'); if (p && this.m) p.wpWake({ id: this.m.id }).catch(() => {}); }
+  rest() { const p = nPlug('CapacitorGoogleMaps'); if (p && this.m) p.wpRest({ id: this.m.id, on: store.get('mapRest', true) }).catch(() => {}); }
+  ready(f) { if (this.m) { this.wake(); f(); } else { const p = this.pending; this.pending = () => { if (p) p(); f(); }; } }
   // Keep Google's logo and the camera clear of the search bar and the panel
   padNow() {
     if (!this.m) return;
     const r = devicePixelRatio || 1, dk = desk(), top = dk ? 16 : ($('.msearch')?.getBoundingClientRect().bottom || 120) + 4;
-    const bottom = dk ? 8 : (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ph')) || 240) + 4;
+    const bottom = dk ? 8 : phNow + 4;
     const left = dk && !store.get('mSideHide', false) ? ($('#mpanel')?.getBoundingClientRect().right || 0) : 0;
     const p = { top: Math.round(top * r), bottom: Math.round(bottom * r), left: Math.round(left * r), right: 0 }, k = JSON.stringify(p);
     if (k !== this.pad) { this.pad = k; this.m.setPadding(p).catch(() => {}); }
@@ -183,16 +186,19 @@ class NMap {
   invalidateSize() { this.ready(() => this.padNow()); }
   // Pins: [{lat, lng, kind, sel, title, z, onClick}]
   setMarkers(list) {
+    // The same pins again (most redraws): keep them on the map, only take over the new tap handlers
+    const key = JSON.stringify(list); this.pins = list; if (key === this.mkKey) { this.ids.forEach((id, i) => this.mk.set(id, () => this.pins[i] && this.pins[i].onClick())); return; } this.mkKey = key;
     this.ready(async () => {
       const old = this.ids; this.ids = []; this.mk.clear();
       if (old.length) await this.m.removeMarkers(old).catch(() => {});
       if (!list.length) return;
       const ms = list.map(p => { const s = p.sel ? 48 : 40; return { coordinate: { lat: p.lat, lng: p.lng }, title: p.title || '', iconUrl: `icons/pins/${p.kind}${p.sel ? '-sel' : ''}.png`, iconSize: { width: s, height: s }, iconAnchor: { x: s / 2, y: s / 2 }, zIndex: p.z || 0 }; });
-      const ids = await this.m.addMarkers(ms).catch(() => []);
-      this.ids = ids || []; this.ids.forEach((id, i) => this.mk.set(id, list[i].onClick));
+      const ids = await this.m.addMarkers(ms).catch(() => { this.mkKey = ''; return []; });
+      this.ids = ids || []; this.ids.forEach((id, i) => this.mk.set(id, list === this.pins ? list[i].onClick : () => this.pins[i] && this.pins[i].onClick()));
     });
   }
   setUser(pos) {
+    const at = pos ? (+pos.lat).toFixed(5) + ',' + (+pos.lng).toFixed(5) : ''; if (at === this.userAt) return; this.userAt = at;
     this.ready(async () => {
       if (this.user) { await this.m.removeMarker(this.user).catch(() => {}); this.user = null; }
       if (pos) this.user = await this.m.addMarker({ coordinate: { lat: pos.lat, lng: pos.lng }, iconUrl: 'icons/pins/you.png', iconSize: { width: 26, height: 26 }, iconAnchor: { x: 13, y: 13 }, zIndex: 900 }).catch(() => null);

@@ -3,22 +3,34 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ico = (n, c = '') => `<svg class="ic ${c}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const mascot = (c = '') => `<svg class="mascot ${c}" aria-hidden="true"><use href="#i-agent"/></svg>`;
+// `peek` is `get` without parsing again while the stored text is the same: for reading only, never change what it returns
+const storeMemo = new Map();
 const store = {
+  peek(k, d) { try { const v = localStorage.getItem('wp:' + k); if (v == null) return d; let m = storeMemo.get(k); if (!m || m[0] !== v) storeMemo.set(k, m = [v, JSON.parse(v)]); return m[1]; } catch { return d; } },
   get(k, d) { try { const v = localStorage.getItem('wp:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('wp:' + k, JSON.stringify(v)); } catch {} }
 };
 const clone = o => JSON.parse(JSON.stringify(o));
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-const fmt = (ms, tz, o) => new Intl.DateTimeFormat('en-GB', { timeZone: tz, ...o }).format(ms);
-const hm = (ms, tz) => fmt(ms, tz, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+// Making a date formatter is slow (using one isn't), and a page needs thousands of dates: keep one per zone and format
+const dtfs = new Map();
+const dtf = (loc, tz, o) => { let m = dtfs.get(o); if (!m) dtfs.set(o, m = new Map()); const k = loc + tz; let f = m.get(k); if (!f) m.set(k, f = new Intl.DateTimeFormat(loc, { timeZone: tz, ...o })); return f; };
+const fmtOpts = new Map(), fmtOpt = o => { const k = JSON.stringify(o); let v = fmtOpts.get(k); if (!v) fmtOpts.set(k, v = o); return v; }; // same options, same object
+const fmt = (ms, tz, o) => dtf('en-GB', tz, fmtOpt(o)).format(ms);
+const O_HM = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }, O_YMD = { year: 'numeric', month: '2-digit', day: '2-digit' }, O_OFF = { hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' };
+const hm = (ms, tz) => dtf('en-GB', tz, O_HM).format(ms);
 const dayLabel = (ms, tz) => fmt(ms, tz, { weekday: 'short', day: 'numeric', month: 'short' });
-const ymd = (ms, tz) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(ms);
+const ymd = (ms, tz) => dtf('en-CA', tz, O_YMD).format(ms);
 const labelYmd = s => fmt(new Date(s + 'T12:00:00Z'), 'UTC', { weekday: 'short', day: 'numeric', month: 'short' });
 const ddiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const addDays = (s, n) => new Date(Date.parse(s + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const dur = ms => { const m = Math.round(ms / 6e4), h = Math.floor(m / 60); return h ? `${h}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`; };
-const tzOff = (tz, ms) => { const p = {}; new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(ms).forEach(x => p[x.type] = +x.value); return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(ms / 6e4) * 6e4) / 36e5; };
+const tzOff = (tz, ms) => { const p = {}; dtf('en-US', tz, O_OFF).formatToParts(ms).forEach(x => p[x.type] = +x.value); return (Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(ms / 6e4) * 6e4) / 36e5; };
+const isoMemo = new Map();
 function wallToIso(w, tz) {
+  const k = w + '|' + tz; let v = isoMemo.get(k); if (v == null) { if (isoMemo.size > 3000) isoMemo.clear(); isoMemo.set(k, v = wallToIsoRaw(w, tz)); } return v;
+}
+function wallToIsoRaw(w, tz) {
   if (!w) return ''; w = w.slice(0, 16); const g = Date.parse(w + ':00Z'); if (!Number.isFinite(g)) return '';
   let off = tzOff(tz, g); off = tzOff(tz, g - off * 36e5);
   const a = Math.abs(off); return `${w}${off >= 0 ? '+' : '-'}${String(Math.floor(a)).padStart(2, '0')}:${String(Math.round(a % 1 * 60)).padStart(2, '0')}`;
@@ -83,7 +95,12 @@ function norm(it) {
   if (it.cat === 'plan') { o.w = words(it.name); o.ms = it.date && it.time ? Date.parse(wallToIso(it.date + 'T' + it.time, itemTz(it))) : null; }
   return o;
 }
-function model() {
+// One drawing of the page asks for the model many times (weather, widgets, each day of the itinerary): inside `render` it's
+// worked out once (`modelHold`). Nothing changes entries while drawing.
+let modelHeld = null, modelOn = 0;
+function modelHold(f) { if (!modelOn++) modelHeld = null; try { return f(); } finally { if (!--modelOn) modelHeld = null; } }
+const model = () => modelOn ? modelHeld || (modelHeld = makeModel()) : makeModel();
+function makeModel() {
   const now = Date.now(), all = items.map(norm);
   const flights = all.filter(x => x.cat === 'flight' && Number.isFinite(x.d) && Number.isFinite(x.a));
   const stays = all.filter(x => x.cat === 'stay' && Number.isFinite(x.i) && Number.isFinite(x.o));
@@ -495,6 +512,7 @@ V.settings = M => {
     <article class="card"><div class="row"><div class="tone">${ico('check')}</div><div><b>Google Tasks</b><div class="small muted">There’s no Google Tasks connector for Claude yet. To-dos live in Waypoko and sync between your devices, and any to-do with a due date can go to Google Calendar as a reminder.</div></div></div></article>
   </div>${inClaude ? '' : '-->'}
   <h2>Offline map</h2><div class="card" id="offmap">${offHTML()}</div>
+  <h2>Smoothness</h2><div class="card" id="pf">${pfHTML()}</div>
   <h2>Data ${info('A backup holds every trip on this device with its travellers and entries, plus your guide checklist, flashcard progress and look. Use it to move to another phone. Photos and assistant keys stay on this device. Clearing the trip removes all its entries and resets its settings; travellers are kept.')}</h2><div class="card"><div class="btns" style="margin-top:0"><button class="btn" data-export>${ico('down', 's')}Save a backup</button>${fileBtn()}</div>
     <div class="btns"><label class="btn" tabindex="0">${ico('star', 's')}Google Maps saved places<input type="file" accept=".zip,.csv,.json,application/zip,text/csv,application/json" data-gmfile hidden></label>${info('In Google Takeout, export “Saved” (and “Maps (your places)” for starred places). Pick the zip, or one list’s CSV. Places near this trip are added as places of interest; ones already in the trip are matched.')}</div>
     <div class="btns"><button class="btn danger" data-restore>Clear the trip</button></div></div>
@@ -503,6 +521,13 @@ V.settings = M => {
 
 // ============ SHEETS ============
 function openSheet(title, html) { const d = $('#sheet'); $('#sheet-t').textContent = title; $('#sheet-b').innerHTML = html; d.style.transform = ''; if (!d.open) { d.showModal(); document.documentElement.classList.add('lock'); } d.scrollTop = 0; }
+// A touchmove listener that may stop a scroll makes every scroll wait for the page's script before it starts. So it may only
+// do that while `need()` says a swipe could be a drag; otherwise the browser scrolls on its own. Returns the re-check.
+function moveListener(el, fn, need) {
+  let now = null;
+  const check = () => { const n = !!need(); if (n === now) return; if (now != null) el.removeEventListener('touchmove', fn); now = n; el.addEventListener('touchmove', fn, { passive: !n }); };
+  el.addEventListener('scroll', check, { passive: true }); check(); return check;
+}
 function attachSheetDrag(sh, grabOnly) {
   let g = null;
   const reset = () => { sh.style.transition = ''; sh.style.transform = ''; };
@@ -523,7 +548,7 @@ function attachSheetDrag(sh, grabOnly) {
     else { sh.style.transition = 'transform .28s cubic-bezier(.2,.9,.3,1.2)'; sh.style.transform = ''; setTimeout(reset, 300); }
   };
   sh.addEventListener('touchstart', e => start(e.touches[0].clientY, e.target), { passive: true });
-  sh.addEventListener('touchmove', e => move(e.touches[0].clientY, e), { passive: false });
+  sh.wpCheck = moveListener(sh, e => move(e.touches[0].clientY, e), () => !grabOnly && sh.scrollTop <= 0); // the handle and title row have touch-action: none
   sh.addEventListener('touchend', end); sh.addEventListener('touchcancel', end);
   sh.addEventListener('pointerdown', e => { if (e.pointerType === 'mouse' && e.target.closest('.grab,.dh') && !e.target.closest('button')) { start(e.clientY, e.target); sh.setPointerCapture(e.pointerId); } });
   sh.addEventListener('pointermove', e => { if (e.pointerType === 'mouse') move(e.clientY, e); });
@@ -1145,20 +1170,24 @@ function safeRender() { if (editing() || $('#sheet').open && $('#sheet form')) {
 // ============ SIDE-SCROLLING ROWS ============
 // Rows of tabs and chips that don't fit get arrow buttons; each tap brings the next hidden item fully into view.
 const HSCROLL = '.chips,.mchips,.qrow';
-function hsUpdate(sc) {
-  const w = sc.parentElement; if (!w || !w.classList.contains('hscroll')) return;
-  const max = sc.scrollWidth - sc.clientWidth, x = Math.abs(sc.scrollLeft);
-  w.classList.toggle('hs-l', x > 2); w.classList.toggle('hs-r', x < max - 2);
-  w.style.setProperty('--hl', sc.offsetLeft + 'px'); w.style.setProperty('--hw', sc.offsetWidth + 'px'); w.style.setProperty('--hc', sc.offsetTop + sc.offsetHeight / 2 + 'px');
+// Measure all rows first, then change them all, so the browser works out the layout once instead of once per row
+function hsUpdate(...rows) {
+  rows.map(sc => { const w = sc.parentElement; return w && w.classList.contains('hscroll') && [w, sc.scrollWidth - sc.clientWidth, Math.abs(sc.scrollLeft), sc.offsetLeft + 'px', sc.offsetWidth + 'px', sc.offsetTop + sc.offsetHeight / 2 + 'px']; })
+    .forEach(r => r && hsPut(...r));
 }
-const hsRO = 'ResizeObserver' in window ? new ResizeObserver(es => es.forEach(e => hsUpdate(e.target))) : null;
+function hsPut(w, max, x, l, wd, c) {
+  w.classList.toggle('hs-l', x > 2); w.classList.toggle('hs-r', x < max - 2);
+  const k = l + wd + c; if (w.hsKey === k) return; w.hsKey = k; // scrolling the row only changes the arrows
+  w.style.setProperty('--hl', l); w.style.setProperty('--hw', wd); w.style.setProperty('--hc', c);
+}
+const hsRO = 'ResizeObserver' in window ? new ResizeObserver(es => hsUpdate(...es.map(e => e.target))) : null;
 function hsEnhance() {
-  for (const sc of document.querySelectorAll(HSCROLL)) {
-    if (sc.parentElement.classList.contains('hscroll') || getComputedStyle(sc).flexWrap === 'wrap') continue;
+  const rows = [...document.querySelectorAll(HSCROLL)].filter(sc => !sc.hsSeen && !sc.parentElement.classList.contains('hscroll')).filter(sc => { sc.hsSeen = true; return getComputedStyle(sc).flexWrap !== 'wrap'; });
+  for (const sc of rows) {
     const w = document.createElement('div'); w.className = 'hscroll'; sc.before(w); w.append(sc);
     w.insertAdjacentHTML('beforeend', `<button class="hsb l" data-hs="-1" aria-label="Scroll back" tabindex="-1">${ico('chev', 's')}</button><button class="hsb r" data-hs="1" aria-label="Scroll on" tabindex="-1">${ico('chev', 's')}</button>`);
     sc.addEventListener('scroll', () => hsUpdate(sc), { passive: true });
-    if (hsRO) hsRO.observe(sc); hsUpdate(sc);
+    if (hsRO) hsRO.observe(sc); // calls hsUpdate straight away
   }
 }
 function hsStep(btn) {
@@ -1180,7 +1209,8 @@ const welcomeHTML = () => `<section class="welcome"><img src="icons/icon-192.png
   <div class="btns col"><button class="btn${NATIVE && !gOn() ? '' : ' fill'}" data-plantrip>${ico('plus', 's')}Plan a new trip</button>${fileBtn('Import a trip')}</div>
   <p class="fine">Without Google, everything stays on this phone. To move a trip from another phone, save a backup there and import it here.</p>
   <p class="fine"><a href="privacy.html">Privacy policy</a> · <a href="terms.html">Terms of use</a></p></section>`;
-function render(keepScroll) {
+function render(keepScroll) { return modelHold(draw); }
+function draw() {
   popClose(); fxRefresh(); wxRefresh(); widgetSync();
   const isBlank = blank(); document.documentElement.classList.toggle('blank', isBlank);
   if (isBlank) {
@@ -1193,7 +1223,7 @@ function render(keepScroll) {
   // Every page shows in the map's drawer: the map is made once and stays; only the drawer's content changes
   document.documentElement.classList.add('mapmode');
   const fresh = !$('#mpanel');
-  if (fresh) { if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; } $('#main').innerHTML = V.map(M); }
+  if (fresh) { snapM = null; if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; } $('#main').innerHTML = V.map(M); }
   document.querySelectorAll('nav.bar a').forEach(a => a.dataset.v === (view === 'narita' ? 'discover' : view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
   $('#ttl').textContent = TITLES[view];
   head();
@@ -1227,7 +1257,7 @@ function route() {
 let skipPop = 0;
 for (const sel of ['#sheet', '#ai', '#mapdlg']) {
   const d = $(sel), show = d.showModal.bind(d);
-  d.showModal = () => { show(); history.pushState({ wp: 'dlg' }, '', location.hash); };
+  d.showModal = () => { show(); if (d.wpCheck) d.wpCheck(); history.pushState({ wp: 'dlg' }, '', location.hash); };
   d.addEventListener('close', () => { if (d.wpPop) { d.wpPop = false; return; } if (history.state && history.state.wp === 'dlg') { skipPop++; history.back(); } });
 }
 function placeState(on) {
@@ -1247,7 +1277,7 @@ addEventListener('popstate', e => {
 addEventListener('hashchange', route);
 // Hide header + footer while scrolling down, reveal on scroll up (with a little hysteresis)
 let lastY = scrollY, travel = 0;
-const bars = hide => { document.documentElement.classList.toggle('barsoff', hide); if (typeof glassMove === 'function') glassMove(); };
+const bars = hide => { const c = document.documentElement.classList; if (c.contains('barsoff') !== !!hide) c.toggle('barsoff', !!hide); };
 addEventListener('scroll', () => {
   const y = scrollY, dy = y - lastY; lastY = y;
   $('#top').classList.toggle('on', y > 8);
@@ -1259,7 +1289,7 @@ addEventListener('scroll', () => {
 document.addEventListener('focusin', e => { if (e.target.matches?.('input,textarea,select')) return; bars(false); });
 document.addEventListener('focusout', () => setTimeout(() => { if (dirty && !editing() && !($('#sheet').open && $('#sheet form'))) render(true); }, 50));
 $('#sheet').addEventListener('close', () => { if (dirty) render(true); });
-setInterval(() => { if (document.hidden) return; headClock(); wxRefresh(); if (['map', 'plan'].includes(view)) safeRender(); }, 60000);
+setInterval(() => { if (document.hidden || dragging()) return; modelHold(() => { headClock(); wxRefresh(); }); if (['map', 'plan'].includes(view)) safeRender(); }, 60000);
 
 // ============ EVENTS ============
 function speak(text) {
@@ -1268,7 +1298,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-gwide],[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
+const ACT = '[data-pf],[data-gwide],[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1290,6 +1320,7 @@ document.addEventListener('click', async e => {
   if (d.dtab) { dTab = d.dtab; store.set('dTab', dTab); return render(true); }
   if (d.dpick != null) return dPick(+d.dpick);
   if (d.dadd != null) return dAddCity();
+  if (d.pf) return pfDo(d.pf);
   if (d.offsave != null) return offSave();
   if (d.offdel != null) return offDelete();
   if (d.shoff != null) { delete trip.share; saveTrip(); shStop(); closeSheet(); render(true); return toast('This phone no longer syncs the trip. Others keep their copy.', 4000); }
@@ -1403,6 +1434,7 @@ document.addEventListener('change', e => {
   if (t.matches('[data-aifile]')) { aiAttach([...(t.files || [])]); t.value = ''; }
   if (t.matches('[data-receipt]')) { const f = t.files && t.files[0]; if (f) receiptPhoto(f); t.value = ''; }
   if (t.matches('[data-photo]')) { const f = t.files && t.files[0]; if (f) handlePhoto(f, t.dataset.target); t.value = ''; }
+  if (t.dataset.maprest != null) return pfRest(t.checked);
   if (t.name === 'aiprov') { AI.prov = t.value; store.set('ai:prov', t.value); if (t.value === 'openrouter' && AI.or.key && !AI.or.models.length) orModels(); render(true); }
   if (t.matches('[data-ormodel]')) { AI.or.model = t.value; store.set('ai:or:model', t.value); }
   if (t.matches('[data-byok]')) { AI.byok[t.dataset.byok] = t.value.trim(); store.set('ai:byok', AI.byok); if (t.dataset.byok === 'kind') render(true); }

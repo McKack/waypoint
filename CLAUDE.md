@@ -51,7 +51,7 @@ src/sense.js          on-device understanding (opt-in, Settings → Travel Agent
                       mean pooling; cosine shown as % (`sensePct`, .80→0 %, .97→100 %). `senseIntent` (money/phrase/flight/stay/today/tomorrow/task, EN+NB),
                       `senseSpeak` (phrasebook, `SENSE_NB` glossary first), `senseEntries`. Used by `localAnswer` and the phrasebook search ("Close in meaning").
                       Tests: `self.wpHfHost` points the model host at a local copy; `self.wpDebug` (end of assist.js) exposes senseLoad, localAnswer, readText…
-                      (native.js, trips.js, tap.js, weather.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, gmerge.js, share.js, entry.js are inserted by build.py before the `// ============ BOOT ============` marker)
+                      (native.js, trips.js, tap.js, weather.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, gmerge.js, share.js, entry.js, perf.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
 vendor/               Transformers.js 3.5.1 (vendor/transformers, for sense.js), Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
                       loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)
@@ -105,6 +105,17 @@ private/              real trip files (gitignored): load them in Settings → Da
 
 Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 8765)` and open http://127.0.0.1:8765.
 
+## Performance rules (measured Dec 2026: 6x CPU slowdown, 90-entry trip)
+
+- Nothing may run per frame except `slide()` while dragging; move things with `translate`/`opacity` only. Don't measure (offsetHeight, getBoundingClientRect, getComputedStyle) during a drag: `measure()` keeps the sizes.
+- Don't set custom properties on the root or the drawer for movement: they restyle everything below. No endless animations in lists (spinners), no backdrop-filter or full-screen CSS blur in the app.
+- Date formatters are kept (`dtf`), `wallToIso` and `jpUnits` too. `model()` is worked out once inside `render()` (`modelHold`). Read-only store reads that happen often use `store.peek` (never change what it returns).
+- `renderPanel` on the same page swaps only the children whose HTML changed (`patchKids`, pages in `PATCHED`; not pages with form controls). Cards below the screen use `content-visibility:auto`.
+- touchmove listeners that may cancel a scroll go through `moveListener`, so scrolling doesn't wait for script when it can't be a drag.
+- Anything that `render()` retries (weather, rate, guide) needs a pause after a failure, or being offline becomes a loop.
+- `NMap.setMarkers` / `setUser` skip the native call when nothing changed.
+- src/perf.js: Settings → Smoothness records 20 s on the phone (Android FrameMetrics via `AppInfo.frames`, long animation frames), store `perf`, "Copy result". Browser traces can't show what the native map costs.
+
 ## Architecture notes
 
 - One IIFE-style script; `V.<view>` functions return HTML strings; `render()` swaps `#main`. Views: map (home: map + panel; `overviewHTML` is the old Today content), plan (Itinerary), guide, local, money, settings. `#today` redirects to `#map`. Hash routing (`TITLES` lists valid views). Local sub-tabs: speak, learn (Japan only), help, customs, sizes (Japan only), fares.
@@ -144,10 +155,13 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Tapping the map (`tapPick`): a Google POI (app map) is used as is; otherwise the nearest named OSM POI within ~30 px (Nominatim reverse `layer=poi,…`); nothing there closes the open place or drops a pin. Long-press drops a pin.
 - Place photos (`placeImage`, `imgBlock`): OSM extratags image / wikipedia / wikidata (P18), else a Wikipedia geosearch hit within 150 m whose title matches the name (en, then trip language with the local name); free images only, credited, cached in store `pimg` 30 days.
 - As the drawer grows, `panelChrome(h)` sets `html.mside-off` (side buttons fade once they'd reach the search bar) and `html.msearch-off` (search bar slides up once covered). Nav space comes from `navSpace()` (layout size, not position, since the nav hides on scroll).
-- Glass look for the drawer, search bar, chips and buttons (app): no map picture (too delayed). Four soft colour spots as repeating radial gradients
-  (views.css, `html.nmap`), placed per element with `--gx/--gy` by `glassMove(dx, dy, ms)` in map.js so they seem to lie still behind the glass; they drift with
-  scrolling (`glassTop`) and when the map has moved (`glassMap`). The desktop browser keeps real backdrop-filter.
-- Frosted map (app): a WebView can't blur the native map under it, so while #sheet or #ai is open `mShot` fades in `#mshot`, a small JPEG from `wpSnapshot` (added to the maps plugin by patch-maps.js) blurred in CSS. A failure is stored in `mshotErr` and shown in Settings → Data (offline map card) until a snapshot works.
+- Glass look for the drawer, search bar, nav, chips and buttons (app): no map picture (too delayed). Four soft colour spots (views.css, `html.nmap`). For the drawer,
+  search bar and nav they're a layer of its own (`.gl>i`), painted once, larger than the glass, moved only by `translate`: `glassTo()` sets one new position when something has come
+  to rest (snap, page, map) and a CSS transition fills in. Never per frame, never on scroll (owner's rule; the per-frame version made the app very laggy). Chips and small buttons are still.
+- Frosted map (app): a WebView can't blur the native map under it, so while #sheet or #ai is open `mShot` fades in `#mshot`: a small JPEG from `wpSnapshot` (added to the maps plugin by
+  patch-maps.js), blurred once on a small canvas, no live blur (`dialog::backdrop` has none in the app). A failure is stored in `mshotErr` and shown in Settings (offline map card).
+- Resting map (app, patch-maps.js, setting `mapRest`): about 1 s after the map settles and has drawn everything, its renderer is paused; the last frame stays as a still picture. A touch,
+  a camera change or `NMap.wake()` (called by `ready()` before every change) resumes it. The plugin asks the page once per gesture who gets the touch, not once per touch event.
 - Drawer performance: the panel is always full height and slides with the CSS `translate` property (`slide(h)`), moves are applied once per animation frame, side buttons move by `translate` too; content gets bottom padding for the off-screen part. `renderPanel` waits while `mDrag` (a redraw under the finger cancels the touch) and skips identical HTML.
 - The drawer drags from its content too (touch on `#mpbody`): mode decided after 8 px; drag when going up and not full, or down while scrolled to the top. In the app (`html.nmap`) the content is scrolled in JS with a glide: the Google Maps plugin takes every WebView touch first (isMapInFocus round trip) and the WebView's own scroll fails. A short swipe (>36 px) moves one snap that way; snap speed is the recent finger speed.
 - Itinerary travel times (`tlegPairs`, `tlegHTML`, `tlegFill` in map.js): between timed stops of a day (the stay you're in → first plan, then plan → plan),

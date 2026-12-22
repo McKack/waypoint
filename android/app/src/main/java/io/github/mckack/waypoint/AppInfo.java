@@ -127,4 +127,44 @@ public class AppInfo extends Plugin {
             } catch (Exception e) { call.reject("Couldn't open the link"); }
         }).start();
     }
+
+    // Smoothness test: frame times of the app's window while it's on. {on: true} starts, {on: false} stops and returns
+    // {n, late, p50, p95, max, gpu95 (ms), hz}. late = over the frame's own deadline (Android 12+), else over one screen refresh.
+    private android.view.Window.OnFrameMetricsAvailableListener frameL;
+    private android.os.HandlerThread frameT;
+    private final java.util.ArrayList<long[]> frameTimes = new java.util.ArrayList<>();
+
+    @PluginMethod
+    public void frames(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        getActivity().runOnUiThread(() -> {
+            android.view.Window w = getActivity().getWindow();
+            if (frameL != null) { try { w.removeOnFrameMetricsAvailableListener(frameL); } catch (Exception ignored) {} frameL = null; frameT.quitSafely(); }
+            float hz = w.getDecorView().getDisplay() != null ? w.getDecorView().getDisplay().getRefreshRate() : 60f;
+            if (on) {
+                synchronized (frameTimes) { frameTimes.clear(); }
+                boolean s = android.os.Build.VERSION.SDK_INT >= 31;
+                long refresh = (long) (1e9 / hz);
+                frameT = new android.os.HandlerThread("frames"); frameT.start();
+                frameL = (win, m, dropped) -> {
+                    long t = m.getMetric(android.view.FrameMetrics.TOTAL_DURATION);
+                    long limit = s ? m.getMetric(android.view.FrameMetrics.DEADLINE) : refresh, gpu = s ? m.getMetric(android.view.FrameMetrics.GPU_DURATION) : 0;
+                    synchronized (frameTimes) { if (frameTimes.size() < 6000) frameTimes.add(new long[] { t, limit > 0 ? limit : refresh, gpu }); }
+                };
+                w.addOnFrameMetricsAvailableListener(frameL, new android.os.Handler(frameT.getLooper()));
+                call.resolve(); return;
+            }
+            JSObject o = new JSObject();
+            synchronized (frameTimes) {
+                int n = frameTimes.size(), late = 0; long[] t = new long[n], g = new long[n];
+                for (int i = 0; i < n; i++) { long[] f = frameTimes.get(i); t[i] = f[0]; g[i] = f[2]; if (f[0] > f[1]) late++; }
+                java.util.Arrays.sort(t); java.util.Arrays.sort(g);
+                o.put("n", n); o.put("late", late); o.put("hz", Math.round(hz));
+                if (n > 0) { o.put("p50", ms(t[n / 2])); o.put("p95", ms(t[n * 95 / 100])); o.put("max", ms(t[n - 1])); o.put("gpu95", ms(g[n * 95 / 100])); }
+            }
+            call.resolve(o);
+        });
+    }
+
+    private static double ms(long ns) { return Math.round(ns / 1e5) / 10.0; }
 }

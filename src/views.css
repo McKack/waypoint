@@ -195,10 +195,19 @@ dialog.ai[open]{display:flex;flex-direction:column;height:92dvh;overflow:hidden;
 html.nmap,html.nmap body,html.nmap .bigmap{background:transparent!important}
 /* The page can't blur Google's native map underneath it, so the floating controls are solid in the app */
 html.nmap .glass,html.nmap .top.on{background:light-dark(oklch(.985 .006 var(--h)),oklch(.24 .022 var(--h)));-webkit-backdrop-filter:none;backdrop-filter:none}
-/* Glass look over the app's map: drifting colour spots (glassMove in map.js sets --gx/--gy). The tile repeats and the spots end inside it, so it has no seams */
-html.nmap :is(.mpanel,.top.on),html.nmap .glass:not([aria-pressed=true]){--g1:light-dark(oklch(.89 .06 235),oklch(.36 .065 250));--g2:light-dark(oklch(.92 .06 155),oklch(.33 .045 165));--g3:light-dark(oklch(.9 .07 var(--h)),oklch(.36 .08 var(--h)));--g4:light-dark(oklch(.94 .06 85),oklch(.33 .05 60));
-background:radial-gradient(closest-side,var(--g1),transparent) var(--gx,0) var(--gy,0)/520px 460px,radial-gradient(closest-side,var(--g2),transparent) calc(var(--gx,0px) + 250px) calc(var(--gy,0px) + 190px)/480px 520px,radial-gradient(closest-side,var(--g3),transparent) calc(var(--gx,0px) + 110px) calc(var(--gy,0px) + 330px)/600px 560px,radial-gradient(closest-side,var(--g4),transparent) calc(var(--gx,0px) + 380px) calc(var(--gy,0px) + 60px)/560px 620px,light-dark(oklch(.975 .012 var(--h)),oklch(.25 .025 var(--h)))}
+/* Glass look over the app's map: colour spots in a layer of its own behind the drawer, search bar and nav (.gl), painted once and
+   only moved (glassTo in map.js). The other small buttons and chips have still spots. The tile repeats, so it has no seams */
+.gl{display:none}
+html.nmap{--g1:light-dark(oklch(.89 .06 235),oklch(.36 .065 250));--g2:light-dark(oklch(.92 .06 155),oklch(.33 .045 165));--g3:light-dark(oklch(.9 .07 var(--h)),oklch(.36 .08 var(--h)));--g4:light-dark(oklch(.94 .06 85),oklch(.33 .05 60))}
+html.nmap .gl{display:block;position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none}
+html.nmap .gl>i{position:absolute;inset:-96px -80px;will-change:translate;transition:translate .7s cubic-bezier(.2,.7,.2,1)}
+html.nmap :is(.gl>i,.top.on),html.nmap .glass:not([aria-pressed=true],.bar,.mbox){background:radial-gradient(closest-side,var(--g1),transparent) var(--gx,0) var(--gy,0)/520px 460px,radial-gradient(closest-side,var(--g2),transparent) calc(var(--gx,0px) + 250px) calc(var(--gy,0px) + 190px)/480px 520px,radial-gradient(closest-side,var(--g3),transparent) calc(var(--gx,0px) + 110px) calc(var(--gy,0px) + 330px)/600px 560px,radial-gradient(closest-side,var(--g4),transparent) calc(var(--gx,0px) + 380px) calc(var(--gy,0px) + 60px)/560px 620px,light-dark(oklch(.975 .012 var(--h)),oklch(.25 .025 var(--h)))}
+html.nmap .mbox{position:relative;z-index:0}
+html.nmap .mbox .gl>i{--gx:-140px;--gy:-120px}html.nmap .bar .gl>i{--gx:60px;--gy:-60px}
+html.nmap .mchip:nth-child(2n){--gx:-190px;--gy:-90px}html.nmap .mchip:nth-child(3n){--gx:-330px;--gy:-210px}html.nmap .mside .ib{--gx:-230px;--gy:-200px}html.nmap .mside .ib:nth-child(2n){--gx:-400px;--gy:-330px}
 html.nmap #mpanel{--g1:light-dark(oklch(.93 .04 235),oklch(.27 .045 250));--g2:light-dark(oklch(.945 .04 155),oklch(.26 .035 165));--g3:light-dark(oklch(.935 .04 var(--h)),oklch(.27 .05 var(--h)));--g4:light-dark(oklch(.96 .03 85),oklch(.25 .03 60))}
+/* The page under an open sheet is covered by the blurred map picture already: no second, live blur on top */
+html.nmap dialog::backdrop,html.nmap .hero .gp{-webkit-backdrop-filter:none;backdrop-filter:none}
 html.nmap .mchip[aria-pressed=true],html.nmap .mside .ib[aria-pressed=true]{background:var(--pc)}
 html.nmap body::before{display:none}
 .bigmap .leaflet-bottom{bottom:var(--ph,240px);transition:bottom .32s cubic-bezier(.2,.8,.2,1)}
@@ -255,6 +264,7 @@ html.msearch-off .msearch{translate:0 calc(-100% - 80px);opacity:0;pointer-event
 .mside .ib{width:44px;height:44px;color:var(--pri)}
 .mpanel{position:fixed;z-index:1050;left:50%;bottom:0;transform:translateX(-50%);width:min(640px,100%);height:240px;display:flex;flex-direction:column;background:var(--bg);border-radius:28px 28px 0 0;box-shadow:0 -8px 30px oklch(0 0 0/.16),0 0 0 1px var(--line)}
 .mpanel{will-change:translate}
+@media (max-width:899px){.mpanel{contain:layout style}}
 .mpanel.anim{transition:translate .32s cubic-bezier(.2,.8,.2,1)}
 .mgrab{flex:none;height:28px;display:grid;place-items:center;touch-action:none;cursor:grab}
 .mgrab::before{content:'';width:40px;height:5px;border-radius:3px;background:color-mix(in oklch,var(--ink2) 40%,transparent)}
@@ -426,8 +436,11 @@ html.aibusy .mascot .spk{animation:spk 1.4s ease-in-out infinite;transform-box:f
 @keyframes fclost{0%{opacity:0;transform:translate(-50%,-6px)}20%{opacity:1;transform:translate(-50%,0)}80%{opacity:1}100%{opacity:0;transform:translate(-50%,8px)}}
 @media (prefers-reduced-motion:reduce){.combo,.fc{animation:none!important}}
 /* frosted map snapshot under open sheets (app only, see mShot in map.js) */
-#mshot{position:fixed;inset:0;z-index:1000;pointer-events:none;opacity:0;background:center/cover no-repeat;filter:blur(14px) saturate(1.15);scale:1.08;transition:opacity .28s ease}
+#mshot{position:fixed;inset:0;z-index:1000;pointer-events:none;opacity:0;transition:opacity .28s ease}#mshot canvas{display:block;width:100%;height:100%}
 #mshot.on{opacity:1}
 html:not(.nmap) #mshot{display:none}
 .tleg{display:flex;align-items:center;gap:6px;margin:-4px 0 -4px 22px;padding:2px 0 2px 14px;border-left:2px dotted color-mix(in oklch,var(--ink2) 45%,transparent);font-size:13px;color:var(--ink2);text-decoration:none;min-height:30px}
 .tleg b{color:var(--ink);font-weight:650}.tleg .spin{width:12px;height:12px;border-width:2px}
+/* Cards below the screen aren't laid out or painted until they come near it (long pages open and redraw faster) */
+.mpbody .stack>.card,.mpbody .list>.card,.mpbody .set>*{content-visibility:auto;contain-intrinsic-size:auto 96px;overflow-clip-margin:14px}
+.mpbody .set>*{contain-intrinsic-size:auto 160px}

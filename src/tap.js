@@ -10,19 +10,19 @@ const info = (html, label = 'About this') => `<button class="info" data-info ari
 
 // ---- Exchange rate: live daily unless trip.rateManual
 const fxPair = () => (trip.cur || '') + '>' + (trip.home || '');
-const fxLive = () => { const f = store.get('fx', null); return !trip.rateManual && f && f.pair === fxPair() && f.rate > 0 ? f : null; };
-let fxBusy = false;
+const fxLive = () => { const f = store.peek('fx', null); return !trip.rateManual && f && f.pair === fxPair() && f.rate > 0 ? f : null; };
+let fxFail = 0, fxBusy = false;
 async function fxRefresh(force) {
   if (fxBusy || trip.rateManual || !/^[A-Z]{3}$/.test(trip.cur || '') || !/^[A-Z]{3}$/.test(trip.home || '') || trip.cur === trip.home) return;
   const f = store.get('fx', null);
   if (!force && f && f.pair === fxPair() && Date.now() - f.at < 6 * 36e5) return;
-  if (!navigator.onLine) return;
-  fxBusy = true;
+  if (!navigator.onLine || (!force && Date.now() - fxFail < 6e4)) return;
+  fxBusy = true; fxFail = Date.now();
   try {
     const r = await fetch(`https://api.frankfurter.dev/v1/latest?base=${trip.cur}&symbols=${trip.home}`);
     const j = r.ok ? await r.json() : null, v = j && j.rates && +j.rates[trip.home];
     if (v > 0) {
-      const old = rate(); store.set('fx', { pair: fxPair(), rate: v, at: Date.now(), date: j.date || '' });
+      fxFail = 0; const old = rate(); store.set('fx', { pair: fxPair(), rate: v, at: Date.now(), date: j.date || '' });
       if (Math.abs(old - v) / v > 1e-6 && ['money', 'settings', 'narita', 'local'].includes(view)) safeRender();
     }
   } catch {} finally { fxBusy = false; }
@@ -77,10 +77,14 @@ function glossary() {
   for (const [en, jp] of Object.values(typeof ALLERGY !== 'undefined' ? ALLERGY : {})) put(jp.replace(/\(.*\)/, ''), { m: en });
   return gloss;
 }
+let jpSeg = null; const jpMemo = new Map(); // making the word breaker is slow, and the same texts come back on every redraw
 function jpUnits(text) {
+  let u = jpMemo.get(text); if (!u) { if (jpMemo.size > 2000) jpMemo.clear(); jpMemo.set(text, u = jpSplit(text)); } return u;
+}
+function jpSplit(text) {
   // Words via the browser's Japanese word breaker, then kanji + trailing kana (okurigana, endings) kept together
   let segs;
-  try { segs = [...new Intl.Segmenter('ja', { granularity: 'word' }).segment(text)].map(s => s.segment); }
+  try { segs = [...(jpSeg = jpSeg || new Intl.Segmenter('ja', { granularity: 'word' })).segment(text)].map(s => s.segment); }
   catch { segs = text.match(/[㐀-鿿々〆ヶ]+[぀-ゟ]*|[゠-ヿー]+|[぀-ゟ]+|[^぀-ヿ㐀-鿿々〆ヶ]+/g) || [text]; }
   const out = [];
   for (const s of segs) {
@@ -122,7 +126,7 @@ function tapEnhance(root = document.body) {
       return !p || p.closest(TAP_SKIP) || p.closest('#pop') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
     }
   });
-  const nodes = []; while (walk.nextNode()) nodes.push(walk.currentNode);
+  const nodes = []; if (root.nodeType === 3) return; while (walk.nextNode()) nodes.push(walk.currentNode);
   for (const n of nodes) {
     const v = n.nodeValue, frag = document.createDocumentFragment();
     let last = 0, changed = false;
@@ -140,8 +144,14 @@ function tapEnhance(root = document.body) {
     if (changed) n.replaceWith(frag);
   }
 }
-let tapQ = 0;
-new MutationObserver(() => { if (!tapQ) tapQ = requestAnimationFrame(() => { tapQ = 0; try { tapEnhance(); } catch {} }); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+// Only what changed is read, and before the browser has laid it out, so the page is laid out once and not twice
+const tapChanged = ms => {
+  const at = new Set(), old = document.getElementById('pop');
+  for (const m of ms) { if (m.type === 'characterData') { if (m.target.parentElement) at.add(m.target.parentElement); } else for (const n of m.addedNodes) if (n.nodeType === 3) at.add(m.target); else if (n.nodeType === 1 && !/^(jw|price)$/.test(n.className)) at.add(n); }
+  for (const n of at) { if (!n.isConnected || old && old.contains(n)) continue; let p = n.parentElement; while (p && !at.has(p)) p = p.parentElement; if (!p) try { tapEnhance(n); } catch {} }
+};
+const tapObs = new MutationObserver(tapChanged); tapObs.observe(document.body, { childList: true, subtree: true, characterData: true });
+const tapFlush = () => tapChanged(tapObs.takeRecords()); // now, for code that measures or scrolls right after a redraw
 
 // ---- The popover
 let popAnchor = null;
