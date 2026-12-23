@@ -196,7 +196,7 @@ const naritaCard = () => inJapan() ? `<button class="li dnrt" data-go="narita"><
 function dPick(i) {
   const x = ((dState[dCity] || {}).list || [])[i]; if (!x) return;
   if (x.lat != null) return selectPlace({ name: x.name, lat: x.lat, lng: x.lng, addr: x.addr, sub: DK[x.type] + (x.area ? ' · ' + x.area : ''), local: x.alt || '' });
-  location.hash = 'map';
+  mapShow(); location.hash = 'map';
   setTimeout(() => { const q = $('#mq'); if (q) { q.value = x.name + ', ' + dCity; mSearch(q.value); q.focus(); } }, 120);
 }
 function dAddCity() {

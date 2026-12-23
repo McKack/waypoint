@@ -286,7 +286,7 @@ html.msearch-off .msearch{translate:0 calc(-100% - 80px);opacity:0;pointer-event
 .mfor{align-items:center}
 .mpinw{overflow:visible}
 .mlab{position:absolute;left:36px;top:50%;transform:translateY(-50%);white-space:nowrap;max-width:180px;overflow:hidden;text-overflow:ellipsis;font-size:12px;font-weight:700;color:var(--ink);text-shadow:0 0 2px var(--bg),0 0 2px var(--bg),0 0 3px var(--bg),0 0 4px var(--bg);pointer-events:none}
-.mpanel[data-snap=full]{z-index:1150}
+.mpanel[data-snap=open]{z-index:1150}
 .mside .ib[aria-pressed=true]{background:var(--pc);color:var(--on-pc)}
 
 /* Welcome screen: nothing on this device yet */
@@ -337,9 +337,9 @@ html.blank header.top,html.blank nav.bar,html.blank #fab{display:none}
 /* Hiding the trip panel */
 .mside [data-mhide] .ic{rotate:90deg;transition:rotate .25s}
 html.mhide .mside [data-mhide] .ic{rotate:-90deg}
-.mpanel[data-snap=hidden] .mpbody{opacity:0;pointer-events:none}
-.mpanel[data-snap=hidden] .mgrab{height:40px;display:flex;justify-content:center;align-items:center;gap:10px}
-.mpanel[data-snap=hidden] .mgrab::after{content:'Show trip';font-size:13px;font-weight:650;color:var(--ink2)}
+.mpanel[data-snap=closed] .mpbody{opacity:0;pointer-events:none}
+.mpanel[data-snap=closed] .mgrab{height:40px;display:flex;justify-content:center;align-items:center;gap:10px}
+.mpanel[data-snap=closed] .mgrab::after{content:attr(data-t);max-width:70%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:650;color:var(--ink2)}
 @media (min-width:900px){
   .mside [data-mhide] .ic{rotate:180deg}
   html.mhide .mside [data-mhide] .ic{rotate:0deg}

@@ -167,8 +167,8 @@ class NMap {
   // Keep Google's logo and the camera clear of the search bar and the panel
   padNow() {
     if (!this.m) return;
-    const r = devicePixelRatio || 1, dk = desk(), top = dk ? 16 : ($('.msearch')?.getBoundingClientRect().bottom || 120) + 4;
-    const bottom = dk ? 8 : phNow + 4;
+    const r = devicePixelRatio || 1, dk = desk(), top = dk ? 16 : measure().sBottom + 4;
+    const bottom = dk ? 8 : mapPad() + 4;
     const left = dk && !store.get('mSideHide', false) ? ($('#mpanel')?.getBoundingClientRect().right || 0) : 0;
     const p = { top: Math.round(top * r), bottom: Math.round(bottom * r), left: Math.round(left * r), right: 0 }, k = JSON.stringify(p);
     if (k !== this.pad) { this.pad = k; this.m.setPadding(p).catch(() => {}); }

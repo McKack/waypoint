@@ -91,8 +91,8 @@ class OMap {
   ready(f) { if (this.m && this.m.getSource('wproute')) f(); else { const p = this.pending; this.pending = () => { if (p) p(); f(); }; } }
   padNow() {
     if (!this.m) return;
-    const dk = desk(), top = dk ? 16 : ($('.msearch')?.getBoundingClientRect().bottom || 120) + 4;
-    const bottom = dk ? 8 : phNow + 4;
+    const dk = desk(), top = dk ? 16 : measure().sBottom + 4;
+    const bottom = dk ? 8 : mapPad() + 4;
     this.m.setPadding({ top, bottom: Math.min(bottom, innerHeight - top - 60), left: 0, right: 0 });
   }
   getCenter() { if (!this.m) return { lat: 0, lng: 0 }; const c = this.m.getCenter(); return { lat: c.lat, lng: c.lng }; }

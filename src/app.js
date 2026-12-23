@@ -1234,14 +1234,14 @@ function route() {
   bars(false); closeSheet(); if ($('#mapdlg').open) $('#mapdlg').close(); if ($('#ai').open) $('#ai').close();
   let v = location.hash.slice(1); const was = view; if (v === 'guide') { v = 'narita'; history.replaceState(history.state, '', '#narita'); }
   view = TITLES[v] ? v : 'map'; if (v === 'today' || !TITLES[v]) history.replaceState(history.state, '', '#map');
-  // Pages open the drawer full height; going back to the map brings back the drawer height it had there
+  // Pages open the drawer; going back to the map brings it back open or closed, as it was there
   if (was !== view && $('#mpanel') && !blank()) {
     if (view !== 'map' && was === 'map') mapSnap = mSnap;
     // worked out as the drawer comes back up: a place opened from a page is set just after this
-    const snap = () => view !== 'map' ? 'full' : mSel || mFor ? (['peek', 'hidden'].includes(mapSnap) ? 'half' : mapSnap) : mapSnap;
+    const snap = () => view !== 'map' ? 'open' : mapSnap;
     return pageSwap(snap, render);
   }
-  if (view !== 'map' && mSnap === 'hidden') setSnap('full');
+  if (view !== 'map' && mSnap === 'closed') setSnap('open');
   render();
 }
 // ---- the back button: each open dialog and an open place is a history entry, so Back closes them one at a time
@@ -1266,6 +1266,8 @@ addEventListener('popstate', e => {
 });
 
 addEventListener('hashchange', route);
+// The tab you're on, tapped while the drawer is closed, opens it again
+$('nav.bar').addEventListener('click', e => { const a = e.target.closest('a'); if (a && a.getAttribute('aria-current') && !desk() && mSnap === 'closed' && $('#mpanel')) setSnap('open'); });
 // Hide header + footer while scrolling down, reveal on scroll up (with a little hysteresis)
 let lastY = scrollY, travel = 0;
 const bars = hide => { const c = document.documentElement.classList; if (c.contains('barsoff') !== !!hide) c.toggle('barsoff', !!hide); };
@@ -1391,7 +1393,7 @@ document.addEventListener('click', async e => {
   else if (d.mfit != null) { if (!fitTrip()) toast('Nothing in this trip is on the map yet'); else mMoved = true; }
   else if (d.pclose != null) closePlace();
   else if (d.pset != null) setLocation();
-  else if (d.pmove != null) { const it = matchItem(mSel); if (it) { mFor = it.id; mSel = null; renderPanel(); mapRefresh(); toast('Search, or tap the map where it should be'); } }
+  else if (d.pmove != null) { const it = matchItem(mSel); if (it) { mFor = it.id; mSel = null; mapShow(); renderPanel(); mapRefresh(); toast('Search, or tap the map where it should be'); } }
   else if (d.pfind) findSpot(d.pfind);
   else if (d.mforx != null) { mFor = null; mSearch(''); const i = $('#mq'); if (i) i.value = ''; mOpen = false; mShow(); renderPanel(); }
   else if (d.mapnrt != null) mapFlyTo(GUIDE.map.nrtBounds);
@@ -1403,7 +1405,7 @@ document.addEventListener('click', async e => {
   else if (d.pdriver != null) placeDriver();
   else if (d.proute != null) { if (mRoute && mRoute.to === mSel) { routeClear(); renderPanel(); } else if (mSel) routeTo(mSel); }
   else if (d.pmode) { if (mSel) routeTo(mSel, d.pmode); }
-  else if (d.pitin != null) routePick(+d.pitin);
+  else if (d.pitin != null) { routePick(+d.pitin); if (!desk()) setSnap('closed'); } // picked: show it on the map
   else if (d.proutex != null) { routeClear(); renderPanel(); }
   else if (d.mapgo) mapGo(d.mapgo);
   else if (d.tripsheet) tripSheet(d.tripsheet);

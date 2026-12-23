@@ -7,9 +7,9 @@
 const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TILE_ATTR = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors';
 let bigMap = null, mLayer = null, userLayer = null, routeLayer = null, userPos = null, mMoved = false;
-let mapSnap = store.get('mSnap', 'peek') === 'full' ? 'half' : store.get('mSnap', 'peek'), mSel = null, mGo = null, mFly = null, mFor = null, mFilter = store.get('mFilter', 'all') === 'place' ? 'fav' : store.get('mFilter', 'all');
+let mapSnap = ['closed', 'hidden'].includes(store.get('mSnap', 'open')) ? 'closed' : 'open', mSel = null, mGo = null, mFly = null, mFor = null, mFilter = store.get('mFilter', 'all') === 'place' ? 'fav' : store.get('mFilter', 'all');
 let mq = '', mState = null, mOpen = false, mList = [], mAbort = null, mT = null;
-let mSnap = store.get('mSnap', 'peek'), mSnapBack = null, panelKey = '';
+let mSnap = mapSnap, mSnapBack = null, panelKey = '';
 
 async function leaflet() {
   if (!document.querySelector('link[href="vendor/leaflet.css"]')) { const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'vendor/leaflet.css'; document.head.append(l); }
@@ -100,7 +100,7 @@ V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="applicati
     <div id="mres" class="mres glass" hidden></div>
   </div>
   <div class="mside"><button class="ib glass" data-mfit aria-label="Show the whole trip">${ico('expand', 's')}</button><button class="ib glass" data-mlocate aria-label="Show my location">${ico('locate', 's')}</button><button class="ib glass" data-mhide aria-label="Hide the trip panel">${ico('chev', 's')}</button>${mapStyles().length > 1 ? `<button class="ib glass" data-mstyle aria-pressed="${mapStyle() !== 'std'}" aria-label="Change the map style">${ico('layers', 's')}</button>` : ''}</div>
-  <section class="mpanel anim" id="mpanel" aria-label="Trip panel">${GL}<div class="mgrab" data-mgrab role="button" tabindex="0" aria-label="Resize panel"></div><div class="mpbody" id="mpbody"></div></section>
+  <section class="mpanel anim" id="mpanel" aria-label="Trip panel">${GL}<div class="mgrab" data-mgrab role="button" tabindex="0" aria-label="Open or close the drawer"></div><div class="mpbody" id="mpbody"></div></section>
 </div>`;
 
 // ---- panel (overview or a place)
@@ -135,6 +135,7 @@ function patchKids(box, html) {
 function renderPanel() {
   const b = $('#mpbody'); if (!b) return;
   if (dragging()) { mPanelLater = true; setTimeout(() => { if (mPanelLater && !dragging()) { mPanelLater = false; renderPanel(); } }, 1000); return; }
+  snapLabel();
   let key, html;
   if (view !== 'map') { key = 'v:' + view; html = V[view](model()); }
   else {
@@ -155,8 +156,8 @@ function renderPanel() {
 }
 const deskMQ = matchMedia('(min-width: 900px)'), desk = () => deskMQ.matches;
 deskMQ.addEventListener('change', () => { if (bigMap) { setSnap(mSnap, false); applySide(); } });
-// Hiding the panel: on phones a 'hidden' snap leaves only the handle; on desktop the sidebar collapses (store mSideHide).
-const panelHidden = () => desk() ? store.get('mSideHide', false) : mSnap === 'hidden';
+// Hiding the panel: on phones the closed drawer leaves only the handle; on desktop the sidebar collapses (store mSideHide).
+const panelHidden = () => desk() ? store.get('mSideHide', false) : mSnap === 'closed';
 function applySide() {
   const h = panelHidden(); document.documentElement.classList.toggle('mhide', h);
   const b = $('[data-mhide]'); if (b) b.setAttribute('aria-label', h ? 'Show the trip panel' : 'Hide the trip panel');
@@ -164,14 +165,24 @@ function applySide() {
 }
 function togglePanel(show = panelHidden()) {
   if (desk()) { store.set('mSideHide', !show); applySide(); }
-  else setSnap(show ? (mSnap === 'hidden' ? 'peek' : mSnap) : 'hidden');
+  else setSnap(show ? 'open' : 'closed');
 }
 // Space the bottom nav takes, measured from its layout (not its position: it slides away on scroll, and that mustn't change the panel)
 const navSpace = () => measure().navH;
+// The drawer has two states: closed (just its handle) or open (the whole page). Nothing in between (owner's rule)
 function snapPx(s) {
   const { H, navH, top } = measure();
-  return Math.round(s === 'full' ? H - top : s === 'half' ? Math.max(H * .56, navH + 300) : s === 'hidden' ? navH + 40 : Math.min(navH + 190, H * .46));
+  return Math.round(s === 'closed' ? navH + 40 : H - top);
 }
+// How much of the map counts as covered from below: always the closed drawer, so the map doesn't shift when it opens and closes
+const mapPad = () => snapPx('closed');
+// What the closed drawer says
+function snapLabel() {
+  const g = $('[data-mgrab]'), f = view === 'map' && mFor && items.find(i => i.id === mFor); if (!g) return;
+  const t = f && !mSel ? 'Choose the spot for ' + f.name : 'Show ' + (view === 'map' && mSel ? mSel.name || 'place' : TITLES[view]); if (g.dataset.t !== t) g.dataset.t = t;
+}
+// Bring the map itself forward: close the drawer on the home view
+function mapShow() { mapSnap = 'closed'; mSnapBack = null; if (view === 'map') setSnap('closed'); }
 // The sizes a drag needs, measured once and kept until the window changes size: measuring during a drag forces a layout every frame
 let snapM = null, phNow = 240; // phNow: how much of the panel shows, px
 function measure() {
@@ -185,10 +196,10 @@ addEventListener('resize', () => { snapM = null; });
 // The panel is always full height and slides with a transform (cheap: no layout while dragging). Its content gets extra
 // bottom padding for the part that's below the screen, so everything can still be scrolled into view at any snap.
 function setSnap(s, anim = true) {
-  mSnap = s; store.set('mSnap', s); snapM = null;
+  mSnap = s; if (view === 'map') store.set('mSnap', s); snapM = null;
   const p = $('#mpanel'); if (!p) return;
   const h = snapPx(s), F = snapPx('full'), side = $('.mside');
-  p.classList.toggle('anim', anim); p.dataset.snap = s;
+  p.classList.toggle('anim', anim); p.dataset.snap = s; const g = p.querySelector('[data-mgrab]'); if (g) g.setAttribute('aria-expanded', s === 'open');
   if (desk()) { p.style.height = ''; p.style.translate = ''; }
   else { p.style.height = F + 'px'; slide(h); }
   if (side) side.style.translate = desk() ? '' : `0 ${-h}px`;
@@ -239,10 +250,10 @@ function attachPanelDrag() {
   const shown = () => innerHeight - p.getBoundingClientRect().top; // how much of the panel is on screen
   const start = y => {
     snapM = null; y0 = ly = y; h0 = cur = shown(); lt = performance.now(); vy = 0; moved = false; mDrag = true; mDragAt = performance.now(); p.classList.remove('anim'); $('.mside')?.classList.add('drag');
-    lim = [snapPx('hidden') * .9, snapPx('full')];
+    lim = [snapPx('closed') * .9, snapPx('open')];
   };
   // Pointer and touch moves only record the height; one animation frame applies it (panel and side buttons by transform)
-  const sd = $('.mside'), frame = () => { raf = 0; slide(cur); if (sd && !document.documentElement.classList.contains('mside-off')) sd.style.translate = `0 ${-cur}px`; panelChrome(cur); };
+  const sd = $('.mside'), frame = () => { raf = 0; if (p.dataset.snap === 'closed') p.dataset.snap = 'drag'; slide(cur); if (sd && !document.documentElement.classList.contains('mside-off')) sd.style.translate = `0 ${-cur}px`; panelChrome(cur); };
   const move = y => {
     const dy = y - y0, now = performance.now(); mDragAt = now; if (Math.abs(dy) > 5) moved = true;
     if (now > lt) { vy = .6 * (y - ly) / (now - lt) + .4 * vy; ly = y; lt = now; } // recent speed, px/ms
@@ -253,21 +264,15 @@ function attachPanelDrag() {
     if (y0 == null) return; const dy = y - y0, v = performance.now() - lt > 120 ? 0 : vy; y0 = null;
     if (raf) { cancelAnimationFrame(raf); raf = 0; frame(); } $('.mside')?.classList.remove('drag');
     mDrag = false; if (mPanelLater) { mPanelLater = false; setTimeout(renderPanel, 340); }
-    if (!moved) { p.classList.add('anim'); return tap ? setSnap(mSnap === 'hidden' ? 'peek' : mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek') : setSnap(mSnap); }
-    const h = cur, order = ['hidden', 'peek', 'half', 'full'], hs = order.map(snapPx);
-    let s = order[hs.reduce((bi, x, i) => Math.abs(x - h) < Math.abs(hs[bi] - h) ? i : bi, 0)];
-    const i0 = order.indexOf(mSnap), i1 = order.indexOf(s);
-    if (v < -.35) s = order.find((o, i) => hs[i] > h + 10) || 'full';
-    else if (v > .35) s = [...order].reverse().find((o, i) => hs[order.length - 1 - i] < h - 10) || 'hidden';
-    // a short but clear swipe still moves one step that way (a swipe up on "Show trip" opens the panel)
-    else if (dy < -36 && i1 <= i0 && i0 < 3) s = order[i0 + 1];
-    else if (dy > 36 && i1 >= i0 && i0 > 0) s = order[i0 - 1];
+    if (!moved) { p.classList.add('anim'); return tap ? setSnap(mSnap === 'closed' ? 'open' : 'closed') : setSnap(mSnap); }
+    // a flick, or a clear pull, goes to the other state; anything less falls back
+    const s = v < -.35 ? 'open' : v > .35 ? 'closed' : dy < -60 ? 'open' : dy > 60 ? 'closed' : mSnap;
     setSnap(s);
   };
   g.addEventListener('pointerdown', e => { start(e.clientY); g.setPointerCapture(e.pointerId); });
   g.addEventListener('pointermove', e => { if (y0 != null) move(e.clientY); });
   g.addEventListener('pointerup', e => end(e.clientY, true)); g.addEventListener('pointercancel', e => end(e.clientY, false));
-  g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSnap(mSnap === 'hidden' ? 'peek' : mSnap === 'peek' ? 'half' : mSnap === 'half' ? 'full' : 'peek'); } });
+  g.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSnap(mSnap === 'closed' ? 'open' : 'closed'); } });
   if (!body) return;
   // Touch on the content: decide once the finger has moved 8 px whether this is a panel drag, a scroll or a sideways swipe.
   // In the app with the Google map, the map plugin takes every touch first and hands it back to the page late, which
@@ -284,7 +289,7 @@ function attachPanelDrag() {
     if (!mode) {
       if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
       if (Math.abs(dx) > Math.abs(dy)) mode = 'x';
-      else if (dy < 0 ? mSnap !== 'full' : body.scrollTop <= 0) { mode = 'drag'; start(ty); moved = true; }
+      else if (dy < 0 ? mSnap === 'closed' : body.scrollTop <= 0) { mode = 'drag'; start(ty); moved = true; }
       else { mode = 'scroll'; ty = t.clientY; st0 = body.scrollTop; }
     }
     if (mode === 'scroll' && own()) {
@@ -296,7 +301,7 @@ function attachPanelDrag() {
     }
     if (mode === 'drag') { if (e.cancelable) e.preventDefault(); move(t.clientY); }
   };
-  body.wpCheck = moveListener(body, onMove, () => own() || mSnap !== 'full' || body.scrollTop <= 0);
+  body.wpCheck = moveListener(body, onMove, () => own() || mSnap === 'closed' || body.scrollTop <= 0);
   const tend = e => {
     if (mode === 'drag') { const t = e.changedTouches[0]; end(t ? t.clientY : y0, false); }
     else if (mode === 'scroll' && own() && performance.now() - stt < 100 && Math.abs(sv) > .1) {
@@ -492,7 +497,7 @@ function mSearch(q) {
 // ---- map
 async function initBigMap() {
   const el = $('#bigmap'); if (!el) return;
-  setSnap(view !== 'map' ? 'full' : (mSel || mFor || !items.length) && ['peek', 'hidden'].includes(mapSnap) ? 'half' : mapSnap, false); attachPanelDrag(); renderPanel();
+  setSnap(view !== 'map' || !items.length ? 'open' : mapSnap, false); attachPanelDrag(); renderPanel();
   await nInfo;
   const sv = store.get('map:' + trip.id, null), go = mGo && items.find(x => x.id === mGo);
   if (useOffline()) {
@@ -529,7 +534,7 @@ async function initBigMap() {
   bigMap.on('contextmenu', e => dropPin(e.latlng));
   mapRefresh(); drawUser(); mShow();
   setTimeout(() => bigMap && bigMap.invalidateSize(), 60);
-  if (go) { mGo = null; selectPlace(placeOf(go), false); }
+  if (go) { mGo = null; selectPlace(placeOf(go), false, true); }
   try { const s = await navigator.permissions.query({ name: 'geolocation' }); if (s.state === 'granted') locate(true); } catch {}
   autoLocate();
 }
@@ -544,7 +549,7 @@ function nearby(pts) {
 }
 function fitTrip(anim = true) {
   const pts = nearby(shown().length ? shown() : mapped()); if (!bigMap || !pts.length) return false;
-  const dk = desk(), top = dk ? 32 : ($('.msearch')?.getBoundingClientRect().bottom || 180) + 16, bottom = dk ? 32 : snapPx(mSnap) + 24;
+  const dk = desk(), top = dk ? 32 : measure().sBottom + 16, bottom = dk ? 32 : mapPad() + 24;
   if (pts.length === 1) bigMap.setView([+pts[0].lat, +pts[0].lng], 15, { animate: anim });
   else bigMap.fitBounds(pts.map(x => [+x.lat, +x.lng]), { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], maxZoom: 15, animate: anim });
   return true;
@@ -634,12 +639,15 @@ async function autoLocate() {
 }
 
 // ---- the selected place
-function selectPlace(pl, fly = true) {
+// show = it's about the map: the drawer closes and only says the place's name. Otherwise it opens with the place in it
+function selectPlace(pl, fly = true, show = false) {
+  const want = show ? 'closed' : 'open', page = view !== 'map';
+  if (!mSnapBack) mSnapBack = page ? mapSnap : mSnap;
   if (mRoute && mRoute.to !== pl) routeClear();
   // From a page: one history entry for map + place, so Back returns to that page
-  if (view !== 'map') { history.pushState({ wp: 'place' }, '', '#map'); route(); }
+  if (page) { mapSnap = want; history.pushState({ wp: 'place' }, '', '#map'); route(); }
   placeState(true); mSel = pl; mOpen = false; mShow(); $('#mq')?.blur();
-  if (mSnap === 'peek' || mSnap === 'hidden') { mSnapBack = mSnap; setSnap('half'); }
+  if (!page) setSnap(want); // from a page, route() brings the drawer back like that
   if (desk() && store.get('mSideHide', false)) togglePanel(true);
   if (bigMap && fly) { mMoved = true; bigMap.flyTo([pl.lat, pl.lng], Math.max(bigMap.getZoom(), 16), { duration: .6 }); }
   if (!pl.details && pl.osm && (!pl.addrLocal || !pl.addr)) pl.details = placeDetails(pl);
@@ -706,7 +714,7 @@ async function tapPick(ll, poi) {
     pl.details = placeDetails(pl);
     return selectPlace(pl, false);
   }
-  if (mSel) closePlace(); else dropPin({ lat, lng });
+  if (mSel) { mSnapBack = 'closed'; closePlace(); } else dropPin({ lat, lng });
 }
 // ---- a place shared to the app (Android share sheet, e.g. from Google Maps: "Name\nAddress\nhttps://maps.app.goo.gl/…").
 // The short link is followed natively (AppInfo.resolve) to find the coordinates; without them, the name is searched instead.
@@ -718,7 +726,7 @@ function gmapsLL(u) {
 async function sharedPlace(text) {
   const url = (/https?:\/\/\S+/.exec(text) || [''])[0], lines = text.replace(url, '').split(/\n+/).map(x => x.trim()).filter(Boolean);
   let name = lines[0] || '', addr = lines.slice(1).join(', '), ll = gmapsLL(url), full = url;
-  if (location.hash !== '#map') location.hash = 'map';
+  mapShow(); if (location.hash !== '#map') location.hash = 'map';
   if (!ll && url) {
     toast('Opening the shared place…');
     try { const r = await nPlug('AppInfo').resolve({ url }); full = r.url || url; ll = gmapsLL(full) || (Number.isFinite(r.lat) ? { lat: r.lat, lng: r.lng } : null); if (!name && r.title) name = r.title.replace(/\s*[·-]\s*Google Maps\s*$/, ''); } catch {}
@@ -850,7 +858,7 @@ function routeDraw(segs) {
 }
 function routeFit(segs) {
   const pts = segs.flatMap(g => g.pts); if (!pts.length) return; mMoved = true;
-  const dk = desk(), top = dk ? 32 : ($('.msearch')?.getBoundingClientRect().bottom || 180) + 16, bottom = dk ? 32 : snapPx(mSnap) + 24;
+  const dk = desk(), top = dk ? 32 : measure().sBottom + 16, bottom = dk ? 32 : mapPad() + 24;
   bigMap.fitBounds(pts, { paddingTopLeft: [36, top], paddingBottomRight: [36, bottom], animate: true });
 }
 const itinSegs = it => it.legs.map(l => ({ pts: l.legGeometry ? decodePoly(l.legGeometry.points, l.legGeometry.precision || 6) : [], walk: l.mode === 'WALK', color: l.mode === 'WALK' ? '#6b6f80' : l.routeColor ? '#' + l.routeColor : '#4b4fc9' })).filter(g => g.pts.length > 1);
@@ -973,11 +981,11 @@ async function setLocation() {
   if (x.cat === 'plan' ? !x.place : !x.addr) { if (pl.addr) x[x.cat === 'plan' ? 'place' : 'addr'] = pl.addr; }
   if (!x.addrLocal && pl.addrLocal) x.addrLocal = pl.addrLocal; if (!x.local && pl.local) x.local = pl.local;
   mFor = null; mq = ''; const i = $('#mq'); if (i) i.value = ''; const c = $('[data-mclear]'); if (c) c.hidden = true;
-  await saveItem(x, true); toast('Location saved'); selectPlace(placeOf(x), false);
+  await saveItem(x, true); toast('Location saved'); selectPlace(placeOf(x), false, true);
 }
 function findSpot(id) {
   const x = items.find(i => i.id === id); if (!x) return;
-  mFor = id; mSel = null; if (['full', 'hidden'].includes(mSnap)) setSnap('half'); if (desk() && store.get('mSideHide', false)) togglePanel(true);
+  mFor = id; mSel = null; mapShow(); if (desk() && store.get('mSideHide', false)) togglePanel(true);
   const i = $('#mq'); if (i) i.value = x.name || '';
   renderPanel(); mapRefresh(); mSearch(x.name || '');
   toast('Pick a result, or tap the map to drop a pin');
@@ -1028,11 +1036,11 @@ function mapGo(id) {
   const x = items.find(i => i.id === id); if (!x || !hasLL(x)) return;
   closeSheet();
   if (mFilter !== 'all' && !shown().includes(x)) { mFilter = 'all'; store.set('mFilter', 'all'); document.querySelectorAll('[data-mfilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mfilter === 'all')); }
-  if (bigMap) { if (view !== 'map') location.hash = 'map'; selectPlace(placeOf(x)); return; }
+  if (bigMap) { selectPlace(placeOf(x), true, true); return; } // from a page it switches to the map itself, as one history entry
   mGo = id; location.hash = 'map';
 }
 function mapFlyTo(bounds) {
-  closeSheet(); mSel = null;
+  closeSheet(); mSel = null; mapShow();
   if (bigMap) { if (view !== 'map') location.hash = 'map'; mMoved = true; bigMap.fitBounds(bounds, { padding: [20, 20] }); renderPanel(); }
   else { mFly = bounds; location.hash = 'map'; }
 }
