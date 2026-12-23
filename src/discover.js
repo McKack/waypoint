@@ -7,12 +7,23 @@ const DK = { see: 'See', do: 'Do', eat: 'Eat', drink: 'Drink', buy: 'Buy' };
 let dTab = store.get('dTab', 'see'), dCity = null, dQ = '';
 const dState = {};
 const wvApi = p => 'https://en.wikivoyage.org/w/api.php?' + new URLSearchParams({ format: 'json', formatversion: '2', origin: '*', ...p });
+// One template to plain text. Most carry their text last ({{lang|ja|…}}); stations and conversions carry it first
+function wvTpl(body) {
+  const [n, ...ps] = body.split('|').map(v => v.trim()), k = n.toLowerCase(), a = ps.filter(v => !/^\w+\s*=/.test(v)), cur = { jpy: '¥', '¥': '¥', yen: '¥', eur: '€', gbp: '£', usd: 'US$', krw: '₩', '₩': '₩', cny: '¥', nok: 'kr ', sek: 'kr ', dkk: 'kr ' }[k];
+  if (!ps.length) return /^(ndash|snd|spaced ndash|–)$/.test(k) ? ' – ' : k === '!' ? '|' : ''; // an icon, a flag or a note to editors
+  if (cur) return cur + (a[0] || '');
+  if (/^(km|mi|m|ft|cm|kg|in|ha|sqm)$/.test(k)) return a[0] + ' ' + k;
+  if (k === 'convert' || k === 'cvt') return a.slice(0, 2).join(' ');
+  if (/^(station|stationlink|nihongo|abbr|marker|sic|nowrap|nobr|phone)$/.test(k)) return a[0] || '';
+  if (/^(rint|dead ?link|citation needed|cn|when|update|ref|cite.*|see also|mapframe|flag.*|anchor|as of|clear)$/.test(k)) return '';
+  return a.pop() || '';
+}
 function wvClean(s) {
-  return String(s || '')
-    .replace(/<!--[\s\S]*?-->/g, '').replace(/<ref[\s\S]*?(<\/ref>|\/>)/g, '').replace(/<[^>]+>/g, '')
-    .replace(/\{\{\s*(km|mi|m|ft)\s*\|\s*([^{}|]*)[^{}]*\}\}/gi, '$2 $1').replace(/\{\{(?:[^{}|]*\|)?([^{}|]*)\}\}/g, '$1')
-    .replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, '$1').replace(/\[https?:\S+ ([^\]]+)\]/g, '$1').replace(/\[https?:\S+\]/g, '')
-    .replace(/'{2,}/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+  s = String(s || '').replace(/<!--[\s\S]*?(-->|$)/g, '').replace(/<ref[^>]*\/>|<ref[\s\S]*?<\/ref>/gi, '').replace(/<br\s*\/?>/gi, ', ').replace(/<\/?[a-z][^>]*>/gi, '');
+  for (let i = 0, was = ''; i < 6 && s !== was; i++) { was = s; s = s.replace(/\{\{([^{}]*)\}\}/g, (m, b) => wvTpl(b)).replace(/\[\[\s*(?:File|Image|Category):[^\[\]]*\]\]/gi, '').replace(/\[\[(?:[^\[\]|]*\|)?([^\[\]]*)\]\]/g, '$1'); } // inside out
+  return s.replace(/\[(?:https?:)?\/\/\S+ ([^\]]+)\]/g, '$1').replace(/\[(?:https?:)?\/\/\S+\]/g, '').replace(/\{\{(?:[^{}|]*\|)*|\}\}|\[\[|\]\]|'{2,}/g, '')
+    .replace(/&(#x[\da-f]+|#\d+|nbsp|thinsp|amp|ndash|mdash|lt|gt|quot|times|deg|yen|eacute|middot|rarr|apos);/gi, (m, e) => { e = e.toLowerCase(); if (e[0] !== '#') return { nbsp: ' ', thinsp: ' ', amp: '&', ndash: '–', mdash: '—', lt: '<', gt: '>', quot: '"', times: '×', deg: '°', yen: '¥', eacute: 'é', middot: '·', rarr: '→', apos: "'" }[e]; const c = e[1] === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1); return c > 31 && c < 0x110000 ? String.fromCodePoint(c) : ' '; })
+    .replace(/\s+/g, ' ').replace(/ ([,.;])/g, '$1').trim();
 }
 // Split a template's inside at top-level pipes
 function wvParams(body) {
@@ -48,16 +59,16 @@ async function wvPages(titles) {
 }
 async function wvCity(city) {
   const k = 'wv:' + city.toLowerCase(), hit = store.get(k, null);
-  if (hit && Date.now() - hit.at < 7 * 864e5) return hit;
+  if (hit && hit.v === 2 && Date.now() - hit.at < 7 * 864e5) return hit;
   let main; try { [main] = await wvPages([city]); } catch (e) { if (hit) return hit; throw e; } // offline: an old guide beats none
-  if (!main) { const r = { at: Date.now(), list: [], none: true }; store.set(k, r); return r; }
+  if (!main) { const r = { at: Date.now(), v: 2, list: [], none: true }; store.set(k, r); return r; }
   let list = wvListings(main.text, main.title);
   // Big cities keep their listings in district articles: City/District
   const esc2 = main.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const subs = [...new Set([...main.text.matchAll(new RegExp('\\[\\[(' + esc2 + '/[^\\]|#]+)', 'g'))].map(x => x[1].trim()))].slice(0, 40);
   for (let i = 0; i < subs.length; i += 20) { try { for (const p of await wvPages(subs.slice(i, i + 20))) list.push(...wvListings(p.text, p.title)); } catch {} }
   const seen = new Set(); list = list.filter(x => { const key = x.type + x.name.toLowerCase(); if (seen.has(key)) return false; seen.add(key); return true; });
-  const r = { at: Date.now(), title: main.title, list };
+  const r = { at: Date.now(), v: 2, title: main.title, list };
   try { store.set(k, r); } catch {}
   return r;
 }
@@ -79,6 +90,14 @@ function artStyle(t) {
   const h = artHash(t), a = h % 360, p = (s, lo, hi) => lo + (h >>> s & 31) / 31 * (hi - lo) | 0;
   return `--a:${a};--b:${(a + 180) % 360};--c:${(a + 35 + (h >>> 9 & 31)) % 360};--d:${(a + 215 + (h >>> 14 & 31)) % 360};--p:${p(4, 0, 35)}% ${p(8, 0, 40)}%;--q:${p(12, 70, 100)}% ${p(16, 55, 100)}%;--r:${p(20, 60, 100)}% ${p(24, 0, 30)}%;--s:${p(27, 0, 45)}% ${p(10, 75, 100)}%`;
 }
+// The big faded drawing behind the title: something from the name, else the first thing the description mentions, else the kind of place
+function glyphOf(name, text, kind) {
+  const n = String(name || ''), t = String(text || ''); let best = '', at = 1e9;
+  const vague = g => g === 'footprints' || g === 'utensils', nm = GLYPH_RULES.find(([, re]) => re.test(n)); if (nm && !vague(nm[0])) return nm[0]; // "alley" or "restaurant": the description may know more
+  for (const [g, re] of GLYPH_RULES) { const m = re.exec(t), i = m ? m.index + (vague(g) ? 1e6 : 0) : 1e9; if (i < at) { at = i; best = g; } }
+  return (best && !vague(best) ? best : nm && nm[0] || best) || GLYPH_KIND[kind] || 'map-pin';
+}
+const glyphHTML = (name, text, kind) => `<svg class="gly" viewBox="0 0 24 24" aria-hidden="true" style="rotate:${(artHash(name) >>> 5) % 2 ? '' : '-'}${10 + (artHash(name) >>> 11) % 12}deg">${GLYPH[glyphOf(name, text, kind)]}</svg>`;
 const IMGC = 'wp-img', imgKey = f => 'https://waypoko.invalid/img/' + encodeURIComponent(f.replace(/_/g, ' '));
 const IMG = { urls: new Map(), wait: [], t: 0, stop: 0, pre: false };
 // Addresses of the small and the sharp version, asked for up to 50 files at a time
@@ -145,7 +164,7 @@ async function imgAhead() {
 function dCard(x, i) {
   const near = userPos && x.lat != null ? distM(userPos, x) : null;
   const meta = [x.area, near != null ? (near < 1000 ? Math.round(near / 10) * 10 + ' m' : (near / 1000).toFixed(1) + ' km') : '', x.price].filter(Boolean).map(esc).join(' · ');
-  return `<button class="dcard${x.img ? '' : ' na'}" data-dpick="${i}"><span class="art" style="${artStyle(x.name)}"${x.img ? ` data-img="${esc(x.img)}"` : ''}><b>${esc(x.name)}</b></span><span class="dtx"><b class="dnm">${esc(x.name)}</b>${x.alt ? `<span class="small muted">${esc(x.alt)}</span>` : ''}${meta ? `<span class="small muted">${meta}</span>` : ''}${x.txt ? `<span class="dtxt">${esc(x.txt)}</span>` : ''}${x.hours ? `<span class="small">${ico('cal', 'xs')} ${esc(x.hours)}</span>` : ''}</span></button>`;
+  return `<button class="dcard${x.img ? '' : ' na'}" data-dpick="${i}"><span class="art" style="${artStyle(x.name)}"${x.img ? ` data-img="${esc(x.img)}"` : ''}>${glyphHTML(x.name, x.alt + ' ' + x.txt, x.type)}<b>${esc(x.name)}</b></span><span class="dtx"><b class="dnm">${esc(x.name)}</b>${x.alt ? `<span class="small muted">${esc(x.alt)}</span>` : ''}${meta ? `<span class="small muted">${meta}</span>` : ''}${x.txt ? `<span class="dtxt">${esc(x.txt)}</span>` : ''}${x.hours ? `<span class="small">${ico('cal', 'xs')} ${esc(x.hours)}</span>` : ''}</span></button>`;
 }
 function dList() {
   const st = dState[dCity] || {}, q = dQ.toLowerCase();

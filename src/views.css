@@ -366,7 +366,10 @@ html.mhide .mside [data-mhide] .ic{rotate:-90deg}
 .art{--ac:light-dark(oklch(.88 .06 var(--a)),oklch(.33 .06 var(--a)));color:light-dark(oklch(.27 .06 var(--a)),oklch(.97 .015 var(--a)));background:radial-gradient(75% 95% at var(--p),light-dark(oklch(.83 .1 var(--a)),oklch(.43 .1 var(--a))),transparent),radial-gradient(70% 90% at var(--q),light-dark(oklch(.86 .09 var(--b)),oklch(.4 .09 var(--b))),transparent),radial-gradient(60% 80% at var(--r),light-dark(oklch(.88 .085 var(--c)),oklch(.38 .085 var(--c))),transparent),radial-gradient(65% 75% at var(--s),light-dark(oklch(.87 .08 var(--d)),oklch(.36 .08 var(--d))),transparent),var(--ac)}
 .dcard .art{position:relative;display:flex;align-items:flex-end;width:100%;aspect-ratio:16/9;padding:14px 16px;overflow:hidden}
 .dcard .art b{font-size:21px;line-height:1.2;font-weight:700;letter-spacing:-.01em;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
-.dcard:not(.na) .art b{visibility:hidden}.dcard.na .dnm{display:none}
+.dcard.na .art{aspect-ratio:auto;min-height:124px}.dcard .art b,.pchead h2{position:relative}
+.gly{position:absolute;right:-4px;top:50%;width:180px;height:180px;translate:0 -50%;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;opacity:.13;pointer-events:none}
+.pchead:not(.art) .gly{display:none}.pchead.art{position:relative;overflow:hidden}.pchead.art .ib{position:relative}
+.dcard:not(.na) .art b{visibility:hidden}.dcard.na .dnm,.dcard.na .dtx:not(:has(>:not(.dnm))){display:none}
 .dcard .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s}.dcard .art img.on{opacity:1}
 .dcard .dtx{display:flex;flex-direction:column;gap:3px;padding:12px 14px 14px}
 .dcard .dtxt{font-size:14px;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

@@ -41,6 +41,7 @@ src/conflicts.js      entries that disagree: `cfAll()` (same thing on two dates/
                       store `conf`, filled by `cfScan` in gOthers) → `cfHTML(id)` above the entry → `cfSheet`/`cfPick`. Merges keep codes, notes, photos; two different QR codes
                       keep both entries. "Both are right" = `okc` on the entry. Picking ours links the event with `gxh: ''`, so the next sync corrects it
 src/today.js          the Today tab's day: weather card (`tdWeather`), Up next with Directions/Ticket/Show driver, today + the next day with plans (`tdDays`), "Worth a look" (`tdAhead`)
+src/glyphs.js         made by scripts/make-glyphs.js (word list + Lucide drawings, ISC): the big tilted glyph (`glyphHTML`) behind the title of a place without a photo
 src/offline.js        offline map: OMap (MapLibre adapter with NMap's API), wpc:// protocol over Cache Storage 'wp-map' (gzip via
                       CompressionStream), "Save map for offline" in Settings (store `offmap`), used when offline and saved
 src/entry.js          entries in and out: "Send" on an entry = readable text + link e.html#<1 + base64url deflate-raw JSON of E_KEYS> (fragment only);
@@ -57,7 +58,7 @@ src/sense.js          on-device understanding (opt-in, Settings → Travel Agent
                       mean pooling; cosine shown as % (`sensePct`, .80→0 %, .97→100 %). `senseIntent` (money/phrase/flight/stay/today/tomorrow/task, EN+NB),
                       `senseSpeak` (phrasebook, `SENSE_NB` glossary first), `senseEntries`. Used by `localAnswer` and the phrasebook search ("Close in meaning").
                       Tests: `self.wpHfHost` points the model host at a local copy; `self.wpDebug` (end of assist.js) exposes senseLoad, localAnswer, readText…
-                      (native.js, trips.js, tap.js, weather.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, gmerge.js, share.js, entry.js, perf.js are inserted by build.py before the `// ============ BOOT ============` marker)
+                      (native.js, trips.js, tap.js, weather.js, conflicts.js, today.js, glyphs.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, gmerge.js, share.js, entry.js, perf.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
 vendor/               Transformers.js 3.5.1 (vendor/transformers, for sense.js), Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
                       loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)
