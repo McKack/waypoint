@@ -26,7 +26,8 @@ const nativeGoogle = () => NATIVE && nGMap;
 // The app shows only Google's map; the web map (Leaflet, OpenStreetMap) remains as a fallback if the app has no key.
 const mapStyles = () => nativeGoogle() ? ['google'] : ['std', ...(inJapan() ? ['jp'] : [])];
 const mapStyle = () => { const s = store.get('mapStyle', nativeGoogle() ? 'google' : 'std'); return mapStyles().includes(s) ? s : mapStyles()[0]; };
-const useNative = (st = mapStyle()) => st === 'google' && nativeGoogle();
+let nMapBad = false; // Google's map didn't start: use the standard map until the app restarts, don't try again and again
+const useNative = (st = mapStyle()) => st === 'google' && !nMapBad && nativeGoogle();
 function wpTiles(style = mapStyle()) {
   const T = L.TileLayer.extend({
     createTile(c, done) {
@@ -226,7 +227,8 @@ let nTouch = false;
 function mapTouchArea(h = snapPx(mSnap)) {
   if (!bigMap || !(bigMap instanceof NMap)) return;
   let r;
-  if (desk()) { const p = $('#mpanel'); r = { left: p && !panelHidden() ? p.getBoundingClientRect().right : 0, top: 0, right: innerWidth, bottom: innerHeight }; }
+  if ($('#photo').open) r = { left: 0, top: 0, right: 0, bottom: 0 }; // the open photo gets every finger, for pinching
+  else if (desk()) { const p = $('#mpanel'); r = { left: p && !panelHidden() ? p.getBoundingClientRect().right : 0, top: 0, right: innerWidth, bottom: innerHeight }; }
   else {
     const sb = $('.msearch'), tb = $('#top'), off = document.documentElement.classList.contains('msearch-off');
     const top = Math.max(tb ? tb.offsetTop + tb.offsetHeight : 0, !off && sb ? sb.offsetTop + sb.offsetHeight : 0), bottom = innerHeight - h;
@@ -510,7 +512,7 @@ async function initBigMap() {
     const nm = bigMap = new NMap(el);
     nm.init(go && hasLL(go) ? [+go.lat, +go.lng] : sv ? sv.c : trip.tz === 'Asia/Tokyo' ? [35.6812, 139.7671] : [25, 10], go && hasLL(go) ? 16 : sv ? sv.z : trip.tz === 'Asia/Tokyo' ? 12 : 2)
       .then(() => { if (bigMap === nm) mapTouchArea(); })
-      .catch(() => { if (bigMap !== nm) return; nm.remove(); bigMap = null; store.set('mapStyle', 'std'); toast('Google’s map didn’t load, so the standard map is shown.'); initBigMap(); });
+      .catch(() => { if (bigMap !== nm) return; nm.remove(); bigMap = null; nMapBad = true; toast('Google’s map didn’t load, so the standard map is shown.'); initBigMap(); });
   } else {
     try { await leaflet(); } catch { el.innerHTML = '<p class="sub" style="padding:140px 16px">The map couldn’t load.</p>'; return; }
     if (!el.isConnected || bigMap) return;
@@ -535,7 +537,7 @@ async function initBigMap() {
   mapRefresh(); drawUser(); mShow();
   setTimeout(() => bigMap && bigMap.invalidateSize(), 60);
   if (go) { mGo = null; selectPlace(placeOf(go), false, true); }
-  try { const s = await navigator.permissions.query({ name: 'geolocation' }); if (s.state === 'granted') locate(true); } catch {}
+  if (await locAllowed()) locate(true);
   autoLocate();
 }
 // The trip's main area: pins within 1,000 km of where you're staying (or the next stay), so a stopover on the
@@ -599,6 +601,32 @@ function locate(quiet) {
     mShow(); if (mSel) renderPanel();
   }, e => { if (!quiet) toast(e && e.code === 1 ? 'Location is blocked. Allow it for this site in your browser settings.' : 'Couldn’t find your location just now.'); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 6e4 });
 }
+
+// Already allowed to use the location? (never asks)
+async function locAllowed() {
+  if (NATIVE) { try { return !!(await nPlug('AppInfo').info()).loc; } catch { return false; } }
+  try { return (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted'; } catch { return false; }
+}
+// Back after half an hour or more, and not through a widget or another link into the app: the map comes forward, zoomed in on you.
+// It stays put if you've touched the screen before the location is found, or have something open or half written
+const BACK_AFTER = 30 * 6e4; let backTok = 0;
+addEventListener('pointerdown', () => { backTok++; }, { capture: true, passive: true });
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function cameBack() {
+  const at = store.get('away', 0); store.set('away', 0); if (!at || Date.now() - at < BACK_AFTER || blank()) return;
+  const tok = ++backTok, t0 = Date.now(), off = () => tok !== backTok || document.hidden || nLinkAt > t0 - 3000;
+  await wait(900); if (off() || !navigator.geolocation || !(await locAllowed())) return; // a widget's link arrives a moment after the app is shown
+  const get = o => new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, o));
+  let p; try { p = await get({ enableHighAccuracy: true, timeout: 10000, maximumAge: 12e4 }); } catch { try { p = await get({ enableHighAccuracy: false, timeout: 8000, maximumAge: 6e5 }); } catch { return; } }
+  for (let i = 0; !bigMap && i < 25; i++) await wait(200);
+  if (off() || !bigMap) return;
+  userPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
+  if (!mFor && !editing() && !document.querySelector('dialog[open]')) {
+    if (view !== 'map') { mSel = null; mapShow(); location.hash = 'map'; } else { if (mSel) closePlace(); mapShow(); }
+  }
+  mMoved = true; drawUser(); mShow(); bigMap.flyTo([userPos.lat, userPos.lng], 16, { duration: .6 });
+}
+document.addEventListener('visibilitychange', () => { if (document.hidden) store.set('away', Date.now()); else cameBack(); });
 
 // GSI address search: free, no key, Japanese addresses to the block (番) or building (号). Only for address-like text.
 const JP = /[\u3040-\u30ff\u3400-\u9fff]/;

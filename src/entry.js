@@ -291,7 +291,7 @@ async function saveMerge(f) {
     else if (k !== 'photo') { x[k] = a[k]; if (k === 'in' && a.datesOnly != null) x.datesOnly = a.datesOnly; if (k === 'from' && a.fromTz) x.fromTz = a.fromTz; if (k === 'to' && a.toTz) x.toTz = a.toTz; }
   }
   openSheet('Saving', '<div class="row"><div class="spin"></div><span>Saving…</span></div>');
-  if (pick.has('photo') && incoming.photo) { const ph = await uploadPhoto(incoming.photo); if (ph) x.photos = [...(x.photos || []), ph]; }
+  if (pick.has('photo') && incoming.photo) { const ph = await uploadPhoto(incoming.photo, pending && pending.blob === incoming.photo ? pending.file : null); if (ph) x.photos = [...(x.photos || []), ph]; }
   await saveItem(x, true); incoming = null; pending = null; toast('Entry updated'); openDetail(x.id);
 }
 // A place on the map (searched, tapped or shared from Google Maps) as details for an entry

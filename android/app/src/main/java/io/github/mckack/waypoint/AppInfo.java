@@ -38,6 +38,8 @@ public class AppInfo extends Plugin {
             if (ai.metaData != null) key = ai.metaData.getString("com.google.android.geo.API_KEY", "");
         } catch (Exception ignored) {}
         o.put("mapsKey", key != null && key.length() > 10);
+        o.put("loc", getContext().checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            || getContext().checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED);
         call.resolve(o);
     }
 
@@ -59,6 +61,36 @@ public class AppInfo extends Plugin {
         r.process(InputImage.fromBitmap(bmp, 0))
             .addOnSuccessListener(t -> { JSObject o = new JSObject(); o.put("text", t.getText()); call.resolve(o); r.close(); })
             .addOnFailureListener(e -> { call.reject(e.getMessage() != null ? e.getMessage() : "Text reader not ready"); r.close(); });
+    }
+
+    /**
+     * savePhoto: puts a photo in the phone's gallery, in Pictures/Waypoko. data = base64, name = file name, type = its MIME type.
+     * Needs no permission from Android 10; older phones get {old: true} and the app opens the share sheet instead.
+     */
+    @PluginMethod
+    public void savePhoto(PluginCall call) {
+        if (android.os.Build.VERSION.SDK_INT < 29) { JSObject o = new JSObject(); o.put("old", true); call.resolve(o); return; }
+        new Thread(() -> {
+            android.content.ContentResolver cr = getContext().getContentResolver();
+            android.net.Uri u = null;
+            try {
+                byte[] b = Base64.decode(call.getString("data", "").replaceFirst("^data:[^,]*,", ""), Base64.DEFAULT);
+                if (b.length == 0) throw new java.io.IOException("empty");
+                android.content.ContentValues v = new android.content.ContentValues();
+                v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, call.getString("name", "Photo.jpg"));
+                v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, call.getString("type", "image/jpeg"));
+                v.put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, android.os.Environment.DIRECTORY_PICTURES + "/Waypoko");
+                v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+                u = cr.insert(android.provider.MediaStore.Images.Media.EXTERNAL_CONTENT_URI, v);
+                if (u == null) throw new java.io.IOException("no place to save");
+                try (java.io.OutputStream out = cr.openOutputStream(u)) { out.write(b); }
+                v.clear(); v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0); cr.update(u, v, null, null);
+                call.resolve(new JSObject());
+            } catch (Exception e) {
+                if (u != null) try { cr.delete(u, null, null); } catch (Exception ignored) {}
+                call.reject("Couldn't save the photo");
+            }
+        }).start();
     }
 
     static final String[] LOOKS = { "navy", "midnight", "sunset", "forest", "white", "purple" };

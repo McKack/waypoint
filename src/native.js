@@ -54,7 +54,9 @@ function homeLL() {
 }
 
 // Links back into the app (io.github.mckack.waypoint://…), e.g. from the OpenRouter sign-in relay page: Capacitor's App plugin
-function nOnAppUrl(cb) {
+let nLinkAt = 0; // when the app was last opened through a link (widgets, shared things)
+function nOnAppUrl(cb0) {
+  const cb = u => { if (u) nLinkAt = Date.now(); cb0(u); };
   if (!NATIVE) return;
   const A = nPlug('App'); if (!A) return;
   try { A.addListener('appUrlOpen', e => cb(e && e.url)); } catch {}

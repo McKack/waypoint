@@ -138,7 +138,8 @@ public class ClockWidget extends AppWidgetProvider {
     /** Opens the app; with a link like io.github.mckack.waypoint://open?id=… the app shows that entry (see nOnAppUrl in native.js) */
     static PendingIntent openApp(Context c, int req, String link) {
         Intent i = new Intent(c, MainActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-        if (link != null) i.setAction(Intent.ACTION_VIEW).setData(android.net.Uri.parse(link));
+        // Without a link of its own it still says it came from a widget: then the app doesn't jump to where you are
+        i.setAction(Intent.ACTION_VIEW).setData(android.net.Uri.parse(link != null ? link : "io.github.mckack.waypoint://open"));
         return PendingIntent.getActivity(c, req, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
     static String entryLink(String id) { return "io.github.mckack.waypoint://open?id=" + android.net.Uri.encode(id); }

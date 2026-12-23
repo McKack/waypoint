@@ -40,6 +40,8 @@ src/gmerge.js         no duplicates in Google: `gOthers` looks for each entry in
 src/conflicts.js      entries that disagree: `cfAll()` (same thing on two dates/times, twice, two things at once, overlapping stays; Google Calendar's version from
                       store `conf`, filled by `cfScan` in gOthers) → `cfHTML(id)` above the entry → `cfSheet`/`cfPick`. Merges keep codes, notes, photos; two different QR codes
                       keep both entries. "Both are right" = `okc` on the entry. Picking ours links the event with `gxh: ''`, so the next sync corrects it
+src/photo.js          photos on entries: `photoCopy` (max 1080 px shortest side, JPEG .75, made from the picked file; reading text and QR uses the bigger copy) and the viewer `#photo`
+                      (100% = fits the screen, pinch / double tap / buttons, share, download via AppInfo.savePhoto → Pictures/Waypoko)
 src/today.js          the Today tab's day: weather card (`tdWeather`), Up next with Directions/Ticket/Show driver, today + the next day with plans (`tdDays`), "Worth a look" (`tdAhead`)
 src/glyphs.js         made by scripts/make-glyphs.js (word list + Lucide drawings, ISC): the big tilted glyph (`glyphHTML`) behind the title of a place without a photo
 src/offline.js        offline map: OMap (MapLibre adapter with NMap's API), wpc:// protocol over Cache Storage 'wp-map' (gzip via
@@ -58,7 +60,7 @@ src/sense.js          on-device understanding (opt-in, Settings → Travel Agent
                       mean pooling; cosine shown as % (`sensePct`, .80→0 %, .97→100 %). `senseIntent` (money/phrase/flight/stay/today/tomorrow/task, EN+NB),
                       `senseSpeak` (phrasebook, `SENSE_NB` glossary first), `senseEntries`. Used by `localAnswer` and the phrasebook search ("Close in meaning").
                       Tests: `self.wpHfHost` points the model host at a local copy; `self.wpDebug` (end of assist.js) exposes senseLoad, localAnswer, readText…
-                      (native.js, trips.js, tap.js, weather.js, conflicts.js, today.js, glyphs.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, gmerge.js, share.js, entry.js, perf.js are inserted by build.py before the `// ============ BOOT ============` marker)
+                      (native.js, trips.js, tap.js, weather.js, conflicts.js, photo.js, today.js, glyphs.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, gmerge.js, share.js, entry.js, perf.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
 vendor/               Transformers.js 3.5.1 (vendor/transformers, for sense.js), Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
                       loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)
@@ -127,7 +129,7 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 
 - One IIFE-style script; `V.<view>` functions return HTML strings; `render()` swaps `#main`. Views: map (tab name "Today": map + panel with `overviewHTML`), plan (Itinerary), guide, local, money, settings. `#today` redirects to `#map`. Hash routing (`TITLES` lists valid views). Local sub-tabs: speak, learn (Japan only), help, customs, sizes (Japan only), fares.
 - Events: one delegated click handler. Any new `data-*` action must be added to the `ACT` selector string.
-- Bottom sheets: `#sheet`, `#ai`, `#mapdlg` (`<dialog>`). `attachSheetDrag` gives drag/flick-to-close and adds `html.lock` to stop background scroll.
+- Bottom sheets: `#sheet`, `#ai`, `#mapdlg`, and the photo viewer `#photo` (`<dialog>`). `attachSheetDrag` gives drag/flick-to-close and adds `html.lock` to stop background scroll.
 - Desktop (≥900px): nav becomes a left rail (`--rail`); on the map the panel docks left (`--side`, no snapping) and the map fills the rest. `desk()` in map.js.
 - Empty device: `blank()` shows only the welcome screen (Continue with Google first, then Plan a new trip / Import a trip), no header or nav. DEFAULT_TRIP is neutral (UTC, EUR); its id stays `japan-2026` for the Claude db path.
 - Rows of chips/tabs (`.chips`, `.mchips`, `.qrow`) get ‹ › arrows when they overflow (`hsEnhance`, MutationObserver); buttons in `.btns` share the row.
@@ -182,6 +184,7 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Search as you type: Photon (photon.komoot.io, OSM data; Nominatim's policy forbids autocomplete), debounced 280 ms, biased to the origin, then sorted purely by distance from the user (if located in the last 15 min) or the map centre. No hits: tries the first 3, 2, then 1 words (`shorter`) and says which it used.
 - On selection, Nominatim `lookup` (via `osm()`, ≤1 request/s) fills the full English address and the local-script name and address for the driver card. Long-press (contextmenu) drops a pin and reverse-geocodes it.
 - Placing entries: `autoLocate()` geocodes stays, plans and places that have an address but no `lat`/`lng` (once per session; failures remembered in store `geofail`), marking `geo: 'auto'` or `'approx'`. Geocoding asks Photon first (`photon1`, biased to `tripCentre()`, hits over 1,000 km away ignored), Nominatim only after (its 1 request/s queue was the bottleneck); "Find address" does the same, then one Nominatim `lookup` for the full address. Entries without an address are listed under "Not on the map yet"; tapping one sets `mFor` so the next search result or map tap can be used as its spot (`geo: 'set'`). "Move the pin" does the same for placed entries.
+- Back after 30 min (`cameBack`, store `away`): zooms the map in on you and closes the drawer; not when opened through any link or widget (`nLinkAt`; every widget sends at least ://open), never asks for permission (`locAllowed`, AppInfo.info `loc`), and stops if the screen was touched or a dialog is open (then only the map behind it moves).
 - First view frames the pins within 1,000 km of the current or next stay (`nearby()`), so stopovers don't zoom out to the world.
 - Blank start: "Plan a new trip" (`planTripSheet`/`createTrip` in trips.js: name, city, time zone, currencies; rate from api.frankfurter.dev, free ECB rates) or "Import a trip".
 - Places of interest (one type, star icon; formerly places to visit + favourites): every `place` entry, plus any other entry starred with `fav: true` (`isSaved`). Map filter chip "Places" (`fav`). Starring a place that isn't in the trip creates a place with `src: 'fav'`; unstarring deletes that, unflags a starred booking, and asks before removing a place entry that existed before.

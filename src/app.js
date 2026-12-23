@@ -50,7 +50,8 @@ const flKey = s => { const m = FLNO.exec(String(s).toUpperCase()); return m ? m[
 const inClaude = !!window.claude;
 const safeUrl = u => typeof u === 'string' && (u.startsWith('https://') || u.startsWith('/_blob/')) ? u : '';
 let snackT;
-function toast(msg, ms = 2600) { const s = $('#snack'); s.textContent = msg; s.classList.add('on'); clearTimeout(snackT); snackT = setTimeout(() => s.classList.remove('on'), ms); }
+function toast(msg, ms = 2600) { const s = $('#snack'), h = $('#photo').open ? $('#photo') : document.body; if (s.parentElement !== h) h.append(s); // an open photo covers the page
+  s.textContent = msg; s.classList.add('on'); clearTimeout(snackT); snackT = setTimeout(() => s.classList.remove('on'), ms); }
 // One promise per script, so callers that ask while it's still downloading wait for it; a failed load can be retried.
 const scripts = {};
 function loadScript(src) {
@@ -361,7 +362,7 @@ async function scanReceipt() {
 Return only JSON: {"shop":string|null,"what":string|null,"total":number|null,"currency":"ISO 4217 code"|null,"date":"YYYY-MM-DD"|null,"kind":"food|transport|stay|fun|shop|other"}
 "total" is the final amount paid, tax included (合計, お会計, お支払, TOTAL), as a plain number without separators. "what" is a short English description, 1 to 3 words. Use null for anything you can't see; never guess.`, p.blob, text).catch(() => ({ err: 'Couldn’t read the photo this time.' }));
   if (pending !== p) return;
-  const ph = await uploadPhoto(p.blob); pending = null;
+  const ph = await uploadPhoto(p.blob, p.file); pending = null;
   const e = v && !v.err ? v : {}, total = +String(e.total ?? '').replace(/[^\d.]/g, '');
   const cur = typeof e.currency === 'string' && /^[A-Z]{3}$/.test(e.currency.toUpperCase()) ? e.currency.toUpperCase() : trip.cur;
   openEditor('expense', null, { name: [e.what, e.shop].filter(Boolean).join(', ').slice(0, 60) || '', amount: Number.isFinite(total) && total > 0 ? total : '', cur, date: /^\d{4}-\d\d-\d\d$/.test(e.date || '') ? e.date : today, kind: EXP_KIND[e.kind] ? e.kind : 'other', photos: ph ? [ph] : undefined });
@@ -569,7 +570,7 @@ function detailHTML(x) {
     ${x.price ? `<div><div class="small muted">Price</div>${price(x.price, 0, '', true)}</div>` : ''}
     ${x.note ? `<div><div class="small muted">Note</div><div style="white-space:pre-wrap">${esc(x.note)}</div></div>` : ''}
     ${codeChips(x.codes)}
-    ${x.photos && x.photos.length ? `<div class="photos">${x.photos.map(p => p.local ? `<a href="#" target="_blank" rel="noopener"><img data-idb="${esc(p.id)}" alt="Attached photo"></a>` : (u => u ? `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="Attached photo"></a>` : '')(safeUrl(p.url) || safeUrl('/_blob/' + p.id))).join('')}</div>` : ''}
+    ${x.photos && x.photos.length ? `<div class="photos">${x.photos.map(p => p.local ? `<button type="button" data-pview aria-label="Open the photo"><img data-idb="${esc(p.id)}" alt="Attached photo"></button>` : (u => u ? `<button type="button" data-pview aria-label="Open the photo"><img src="${esc(u)}" data-pid="${esc(p.id || '')}" alt="Attached photo"></button>` : '')(safeUrl(p.url) || safeUrl('/_blob/' + p.id))).join('')}</div>` : ''}
     <div class="btns">
       <button class="btn fill" data-edit="${esc(x.id)}">${ico('edit', 's')}Edit</button>
       ${hasLL(x) ? `<button class="btn" data-mapgo="${esc(x.id)}">${ico('map', 's')}On the map</button>` : ''}
@@ -783,7 +784,7 @@ const putPhoto = (id, blob) => photoTx('readwrite', s => s.put(blob, id));
 const getPhoto = id => photoTx('readonly', s => s.get(id));
 async function hydratePhotos(root) {
   for (const img of root.querySelectorAll('img[data-idb]')) {
-    try { const b = await getPhoto(img.dataset.idb); if (!b) { img.closest('a').remove(); continue; } const u = URL.createObjectURL(b); img.src = u; img.closest('a').href = u; } catch { img.closest('a').remove(); }
+    try { const b = await getPhoto(img.dataset.idb); if (!b) { img.closest('button').remove(); continue; } img.src = URL.createObjectURL(b); } catch { img.closest('button').remove(); }
   }
 }
 
@@ -915,7 +916,8 @@ Use "plan" for event, museum, tour, transport or attraction tickets. Times are l
   const v = await readDoc(prompt, blob, text);
   return v && typeof v === 'object' ? v : { err: 'Nothing readable found.' };
 }
-async function uploadPhoto(blob) {
+async function uploadPhoto(blob, file) {
+  try { blob = await photoCopy(blob, file); } catch {}
   let assets = null; try { assets = window.claude && await window.claude.use('assets'); } catch {}
   if (!assets) {
     if (inClaude) { toast('Photos can only be saved by people who can edit Waypoko'); return null; }
@@ -956,7 +958,7 @@ async function attach(mode, id) {
     if (!qr) return openSheet('No QR code found', `<p>Waypoko couldn’t find a QR code in that photo. Try again closer and flatter, or keep the photo instead.</p><div class="btns"><button class="btn fill" data-pick="${esc(id)}" data-mode="photo">Keep as photo</button><button class="btn" data-add>Take another</button></div>`);
     x.qr = qr;
   }
-  if (mode === 'photo' || store.get('keepPhoto', true)) { const ph = await uploadPhoto(pending.blob); if (ph) x.photos = [...(x.photos || []), ph]; }
+  if (mode === 'photo' || store.get('keepPhoto', true)) { const ph = await uploadPhoto(pending.blob, pending.file); if (ph) x.photos = [...(x.photos || []), ph]; }
   await saveItem(x, true); toast(mode === 'qr' ? 'QR code added' : 'Photo added'); pending = null; openDetail(id);
 }
 async function scanNew() {
@@ -992,7 +994,7 @@ async function saveScan(form) {
   if (pending && pending.target) return scanToMerge();
   const it = scanItem(form), fd = new FormData(form);
   openSheet('Saving', '<div class="row"><div class="spin"></div><span>Saving…</span></div>');
-  if (fd.get('keep-photo') && pending.blob) { const ph = await uploadPhoto(pending.blob); if (ph) it.photos = [ph]; }
+  if (fd.get('keep-photo') && pending.blob) { const ph = await uploadPhoto(pending.blob, pending.file); if (ph) it.photos = [ph]; }
   await saveItem(it, true); toast('Added to your trip'); pending = null; openDetail(it.id);
 }
 function scanToMerge() {
@@ -1231,7 +1233,7 @@ function navCur() {
 }
 function route() {
   if (/^#join=/.test(location.hash)) return shFromHash();
-  bars(false); closeSheet(); if ($('#mapdlg').open) $('#mapdlg').close(); if ($('#ai').open) $('#ai').close();
+  bars(false); if ($('#photo').open) $('#photo').close(); closeSheet(); if ($('#mapdlg').open) $('#mapdlg').close(); if ($('#ai').open) $('#ai').close();
   let v = location.hash.slice(1); const was = view; if (v === 'guide') { v = 'narita'; history.replaceState(history.state, '', '#narita'); }
   view = TITLES[v] ? v : 'map'; if (v === 'today' || !TITLES[v]) history.replaceState(history.state, '', '#map');
   // Pages open the drawer; going back to the map brings it back open or closed, as it was there
@@ -1246,7 +1248,7 @@ function route() {
 }
 // ---- the back button: each open dialog and an open place is a history entry, so Back closes them one at a time
 let skipPop = 0;
-for (const sel of ['#sheet', '#ai', '#mapdlg']) {
+for (const sel of ['#sheet', '#ai', '#mapdlg', '#photo']) {
   const d = $(sel), show = d.showModal.bind(d);
   d.showModal = () => { show(); if (d.wpCheck) d.wpCheck(); history.pushState({ wp: 'dlg' }, '', location.hash); };
   d.addEventListener('close', () => { if (d.wpPop) { d.wpPop = false; return; } if (history.state && history.state.wp === 'dlg') { skipPop++; history.back(); } });
@@ -1258,7 +1260,7 @@ function placeState(on) {
 }
 addEventListener('popstate', e => {
   if (skipPop) { skipPop--; return; }
-  const open = ['#sheet', '#ai', '#mapdlg'].map(x => $(x)).find(d => d.open);
+  const open = ['#photo', '#sheet', '#ai', '#mapdlg'].map(x => $(x)).find(d => d.open);
   if (open) { open.wpPop = true; open.close(); return; }
   const st = e.state && e.state.wp;
   if (st === 'dlg') { skipPop++; history.back(); return; } // a dialog that was closed some other way
@@ -1291,7 +1293,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-cf],[data-cfpick],[data-wxplan],[data-pf],[data-gwide],[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
+const ACT = '[data-pview],[data-pz],[data-pdl],[data-pshare],[data-cf],[data-cfpick],[data-wxplan],[data-pf],[data-gwide],[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1315,6 +1317,10 @@ document.addEventListener('click', async e => {
   if (d.dadd != null) return dAddCity();
   if (d.pf) return pfDo(d.pf);
   if (d.cf) return cfSheet(d.cf);
+  if (d.pview != null) return photoView(t.querySelector('img'));
+  if (d.pz) return pv && pvStep(d.pz);
+  if (d.pdl != null) return pv && pvDownload();
+  if (d.pshare != null) return pv && pvShare();
   if (d.cfpick) return cfPick(d.cfid, d.cfpick);
   if (d.wxplan) return wxPlanSheet(d.wxplan);
   if (d.offsave != null) return offSave();
@@ -1358,7 +1364,7 @@ document.addEventListener('click', async e => {
   else if (d.calup) calAction('up', d.calup);
   else if (d.caldel) calAction('del', d.caldel);
   else if (d.import) importEvent(d.import);
-  else if (d.scan) { if (!pending) return; if (d.scan === 'new' || d.scan === 'into') scanNew(); else if (d.scan === 'receipt') scanReceipt(); else if (d.scan === 'note') { pending.forNew = true; const ph = await uploadPhoto(pending.blob); const it = { id: uid(), cat: 'note', name: 'Photo ' + labelYmd(ymd(Date.now(), trip.tz)) }; if (ph) it.photos = [ph]; await saveItem(it, true); openEditor('note', it.id); } else if (pending.target) attach(d.scan, pending.target); else pickEntry(d.scan); }
+  else if (d.scan) { if (!pending) return; if (d.scan === 'new' || d.scan === 'into') scanNew(); else if (d.scan === 'receipt') scanReceipt(); else if (d.scan === 'note') { pending.forNew = true; const ph = await uploadPhoto(pending.blob, pending.file); const it = { id: uid(), cat: 'note', name: 'Photo ' + labelYmd(ymd(Date.now(), trip.tz)) }; if (ph) it.photos = [ph]; await saveItem(it, true); openEditor('note', it.id); } else if (pending.target) attach(d.scan, pending.target); else pickEntry(d.scan); }
   else if (d.pick) attach(d.mode, d.pick);
   else if (d.addcode != null) t.previousElementSibling.insertAdjacentHTML('beforeend', codeRow({}));
   else if (d.rmcode != null) t.closest('.coderow').remove();
@@ -1488,5 +1494,6 @@ initDb();
 if ('speechSynthesis' in window) speechSynthesis.getVoices();
 applyTheme();
 route();
+if (!document.hidden) cameBack();
 fxRefresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) { fxRefresh(); wxRefresh(); widgetSync(); } });
 setInterval(() => { if (!document.hidden) { fxRefresh(); wxRefresh(); widgetSync(); } }, 10 * 6e4); // open all day: keep rate, weather and widget data current
