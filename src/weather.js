@@ -136,7 +136,13 @@ function sunAt(p, day, rise) {
   const noon = J + .0053 * Math.sin(M * R) - .0069 * Math.sin(2 * L * R), d = Math.asin(Math.sin(L * R) * Math.sin(23.4397 * R)), h = (Math.sin(-.833 * R) - Math.sin(p.lat * R) * Math.sin(d)) / (Math.cos(p.lat * R) * Math.cos(d));
   if (Math.abs(h) > 1) return null; const w = Math.acos(h) / R / 360; return (noon + (rise ? -w : w) + 10957.5) * 864e5;
 }
-function headClock() { const c = $('#clock'); if (!c) return; const h = `${esc(trip.place || trip.name)} ${hm(Date.now(), trip.tz)}${wxChip()}`; if (c.wpHTML !== h) c.innerHTML = c.wpHTML = h; }
+// The country's flag, from the trip's time zone (TZ_CC, icons/flags)
+function headFlag() {
+  const el = $('#tripflag'), cc = TZ_CC[trip.tz] || ''; if (!el || el.dataset.cc === cc && el.firstChild) return; el.dataset.cc = cc;
+  let nm = ''; try { nm = cc && new Intl.DisplayNames(['en'], { type: 'region' }).of(cc.toUpperCase()); } catch {}
+  el.innerHTML = cc ? `<img src="icons/flags/${cc}.svg" alt="" width="26" height="26">` : ico('compass', 's'); el.setAttribute('aria-label', (nm ? nm + '. ' : '') + 'Your trips');
+}
+function headClock() { const c = $('#clock'); if (!c) return; const h = `<b>${esc(trip.place || trip.name)}</b><span>${hm(Date.now(), trip.tz)}</span>${wxChip()}`; if (c.wpHTML !== h) c.innerHTML = c.wpHTML = h; }
 // Popover: now, the next hours, and the next three days
 function wxPopHTML() {
   const c = store.peek('wx', null), w = wxNow(); if (!c || !w) return '<p class="small muted" style="margin:0">No forecast yet. Put where you’re staying on the map to see the weather there.</p>';

@@ -337,10 +337,10 @@ function aiLogHTML() {
   const p = curProv(), ready = provReady(p);
   const intro = !AI.msgs.length ? `<div class="aiintro">${mascot('big')}<b>Your Travel Agent</b><span class="small">Ask about the trip, or attach tickets and booking PDFs to add them.</span><span class="small muted">${esc(PROVIDERS[p].l)} · ${esc(PROVIDERS[p].d)}</span>
     ${!ready ? `<button class="btn" data-go="settings" data-aiset>${ico('gear', 's')}Set up the Travel Agent</button>` : ''}
-    <div class="chips" style="justify-content:center;flex-wrap:wrap">${['What’s next today?', 'How do I say “I’m allergic to buckwheat”?', 'What do I need for the airport on Jan 15?', 'Add a to-do to buy Ghibli tickets'].map(s => `<button data-aiq="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>` : '';
+    ${briefCard()}<div class="chips" style="justify-content:center;flex-wrap:wrap">${['What’s next today?', 'How do I say “I’m allergic to buckwheat”?', 'What do I need for the airport on Jan 15?', 'Add a to-do to buy Ghibli tickets'].map(s => `<button data-aiq="${esc(s)}">${esc(s)}</button>`).join('')}</div></div>` : '';
   return intro + AI.msgs.map((m, i) => `<div class="bub ${m.role}">${m.role === 'assistant' ? md(m.text) : esc(m.show ?? m.text)}${m.files && m.files.length ? `<div class="files">${m.files.map(n => `<span>${ico('clip', 'xs')} ${esc(n)}</span>`).join('')}</div>` : ''}</div>`).join('') +
     AI.pending.map((x, i) => x.act ? actCardHTML(x, i) : `<div class="propose card"><span class="chip pri">${ico(CATS[x.cat].icon, 'xs')}New ${esc(CATS[x.cat].one)}</span><b>${esc(x.name || (x.no + ' ' + x.from + '→' + x.to))}</b><span class="small muted">${esc([x.date || x.due, x.time, x.in && isoToWall(x.in, trip.tz).replace('T', ' ') + (x.out ? ' → ' + isoToWall(x.out, trip.tz).slice(0, 10) : ''), x.dep && isoToWall(x.dep, AP(x.from).tz).replace('T', ' '), x.place || x.area || x.addr, x.codes && x.codes.map(c => c.c).join(', ')].filter(Boolean).join(' · '))}</span><div class="btns" style="margin-top:6px"><button class="btn fill" data-aiadd="${i}">${ico('plus', 's')}Add</button><button class="btn" data-aiskip="${i}">Discard</button></div></div>`).join('') +
-    (AI.busy ? '' : '');
+    (AI.msgs.length ? briefCard() : '');
 }
 function actCardHTML(a, i) {
   const x = items.find(e => e.id === a.ref); if (!x) return '';
@@ -367,10 +367,10 @@ async function aiApply(i) {
 }
 function aiRefresh(progressOnly) {
   const log = $('#ai-log'); if (!log || !$('#ai').open) { if (view === 'settings' && !progressOnly) safeRender(); return; }
-  log.innerHTML = aiLogHTML(); log.scrollTop = log.scrollHeight;
+  log.innerHTML = aiLogHTML(); log.scrollTop = AI.msgs.length ? log.scrollHeight : 0;
   $('#ai-prov').textContent = PROVIDERS[curProv()].l;
 }
-function openAI() { if (AI.or.key && !AI.or.models.length) orModels(); const d = $('#ai'); if (!d.open) { d.showModal(); document.documentElement.classList.add('lock'); } aiRefresh(); setTimeout(() => $('#ai-in')?.focus({ preventScroll: true }), 250); }
+function openAI() { brHide(true); BR.fresh = false; BR.card = true; brDot(); if (AI.or.key && !AI.or.models.length) orModels(); const d = $('#ai'); if (!d.open) { d.showModal(); document.documentElement.classList.add('lock'); } aiRefresh(); setTimeout(() => $('#ai-in')?.focus({ preventScroll: true }), 250); }
 // ---------- attachments: files become text in the message (PDF text, text files, or text read on the phone) ----------
 function aiAttRender() {
   const el = $('#ai-att'); if (!el) return;
@@ -390,7 +390,7 @@ async function aiAttach(files) {
 async function aiSend(text) {
   text = String(text || '').trim();
   const att = AI.att.filter(a => !a.busy && a.text);
-  if ((!text && !att.length) || AI.busy) return;
+  if ((!text && !att.length) || AI.busy) return; BR.card = false;
   if (AI.att.some(a => a.busy)) return toast('Still reading the files…');
   let show = null, files = null;
   if (att.length) {
@@ -431,6 +431,7 @@ function aiSettingsHTML() {
     ${AI.byok.kind === 'openai' ? `<label>Base URL<input data-byok="base" value="${esc(AI.byok.base)}" placeholder="https://api.openai.com/v1"></label>` : ''}
     <div class="two"><label>Model<input data-byok="model" value="${esc(AI.byok.model)}" placeholder="${AI.byok.kind === 'anthropic' ? 'claude-haiku-5-5' : 'gpt-5-mini'}"></label><label>API key<input data-byok="key" type="password" value="${esc(AI.byok.key)}" autocomplete="off"></label></div>
     <p class="fine" style="margin-top:0">Keys and chats stay on this device only and are never synced. Google Gemini, Groq and Mistral offer OpenAI-compatible URLs; a local Ollama works at http://localhost:11434/v1.</p>
+    ${briefSetHTML()}
     ${senseSetHTML()}
     <div class="btns" style="margin-top:8px"><button class="btn plain" data-aiclear>Clear chat history</button></div></div>`;
 }

@@ -47,12 +47,10 @@ let tileLayer = null;
 async function setMapStyle(st, quiet) {
   if (bigMap && (bigMap.offline || !!bigMap.native !== useNative(st))) { // switching between Google's native map and the web map: rebuild it in place
     store.set('mapStyle', st); await rebuildMap();
-    const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st !== mapStyles()[0]));
-    if (!quiet) toast(STYLE_NAME[st]); return;
+      if (!quiet) toast(STYLE_NAME[st]); return;
   }
   store.set('mapStyle', st); if (!bigMap) return;
   if (tileLayer) bigMap.removeLayer(tileLayer); tileLayer = wpTiles(st).addTo(bigMap); tileLayer.bringToBack();
-  const b = $('[data-mstyle]'); if (b) b.setAttribute('aria-pressed', String(st !== mapStyles()[0]));
   if (!quiet) toast(STYLE_NAME[st]);
 }
 const nextMapStyle = () => { const l = mapStyles(); return l[(l.indexOf(mapStyle()) + 1) % l.length]; };
@@ -92,15 +90,32 @@ function photonPlace(f) {
 
 // ---- view
 const FILTERS = [['all', 'All'], ['today', 'Today'], ['stay', 'Stays'], ['plan', 'Plans'], ['fav', 'Places']];
-const filterChips = () => FILTERS.map(([k, l]) => `<button class="mchip glass" data-mfilter="${k}" aria-pressed="${mFilter === k}">${k === 'fav' ? ico('star', 'xs') : ''}${l}${k === 'fav' ? ` <b>${favs().length}</b>` : ''}</button>`).join('');
+// The menu behind the filter button: what's on the map, then the map itself, then the panel (computers)
+const F_ICON = { all: 'layers', today: 'day', stay: 'bed', plan: 'ticket', fav: 'star' };
+function menuHTML() {
+  const n = k => { const was = mFilter; mFilter = k; const c = shown().length; mFilter = was; return c; }, st = mapStyles();
+  const row = (attr, icon, label, on, extra = '') => `<button class="mm" ${attr}${on == null ? '' : ` role="menuitemradio" aria-checked="${on}"`}>${ico(icon, 's')}<span>${label}</span>${extra}${on ? ico('check', 's') : ''}</button>`;
+  return `<h3>Show on the map</h3>${FILTERS.map(([k, l]) => row(`data-mfilter="${k}"`, F_ICON[k], l, mFilter === k, `<i>${n(k)}</i>`)).join('')}
+    <hr><h3>Map</h3>${row('data-mfit', 'expand', 'Fit the whole trip')}${st.length > 1 ? st.map(k => row(`data-mstyle="${k}"`, 'map', esc(STYLE_NAME[k]), mapStyle() === k)).join('') : ''}
+    <hr><h3>${desk() ? 'Panel' : 'Drawer'}</h3>${row('data-mhide', 'cards', panelHidden() ? `Open the ${desk() ? 'panel' : 'drawer'}` : `Close the ${desk() ? 'panel' : 'drawer'}`)}`;
+}
+const menuOpen = () => { const m = $('#mmenu'); try { return !!m && m.matches(':popover-open'); } catch { return false; } };
+function menuHide() { if (menuOpen()) $('#mmenu').hidePopover(); }
+document.addEventListener('toggle', e => { if (e.target.id === 'mmenu') mapTouchArea(); }, true);
+addEventListener('popstate', menuHide);
+// Filled and placed next to its button as it opens (a popover: a tap anywhere else closes it)
+document.addEventListener('beforetoggle', e => {
+  if (e.target.id !== 'mmenu' || e.newState !== 'open') return; const m = e.target, b = $('#mfb').getBoundingClientRect();
+  m.innerHTML = menuHTML(); m.style.right = innerWidth - b.left + 8 + 'px'; m.style.bottom = Math.max(12, innerHeight - b.bottom) + 'px'; m.style.maxHeight = b.bottom - 70 + 'px';
+}, true);
+const filterMark = () => { const b = $('#mfb'); if (b) b.classList.toggle('dot', mFilter !== 'all'); };
 const GL = '<i class="gl" aria-hidden="true"><canvas></canvas></i>'; // drifting colour behind the glass (glassTo)
 V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="application" aria-label="Trip map"></div>
   <div class="msearch">
-    <form id="msform" class="mbox glass" role="search" autocomplete="off">${GL}${ico('search', 's')}<input id="mq" type="search" placeholder="Search places" value="${esc(mq)}" enterkeyhint="search" aria-label="Search places" aria-controls="mres"><button type="button" class="ib" data-mclear aria-label="Clear search"${mq ? '' : ' hidden'}>${ico('x', 's')}</button></form>
-    <div class="mchips" role="group" aria-label="Show on the map">${filterChips()}</div>
+    <form id="msform" class="mbox glass lg" role="search" autocomplete="off">${GL}${ico('search', 's')}<input id="mq" type="search" placeholder="Search places" value="${esc(mq)}" enterkeyhint="search" aria-label="Search places" aria-controls="mres"><button type="button" class="ib" data-mclear aria-label="Clear search"${mq ? '' : ' hidden'}>${ico('x', 's')}</button></form>
     <div id="mres" class="mres glass" hidden></div>
   </div>
-  <div class="mside"><button class="ib glass" data-mfit aria-label="Show the whole trip">${ico('expand', 's')}</button><button class="ib glass" data-mlocate aria-label="Show my location">${ico('locate', 's')}</button><button class="ib glass" data-mhide aria-label="Hide the trip panel">${ico('chev', 's')}</button>${mapStyles().length > 1 ? `<button class="ib glass" data-mstyle aria-pressed="${mapStyle() !== 'std'}" aria-label="Change the map style">${ico('layers', 's')}</button>` : ''}</div>
+  <div class="mside"><button class="ib glass lg" data-mlocate aria-label="Show my location">${GL}${ico('locate')}</button><button class="ib glass lg${mFilter === 'all' ? '' : ' dot'}" id="mfb" popovertarget="mmenu" aria-label="Filters and map options" aria-haspopup="menu">${GL}${ico('sliders')}</button></div><div id="mmenu" class="glass" popover role="menu" aria-label="Filters and map options"></div>
   <section class="mpanel anim" id="mpanel" aria-label="Trip panel">${GL}<div class="mgrab" data-mgrab role="button" tabindex="0" aria-label="Open or close the drawer"></div><div class="mpbody" id="mpbody"></div></section>
 </div>`;
 
@@ -161,7 +176,6 @@ deskMQ.addEventListener('change', () => { if (bigMap) { setSnap(mSnap, false); a
 const panelHidden = () => desk() ? store.get('mSideHide', false) : mSnap === 'closed';
 function applySide() {
   const h = panelHidden(); document.documentElement.classList.toggle('mhide', h);
-  const b = $('[data-mhide]'); if (b) b.setAttribute('aria-label', h ? 'Show the trip panel' : 'Hide the trip panel');
   if (bigMap) setTimeout(() => bigMap && bigMap.invalidateSize(), 60);
 }
 function togglePanel(show = panelHidden()) {
@@ -188,7 +202,7 @@ function mapShow() { mapSnap = 'closed'; mSnapBack = null; if (view === 'map') s
 let snapM = null, phNow = 240; // phNow: how much of the panel shows, px
 function measure() {
   if (snapM) return snapM;
-  const nav = $('nav.bar'), sb = $('.msearch'), ch = sb && sb.querySelector('.mchips'), side = $('.mside');
+  const nav = $('nav.bar'), sb = $('.msearch'), ch = sb && sb.querySelector('.mbox'), side = $('.mside');
   const navH = nav ? nav.offsetHeight + (parseFloat(getComputedStyle(nav).bottom) || 0) : 90, sBottom = sb ? sb.offsetTop + (ch ? ch.offsetTop + ch.offsetHeight : sb.offsetHeight) : 180;
   const m = { H: innerHeight, navH, top: ($('#top')?.offsetHeight || 60) + 4, sBottom, sideH: side ? side.offsetHeight : 200 };
   return nav && nav.offsetHeight ? snapM = m : m;
@@ -207,7 +221,7 @@ function setSnap(s, anim = true) {
   phNow = h; panelChrome(h); mapTouchArea(h); glassTo();
   // --ph only where it's used: on the root it would restyle the whole page at every snap
   if (!document.documentElement.classList.contains('nmap')) for (const el of [$('#bigmap'), side]) if (el) el.style.setProperty('--ph', h + 'px');
-  const body = $('#mpbody'), pb = desk() ? '' : (navSpace() + 16 + F - h) + 'px'; if (body && body.style.paddingBottom !== pb) body.style.paddingBottom = pb;
+  const body = $('#mpbody'), pb = desk() ? '' : (navSpace() + 84 + F - h) + 'px'; if (body && body.style.paddingBottom !== pb) body.style.paddingBottom = pb;
   if (body && body.wpCheck) body.wpCheck();
   applySide();
 }
@@ -227,22 +241,23 @@ let nTouch = false;
 function mapTouchArea(h = snapPx(mSnap)) {
   if (!bigMap || !(bigMap instanceof NMap)) return;
   let r;
-  if ($('#photo').open) r = { left: 0, top: 0, right: 0, bottom: 0 }; // the open photo gets every finger, for pinching
+  if ($('#photo').open || menuOpen()) r = { left: 0, top: 0, right: 0, bottom: 0 }; // the open photo and menu get every finger: pinching, and a tap beside the menu closes it
   else if (desk()) { const p = $('#mpanel'); r = { left: p && !panelHidden() ? p.getBoundingClientRect().right : 0, top: 0, right: innerWidth, bottom: innerHeight }; }
   else {
     const sb = $('.msearch'), tb = $('#top'), off = document.documentElement.classList.contains('msearch-off');
-    const top = Math.max(tb ? tb.offsetTop + tb.offsetHeight : 0, !off && sb ? sb.offsetTop + sb.offsetHeight : 0), bottom = innerHeight - h;
+    const top = Math.max(tb ? tb.offsetTop + tb.offsetHeight : 0, !off && sb ? measure().sBottom : 0), bottom = innerHeight - h;
     r = bottom > top + 20 ? { left: 0, top, right: innerWidth, bottom } : { left: 0, top: 0, right: 0, bottom: 0 };
   }
   const pl = nPlug('CapacitorGoogleMaps'); if (!pl) return;
   pl.setTouchArea(r).then(() => { nTouch = true; }).catch(() => { nTouch = false; });
 }
 // As the panel grows, what floats over the map gets out of its way: the side buttons fade once they'd reach the search bar,
-// and the search bar and filter chips slide up out of sight once the panel would cover them
+// and the search bar slides up out of sight once the panel would cover them
+const SIDE_UP = 78; // the map buttons sit this far above the drawer, leaving room for the Travel Agent (views.css, .mside)
 function panelChrome(h) {
   const de = document.documentElement; if (desk()) { de.classList.remove('mside-off', 'msearch-off'); return; }
   const { H, sBottom, sideH } = measure(), top = H - h, put = (c, on) => { if (de.classList.contains(c) !== on) de.classList.toggle(c, on); };
-  put('mside-off', top - 30 - sideH < sBottom + 8); put('msearch-off', top < sBottom + 12);
+  put('mside-off', top - SIDE_UP - sideH < sBottom + 8); put('msearch-off', top < sBottom + 12);
 }
 // The panel drags from its handle, and from anywhere on its content like a bottom sheet: swiping up grows it until it's
 // full, swiping down at the top of the content shrinks it. Otherwise the content scrolls; sideways swipes go to chip rows.
@@ -435,7 +450,7 @@ function mShow() {
   }
   const body = mList.map((pl, i) => mRow(pl, i, o)).join('');
   box.innerHTML = head + (body ? `<div class="list">${body}</div>` : '') + foot;
-  box.hidden = !mOpen || !head;
+  box.hidden = !mOpen || !head; document.documentElement.classList.toggle('mfind', !box.hidden);
 }
 function mSearch(q) {
   mq = q; clearTimeout(mT); if (mAbort) mAbort.abort();
@@ -517,7 +532,7 @@ async function initBigMap() {
     try { await leaflet(); } catch { el.innerHTML = '<p class="sub" style="padding:140px 16px">The map couldn’t load.</p>'; return; }
     if (!el.isConnected || bigMap) return;
     bigMap = L.map(el, { zoomControl: false, minZoom: 3, worldCopyJump: true });
-    bigMap.attributionControl.setPrefix(false);
+    bigMap.attributionControl.setPrefix(false).setPosition('bottomleft'); // the buttons are on the right
     tileLayer = wpTiles().addTo(bigMap);
     el.classList.toggle('dk', isDark());
     routeLayer = L.layerGroup().addTo(bigMap); mLayer = L.layerGroup().addTo(bigMap); userLayer = L.layerGroup().addTo(bigMap);
@@ -528,7 +543,7 @@ async function initBigMap() {
   else if (sv) bigMap.setView(sv.c, sv.z);
   else if (!fitTrip(false)) { trip.tz === 'Asia/Tokyo' ? bigMap.setView([35.6812, 139.7671], 12) : bigMap.setView([25, 10], 2); if (trip.tz !== 'Asia/Tokyo') tripCenter().then(c => { if (c && bigMap && !mMoved) bigMap.setView(c, 12); }); }
   mFly = null;
-  bigMap.on('dragstart', () => { mMoved = true; });
+  bigMap.on('dragstart', () => { mMoved = true; menuHide(); });
   bigMap.on('zoomend', onZoom);
   bigMap.on('moveend', () => { if (bigMap && bigMap.native) glassCam({ ...bigMap.cam }); }); bigMap.on('cam', c => glassCam(c, true)); glassTo();
   bigMap.on('moveend', () => { if (!bigMap || !mMoved) return; const c = bigMap.getCenter(); store.set('map:' + trip.id, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: bigMap.getZoom() }); });
@@ -1054,7 +1069,7 @@ async function placeDriver() {
   driverSheet({ name: it ? it.name : pl.name, local: (it && it.local) || pl.local, addr: (it && (it.addr || it.place)) || pl.addr, addrLocal: (it && it.addrLocal) || pl.addrLocal, tel: it && it.tel, id: it && it.id });
 }
 function setFilter(k) {
-  mFilter = k; store.set('mFilter', k);
+  mFilter = k; store.set('mFilter', k); filterMark();
   document.querySelectorAll('[data-mfilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mfilter === k));
   mapRefresh();
   if (shown().length) { mMoved = true; fitTrip(); }
@@ -1063,7 +1078,7 @@ function setFilter(k) {
 function mapGo(id) {
   const x = items.find(i => i.id === id); if (!x || !hasLL(x)) return;
   closeSheet();
-  if (mFilter !== 'all' && !shown().includes(x)) { mFilter = 'all'; store.set('mFilter', 'all'); document.querySelectorAll('[data-mfilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mfilter === 'all')); }
+  if (mFilter !== 'all' && !shown().includes(x)) { mFilter = 'all'; store.set('mFilter', 'all'); filterMark(); document.querySelectorAll('[data-mfilter]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mfilter === 'all')); }
   if (bigMap) { selectPlace(placeOf(x), true, true); return; } // from a page it switches to the map itself, as one history entry
   mGo = id; location.hash = 'map';
 }
@@ -1106,14 +1121,14 @@ function glassDraw() {
   const key = [isDark(), trip.hue, innerWidth, innerHeight].join(), els = [...glassEls()]; if (glass.key === key && els.every(c => c.wpKey === key)) return; glass.key = key;
   for (const c of els) {
     const box = c.parentElement, W = Math.ceil((box.offsetWidth + GT + GS) / GR), H = Math.ceil((Math.max(box.offsetHeight, 60) + GT + GS) / GR), P = GT / GR;
-    c.width = W; c.height = H; c.style.width = W * GR + 'px'; c.style.height = H * GR + 'px'; c.wpKey = key;
+    c.width = W; c.height = H; c.style.width = W * GR + 'px'; c.style.height = H * GR + 'px'; c.wpKey = key; const at = box.getBoundingClientRect(), ox = Math.max(0, Math.round(at.left / GR % P)), oy = Math.max(0, Math.round(at.top / GR % P)); // each button shows its own part of one big pattern
     const cs = i => { box.style.color = `var(--g${i})`; return getComputedStyle(box).color; }, g = c.getContext('2d'); // light-dark() worked out by the browser
     const tile = document.createElement('canvas'); tile.width = tile.height = P; const q = tile.getContext('2d'); q.fillStyle = cs(0); q.fillRect(0, 0, P, P);
     [[.18, .2, .52, 1], [.72, .62, .55, 2], [.3, .82, .46, 3], [.86, .12, .44, 4]].forEach(([x, y, r, i]) => {
       const col = cs(i), clear = col.replace(/\s*(\/[^)]*)?\)$/, ' / 0)').replace(/^rgb\((\d+), (\d+), (\d+) \/ 0\)$/, 'rgba($1, $2, $3, 0)');
       for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) { const X = (x + dx) * P, Y = (y + dy) * P, G = q.createRadialGradient(X, Y, 0, X, Y, r * P); G.addColorStop(0, col); G.addColorStop(.5, col.replace(/\s*(\/[^)]*)?\)$/, ' / .5)').replace(/^rgb\((\d+), (\d+), (\d+) \/ \.5\)$/, 'rgba($1, $2, $3, .5)')); G.addColorStop(1, clear); q.fillStyle = G; q.fillRect(0, 0, P, P); }
     });
-    box.style.color = ''; g.fillStyle = g.createPattern(tile, 'repeat'); g.fillRect(0, 0, W, H);
+    box.style.color = ''; g.fillStyle = g.createPattern(tile, 'repeat'); g.translate(-ox, -oy); g.fillRect(0, 0, W + P, H + P);
     c.style.translate = `${glass.x}px ${glass.y}px`;
   }
 }

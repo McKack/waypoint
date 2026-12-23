@@ -50,8 +50,10 @@ const flKey = s => { const m = FLNO.exec(String(s).toUpperCase()); return m ? m[
 const inClaude = !!window.claude;
 const safeUrl = u => typeof u === 'string' && (u.startsWith('https://') || u.startsWith('/_blob/')) ? u : '';
 let snackT;
-function toast(msg, ms = 2600) { const s = $('#snack'), h = $('#photo').open ? $('#photo') : document.body; if (s.parentElement !== h) h.append(s); // an open photo covers the page
-  s.textContent = msg; s.classList.add('on'); clearTimeout(snackT); snackT = setTimeout(() => s.classList.remove('on'), ms); }
+function toast(msg, ms = 2600) { const s = $('#snack'), pop = on => { try { s[on ? 'showPopover' : 'hidePopover'](); } catch {} };
+  // It comes from the Travel Agent's corner; over an open sheet or photo it sits at the bottom. Shown again so it's above the newest dialog
+  clearTimeout(snackT); s.classList.remove('on'); pop(false); s.textContent = msg; s.classList.toggle('mid', !!document.querySelector('dialog[open]')); pop(true); void s.offsetWidth; s.classList.add('on');
+  snackT = setTimeout(() => { s.classList.remove('on'); snackT = setTimeout(() => pop(false), 250); }, ms); }
 // One promise per script, so callers that ask while it's still downloading wait for it; a failed load can be retried.
 const scripts = {};
 function loadScript(src) {
@@ -225,7 +227,7 @@ function overviewHTML(M) {
   const span = M.flights.length ? `${fmt(M.start, trip.homeTz, { day: 'numeric', month: 'short' })} – ${fmt(M.end, trip.homeTz, { day: 'numeric', month: 'short' })}` : '';
   return `<div class="tstat"><div class="row between" style="gap:10px"><b>${esc(head)}</b>${span ? `<span class="small muted">${esc(span)}</span>` : ''}</div><div class="small muted tline">${esc([names().join(' & '), home].filter(Boolean).join(' · '))}</div>${M.flights.length ? `<div class="prog"><i style="width:${Math.round(p * 100)}%"></i></div>` : ''}</div>
     ${startHTML}${tdWeather(M)}${tdNext(M)}
-    <div class="qrow"><button class="qb" data-add>${ico('camera', 's')}Add or scan</button><button class="qb" data-ai>${mascot()}Travel Agent</button>${hasFood() ? `<button class="qb" data-foodcard>${ico('food', 's')}Food card</button>` : ''}<button class="qb" data-go="local" data-ltab="help">${ico('sos', 's')}Help & SOS</button><button class="qb" data-go="local" data-ltab="speak">${ico('chat', 's')}Speak</button></div>
+    <div class="qrow"><button class="qb" data-add>${ico('camera', 's')}Add or scan</button>${hasFood() ? `<button class="qb" data-foodcard>${ico('food', 's')}Food card</button>` : ''}<button class="qb" data-go="local" data-ltab="help">${ico('sos', 's')}Help & SOS</button><button class="qb" data-go="local" data-ltab="speak">${ico('chat', 's')}Speak</button></div>
     ${travelerWarnings(M)}${td.html}${tdAhead(M, td.days)}${stayHTML}
     ${open.length ? `<h2>To-do</h2><div class="stack">${open.map(taskRow).join('')}</div>` : ''}
     ${tix.length ? `<h2>Tickets & codes</h2><div class="stack">${tix.map(x => actLine(x, !x.ms)).join('')}</div>` : ''}
@@ -1162,7 +1164,7 @@ function editing() { const a = document.activeElement; return a && /^(INPUT|TEXT
 function safeRender() { if (editing() || $('#sheet').open && $('#sheet form')) { dirty = true; return; } render(true); }
 // ============ SIDE-SCROLLING ROWS ============
 // Rows of tabs and chips that don't fit get arrow buttons; each tap brings the next hidden item fully into view.
-const HSCROLL = '.chips,.mchips,.qrow';
+const HSCROLL = '.chips,.qrow';
 // Measure all rows first, then change them all, so the browser works out the layout once instead of once per row
 function hsUpdate(...rows) {
   rows.map(sc => { const w = sc.parentElement; return w && w.classList.contains('hscroll') && [w, sc.scrollWidth - sc.clientWidth, Math.abs(sc.scrollLeft), sc.offsetLeft + 'px', sc.offsetWidth + 'px', sc.offsetTop + sc.offsetHeight / 2 + 'px']; })
@@ -1212,13 +1214,13 @@ function draw() {
     if (!$('#main .welcome')) $('#main').innerHTML = welcomeHTML(); dirty = false; return;
   }
   const M = model();
-  const head = () => { $('#tripchip').textContent = trip.name; headClock(); navCur(); };
+  const head = () => { headFlag(); headClock(); navCur(); };
   // Every page shows in the map's drawer: the map is made once and stays; only the drawer's content changes
   document.documentElement.classList.add('mapmode');
   const fresh = !$('#mpanel');
   if (fresh) { snapM = null; if (bigMap) { bigMap.remove(); bigMap = null; mLayer = userLayer = null; } $('#main').innerHTML = V.map(M); }
   document.querySelectorAll('nav.bar a').forEach(a => a.dataset.v === (view === 'narita' ? 'discover' : view) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'));
-  $('#ttl').textContent = TITLES[view];
+  $('#gear').toggleAttribute('aria-current', view === 'settings');
   head();
   $('#fab').hidden = view !== 'plan';
   if (fresh) initBigMap(); else { mapRefresh(); renderPanel(); glassDraw(); if (mOpen) mShow(); }
@@ -1293,13 +1295,13 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-pview],[data-pz],[data-pdl],[data-pshare],[data-cf],[data-cfpick],[data-wxplan],[data-pf],[data-gwide],[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
+const ACT = '[data-brx],[data-trips],[data-pview],[data-pz],[data-pdl],[data-pshare],[data-cf],[data-cfpick],[data-wxplan],[data-pf],[data-gwide],[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
   const d = t.dataset;
   if (d.hs != null) return hsStep(t);
-  if (d.mhide != null) return togglePanel();
+  if (d.mhide != null) { menuHide(); return togglePanel(); }
   if (d.wx != null) { if (popAnchor === t) return popClose(); wxRefresh(); return popOpen(t, wxPopHTML()); }
   if (d.gconnect != null) return gConnect();
   if (d.gsync != null) return gSync(true);
@@ -1317,6 +1319,8 @@ document.addEventListener('click', async e => {
   if (d.dadd != null) return dAddCity();
   if (d.pf) return pfDo(d.pf);
   if (d.cf) return cfSheet(d.cf);
+  if (d.brx != null) return;
+  if (d.trips != null) return openSheet('Your trips', tripsHTML().replace('<h2>Trips</h2>', ''));
   if (d.pview != null) return photoView(t.querySelector('img'));
   if (d.pz) return pv && pvStep(d.pz);
   if (d.pdl != null) return pv && pvDownload();
@@ -1395,8 +1399,8 @@ document.addEventListener('click', async e => {
   else if (entryAct(d)) {}
   else if (d.restore != null) confirmBox('Remove all entries and reset trip settings? Save a trip file first if you might want them back.', 'Clear', 'data-restoreok');
   else if (d.export != null) exportTrip();
-  else if (d.mfilter) setFilter(d.mfilter);
-  else if (d.mfit != null) { if (!fitTrip()) toast('Nothing in this trip is on the map yet'); else mMoved = true; }
+  else if (d.mfilter) { setFilter(d.mfilter); menuHide(); }
+  else if (d.mfit != null) { menuHide(); if (!fitTrip()) toast('Nothing in this trip is on the map yet'); else mMoved = true; }
   else if (d.pclose != null) closePlace();
   else if (d.pset != null) setLocation();
   else if (d.pmove != null) { const it = matchItem(mSel); if (it) { mFor = it.id; mSel = null; mapShow(); renderPanel(); mapRefresh(); toast('Search, or tap the map where it should be'); } }
@@ -1417,7 +1421,7 @@ document.addEventListener('click', async e => {
   else if (d.tripsheet) tripSheet(d.tripsheet);
   else if (d.opentrip) openTrip(d.opentrip);
   else if (d.plantrip != null) planTripSheet();
-  else if (d.mstyle != null) setMapStyle(nextMapStyle());
+  else if (d.mstyle != null) { setMapStyle(d.mstyle || nextMapStyle()); menuHide(); }
   else if (d.deltrip) confirmBox(`Remove “${(tripById(d.deltrip) || {}).name || 'this trip'}” from this device?`, 'Remove', `data-deltripok="${esc(d.deltrip)}"`);
   else if (d.deltripok) { tombAdd('trip:' + d.deltripok); const l = lib(); delete l[d.deltripok]; setLib(l); closeSheet(); render(true); toast('Trip removed'); }
   else if (d.importok != null) applyImport();
@@ -1437,6 +1441,8 @@ document.addEventListener('change', e => {
   if (t.matches('[data-receipt]')) { const f = t.files && t.files[0]; if (f) receiptPhoto(f); t.value = ''; }
   if (t.matches('[data-photo]')) { const f = t.files && t.files[0]; if (f) handlePhoto(f, t.dataset.target); t.value = ''; }
   if (t.dataset.maprest != null) return pfRest(t.checked);
+  if (t.dataset.heads != null) { store.set('heads', t.checked); if (!t.checked) brHide(true); return; }
+  if (t.dataset.headsai != null) return store.set('headsAI', t.checked);
   if (t.dataset.glassmove != null) return store.set('glassMove', t.checked);
   if (t.name === 'aiprov') { AI.prov = t.value; store.set('ai:prov', t.value); if (t.value === 'openrouter' && AI.or.key && !AI.or.models.length) orModels(); render(true); }
   if (t.matches('[data-ormodel]')) { AI.or.model = t.value; store.set('ai:or:model', t.value); }
@@ -1495,5 +1501,6 @@ if ('speechSynthesis' in window) speechSynthesis.getVoices();
 applyTheme();
 route();
 if (!document.hidden) cameBack();
+setTimeout(briefTick, 3500); setInterval(briefTick, 2e4); document.addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(briefTick, 3000); });
 fxRefresh(); document.addEventListener('visibilitychange', () => { if (!document.hidden) { fxRefresh(); wxRefresh(); widgetSync(); } });
 setInterval(() => { if (!document.hidden) { fxRefresh(); wxRefresh(); widgetSync(); } }, 10 * 6e4); // open all day: keep rate, weather and widget data current
