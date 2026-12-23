@@ -77,14 +77,14 @@ const gmDrop = (ownBase, id) => gApi(ownBase + '/' + encodeURIComponent(id), { m
 async function gOthers(out, ownId, interactive) {
   const own = 'calendar/v3/calendars/' + encodeURIComponent(ownId) + '/events', path = (c, e) => 'calendar/v3/calendars/' + encodeURIComponent(c) + '/events' + (e ? '/' + encodeURIComponent(e) : '');
   const all = Object.values(out).flatMap(b => b.items.map(x => ({ x, b })));
-  if (!gMergeOn()) { for (const { x } of all) if (x.gxe) gUnlink(x); return; } // switched off: back to our own copies
+  if (!gMergeOn()) { for (const { x } of all) if (x.gxe) gUnlink(x); store.set('conf', []); return; } // switched off: back to our own copies
   if (!gWide()) return;
   const rows = all.map(h => ({ ...h, e: gEvent(h.x) }));
   for (const { x, e } of rows) if (x.gxe && !e) gUnlink(x);
   const todo = rows.filter(r => r.e), fresh = todo.some(({ x, e }) => x.gxe ? x.gev || gHash(JSON.stringify([e.start, e.end])) !== x.gxh : !x.gev);
   if (!interactive && !fresh && Date.now() - (G.wideAt || 0) < 15 * 6e4) return;
   const cl = await gApi('calendar/v3/users/me/calendarList?maxResults=250'), cals = (cl && cl.items || []).filter(c => c.id !== ownId && !c.deleted && ['owner', 'writer'].includes(c.accessRole));
-  const recent = Date.now() - 60 * 864e5, used = new Set();
+  const recent = Date.now() - 60 * 864e5, used = new Set(), conf = [];
   for (const b of Object.values(out)) {
     const mine = todo.filter(r => r.b === b); if (!mine.length) continue;
     const ds = mine.flatMap(({ e }) => [e.start, e.end].map(t => Date.parse((t.date || t.dateTime).slice(0, 10)))), lo = Math.min(...ds), hi = Math.max(...ds);
@@ -105,6 +105,7 @@ async function gOthers(out, ownId, interactive) {
       if (!r || used.has(k)) { gUnlink(x); continue; } // gone from Google: look again below, else our own copy comes back
       used.add(k);
       const s = gmTimes(r.ev);
+      if (x.gxs && x.gxh && s !== x.gxs && gHash(JSON.stringify([e.start, e.end])) !== x.gxh && x.cat === 'plan' && cfOff(x, e, r.ev)) continue; // moved in both places: cfScan asks which is right
       if (s !== x.gxs && gHash(JSON.stringify([e.start, e.end])) === x.gxh && x.cat === 'plan') { // moved in Google, not here: take the new time
         if (r.ev.start.date) { x.date = r.ev.start.date; delete x.time; } else { const t = Date.parse(r.ev.start.dateTime), tz = itemTz(x); x.date = ymd(t, tz); x.time = hm(t, tz); }
         x.updated = Date.now(); x.gxs = s; const e2 = gEvent(x); if (e2) x.gxh = gHash(JSON.stringify([e2.start, e2.end])); x.gevu = new Date().toISOString(); continue;
@@ -116,14 +117,17 @@ async function gOthers(out, ownId, interactive) {
     for (const { x, e } of mine) if (!x.gxe) for (const r of evs) { const s = gmScore(x, e, r.ev, r.c.timeZone); if (s) pairs.push({ x, e, r, s, k: r.c.id + '|' + r.ev.id }); }
     pairs.sort((p, q) => q.s - p.s);
     for (const { x, e, r, k } of pairs) { if (x.gxe || used.has(k)) continue; used.add(k); await gmWrite(x, e, r, true, path); }
+    conf.push(...cfScan(mine, evs, used));
     for (const { x } of mine) if (x.gxe && x.gev) { await gmDrop(own, x.gev); x.gev = ''; delete x.gcalh; x.gevu = new Date().toISOString(); }
   }
-  G.wideAt = Date.now();
+  G.wideAt = Date.now(); store.set('conf', conf);
 }
-async function gmWrite(x, e, { ev, c }, first, path) {
+async function gmWrite(x, e, r, first, path) {
+  const { ev, c } = r;
   const w = gmPatch(x, e, ev, c, first); let now = ev;
   if (w.p && gmEdit(ev)) try { now = await gApi(path(c.id, ev.id) + '?sendUpdates=none', { method: 'PATCH', body: JSON.stringify(w.p) }); }
     catch (er) { if (![400, 403].includes(er.status) || er.busy) throw er; if (first) return; } // Google won't allow it: leave that event alone
+  r.ev = now; // cfScan compares with the event as it is now
   if (first || w.p) x.gevu = new Date().toISOString();
   Object.assign(x, { gxc: c.id, gxe: ev.id, gxh: w.h, gxd: w.d, gxs: gmTimes(now) });
 }

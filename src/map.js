@@ -92,7 +92,7 @@ function photonPlace(f) {
 // ---- view
 const FILTERS = [['all', 'All'], ['today', 'Today'], ['stay', 'Stays'], ['plan', 'Plans'], ['fav', 'Places']];
 const filterChips = () => FILTERS.map(([k, l]) => `<button class="mchip glass" data-mfilter="${k}" aria-pressed="${mFilter === k}">${k === 'fav' ? ico('star', 'xs') : ''}${l}${k === 'fav' ? ` <b>${favs().length}</b>` : ''}</button>`).join('');
-const GL = '<i class="gl" aria-hidden="true"><i></i></i>'; // drifting colour behind the glass (glassTo)
+const GL = '<i class="gl" aria-hidden="true"><canvas></canvas></i>'; // drifting colour behind the glass (glassTo)
 V.map = () => `<div class="mapv"><div id="bigmap" class="bigmap" role="application" aria-label="Trip map"></div>
   <div class="msearch">
     <form id="msform" class="mbox glass" role="search" autocomplete="off">${GL}${ico('search', 's')}<input id="mq" type="search" placeholder="Search places" value="${esc(mq)}" enterkeyhint="search" aria-label="Search places" aria-controls="mres"><button type="button" class="ib" data-mclear aria-label="Clear search"${mq ? '' : ' hidden'}>${ico('x', 's')}</button></form>
@@ -523,7 +523,7 @@ async function initBigMap() {
   mFly = null;
   bigMap.on('dragstart', () => { mMoved = true; });
   bigMap.on('zoomend', onZoom);
-  bigMap.on('moveend', glassTo);
+  bigMap.on('moveend', () => { if (bigMap && bigMap.native) glassCam({ ...bigMap.cam }); }); bigMap.on('cam', c => glassCam(c, true)); glassTo();
   bigMap.on('moveend', () => { if (!bigMap || !mMoved) return; const c = bigMap.getCenter(); store.set('map:' + trip.id, { c: [+c.lat.toFixed(5), +c.lng.toFixed(5)], z: bigMap.getZoom() }); });
   bigMap.on('click', e => { if (mOpen) { mOpen = false; mShow(); $('#mq')?.blur(); return; } if (mFor) dropPin(e.latlng); else tapPick(e.latlng, e.poi); });
   bigMap.on('contextmenu', e => dropPin(e.latlng));
@@ -648,8 +648,10 @@ function selectPlace(pl, fly = true) {
     pl.done = true; if (mSel === pl) { const box = $('#pl-addr'); if (box) box.innerHTML = addrBlock(pl); }
   })();
   mapRefresh(); renderPanel();
-  if (pl.img === undefined) placeImage(pl).then(im => { pl.img = im; if (mSel === pl) { const b = $('#pl-img'); if (b) b.innerHTML = imgBlock(pl); } });
+  if (pl.img === undefined) placeImage(pl).then(im => { pl.img = im; if (mSel === pl) { const b = $('#pl-img'); if (b) b.innerHTML = imgBlock(pl); plArt(pl); } });
 }
+// No photo of the place: its name sits on a gradient made from it instead
+function plArt(pl) { const h = $('.pchead'); if (h) h.classList.toggle('art', !pl.img); }
 function closePlace(fromBack) { if (!fromBack) placeState(false); routeClear(); mSel = null; if (mSnapBack) { setSnap(mSnapBack); mSnapBack = null; } mapRefresh(); renderPanel(); }
 async function placeDetails(pl) {
   const lang = String(trip.lang || 'en').split('-')[0];
@@ -734,7 +736,7 @@ async function sharedPlace(text) {
 // the place's own OSM tags (image, wikipedia, wikidata) first, else a Wikipedia article within 150 m whose title matches its name.
 // Kept in store pimg (by OSM id or spot and name), misses too, for 30 days.
 const WAPI = (host, q) => fetch(`https://${host}/w/api.php?${new URLSearchParams({ format: 'json', formatversion: 2, origin: '*', ...q })}`).then(r => r.ok ? r.json() : null);
-const fileUrl = f => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(f.replace(/^(File|Image):/i, ''))}?width=800`;
+const fileUrl = f => `https://commons.wikimedia.org/wiki/Special:FilePath/${encodeURIComponent(f.replace(/^(File|Image):/i, ''))}?width=960`;
 const filePage = f => `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(f.replace(/^(File|Image):/i, '').replace(/ /g, '_'))}`;
 const nameKey = s => String(s || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^\p{L}\p{N}]+/gu, '');
 async function wikiThumb(lang, title) {
@@ -773,7 +775,7 @@ async function placeImage(pl) {
   store.set('pimg', cache);
   return im;
 }
-const imgBlock = pl => pl.img && pl.img.u ? `<figure class="pimg"><img src="${esc(pl.img.u)}" alt="${esc(pl.name)}" loading="lazy" onerror="this.closest('figure').remove()"><figcaption><a href="${esc(pl.img.page)}" target="_blank" rel="noopener">Photo: ${esc(pl.img.by)}</a></figcaption></figure>` : '';
+const imgBlock = pl => pl.img && pl.img.u ? `<figure class="pimg"><img src="${esc(pl.img.u)}" alt="${esc(pl.name)}" loading="lazy" onerror="document.querySelector('.pchead')?.classList.add('art');this.closest('figure').remove()"><figcaption><a href="${esc(pl.img.page)}" target="_blank" rel="noopener">Photo: ${esc(pl.img.by)}</a></figcaption></figure>` : '';
 const addrBlock = pl => `${pl.local ? `<div lang="${esc(trip.lang)}" style="font-size:19px;font-weight:650">${esc(pl.local)}</div>` : ''}
     ${pl.addr ? `<div>${esc(pl.addr)}</div>` : ''}${pl.addrLocal ? `<div lang="${esc(trip.lang)}" class="small muted">${esc(pl.addrLocal)}</div>` : ''}
     ${pl.details && !pl.done ? '<div class="row small muted" style="gap:8px"><div class="spin"></div>Getting the address…</div>' : ''}`;
@@ -782,7 +784,7 @@ const gmapsUrl = pl => pl.gpid ? `https://www.google.com/maps/search/?api=1&quer
 function placeCardHTML(pl) {
   const o = origin(), d = o ? distM(o, pl) : null, it = matchItem(pl), fav = isSaved(it), forIt = mFor && items.find(i => i.id === mFor);
   const when = it && it.cat === 'plan' && it.date ? labelYmd(it.date) + (it.time ? ', ' + it.time : '') : it && it.cat === 'stay' ? (n => Number.isFinite(n.i) ? `${dayLabel(n.i, itemTz(it))} → ${dayLabel(n.o, itemTz(it))}` : '')(norm(it)) : '';
-  return `<div class="pchead"><h2>${esc(it ? it.name : pl.name)}</h2><button class="ib" data-pclose aria-label="Close">${ico('x', 's')}</button></div>
+  return `<div class="pchead${pl.img === null ? ' art' : ''}" style="${artStyle(it ? it.name : pl.name)}"><h2>${esc(it ? it.name : pl.name)}</h2><button class="ib" data-pclose aria-label="Close">${ico('x', 's')}</button></div>
   <div class="stack">
     <div class="row wrap" style="gap:6px">${it ? `<span class="chip pri">${ico(CATS[it.cat].icon, 'xs')}${esc(cap(CATS[it.cat].one))}</span>` : pl.sub ? `<span class="chip">${esc(pl.sub)}</span>` : ''}${when ? `<span class="chip">${esc(when)}</span>` : ''}${(h => h ? `<span class="chip ${h.open ? 'ok' : ''}">${esc(hoursTxt(h))}</span>` : '')(pl.tags && hoursNow(pl.tags.opening_hours, trip.tz))}${d != null && d > 5 ? `<span class="chip">${kmTxt(d)} ${o.you ? 'from you' : 'from the map centre'}</span>` : ''}</div>
     ${forIt && (!it || it.id !== forIt.id) ? `<button class="btn fill" data-pset>${ico('pin', 's')}Use as the spot for “${esc(forIt.name)}”</button>` : ''}
@@ -932,7 +934,7 @@ async function tlegGet(l) {
 }
 function tlegFill() {
   const all = store.get('tleg') || {}, now = Date.now();
-  if (view !== 'plan') return;
+  if (view !== 'plan' && view !== 'map') return;
   for (const k of Object.keys(all)) if (now - all[k].t > 7 * 864e5) delete all[k];
   document.querySelectorAll('a.tleg[data-tleg]').forEach(el => { const k = el.dataset.tleg; if (!all[k] && !TLEG.q.includes(k)) TLEG.q.push(k); });
   if (TLEG.busy || !TLEG.q.length || navigator.onLine === false) return;
@@ -1056,18 +1058,51 @@ async function mShot(on) {
     el.classList.add('on'); if (store.get('mshotErr', '')) store.set('mshotErr', '');
   } catch (e) { fail(String(e && (e.message || e.code) || e).slice(0, 120)); }
 }
-// Glass look for the drawer, search bar and nav over the app's map (which the page can't blur live): soft colour spots (.gl in
-// views.css), painted once as a layer larger than the glass. Moving it is a transform the GPU does alone: one new position when
-// something has come to rest (drawer height, page, map), and a CSS transition fills in between. Nothing runs per frame, and
-// scrolling inside a page doesn't touch it. x and y stay within the layer's spare edge (80 and 96 px).
-let glassAt = '';
+// Glass look for the drawer, search bar and nav over the app's map (which the page can't blur live): soft colour spots on a tiny
+// picture (.gl>canvas, drawn once per theme) that the graphics chip stretches and slides. The pattern repeats every GT px, so it can
+// follow the map for ever: while the map is dragged the app sends its position about ten times a second (`wpCam`, patch-maps.js) and
+// an animation run by the compositor fills in between. Nothing runs per frame, and scrolling inside a page doesn't touch it.
+const GT = 320, GS = 160, GR = 8; // pattern, longest single move, screen px per picture px
+const glass = { x: 0, y: 0, fx: 0, fy: 0, t0: 0, dur: 0, ph: null, tab: null, cam: null, key: '' };
+const glassEls = () => document.querySelectorAll('.gl>canvas');
+function glassDraw() {
+  const nm = document.documentElement.classList.contains('nmap'); if (!nm) return;
+  const key = [isDark(), trip.hue, innerWidth, innerHeight].join(), els = [...glassEls()]; if (glass.key === key && els.every(c => c.wpKey === key)) return; glass.key = key;
+  for (const c of els) {
+    const box = c.parentElement, W = Math.ceil((box.offsetWidth + GT + GS) / GR), H = Math.ceil((Math.max(box.offsetHeight, 60) + GT + GS) / GR), P = GT / GR;
+    c.width = W; c.height = H; c.style.width = W * GR + 'px'; c.style.height = H * GR + 'px'; c.wpKey = key;
+    const cs = i => { box.style.color = `var(--g${i})`; return getComputedStyle(box).color; }, g = c.getContext('2d'); // light-dark() worked out by the browser
+    const tile = document.createElement('canvas'); tile.width = tile.height = P; const q = tile.getContext('2d'); q.fillStyle = cs(0); q.fillRect(0, 0, P, P);
+    [[.18, .2, .52, 1], [.72, .62, .55, 2], [.3, .82, .46, 3], [.86, .12, .44, 4]].forEach(([x, y, r, i]) => {
+      const col = cs(i), clear = col.replace(/\s*(\/[^)]*)?\)$/, ' / 0)').replace(/^rgb\((\d+), (\d+), (\d+) \/ 0\)$/, 'rgba($1, $2, $3, 0)');
+      for (const dx of [-1, 0, 1]) for (const dy of [-1, 0, 1]) { const X = (x + dx) * P, Y = (y + dy) * P, G = q.createRadialGradient(X, Y, 0, X, Y, r * P); G.addColorStop(0, col); G.addColorStop(.5, col.replace(/\s*(\/[^)]*)?\)$/, ' / .5)').replace(/^rgb\((\d+), (\d+), (\d+) \/ \.5\)$/, 'rgba($1, $2, $3, .5)')); G.addColorStop(1, clear); q.fillStyle = G; q.fillRect(0, 0, P, P); }
+    });
+    box.style.color = ''; g.fillStyle = g.createPattern(tile, 'repeat'); g.fillRect(0, 0, W, H);
+    c.style.translate = `${glass.x}px ${glass.y}px`;
+  }
+}
+// Slide the pattern by dx, dy over `ms`, from wherever it is right now
+function glassMove(dx, dy, ms, ease) {
+  const k = glass.dur ? Math.min(1, (performance.now() - glass.t0) / glass.dur) : 1, e = glass.ease ? 1 - (1 - k) ** 3 : k, lim = v => Math.max(-GS, Math.min(GS, v));
+  const axis = (from, to, d) => { const now = from + (to - from) * e, end = now + lim(to + d - now), lo = Math.min(now, end), w = Math.floor((lo + GT + GS) / GT) * GT; return [now - w, end - w]; }; // whole patterns off: looks the same
+  const [ax, bx] = axis(glass.fx, glass.x, dx), [ay, by] = axis(glass.fy, glass.y, dy);
+  Object.assign(glass, { fx: ax, fy: ay, x: bx, y: by, t0: performance.now(), dur: ms, ease });
+  for (const c of glassEls()) { const old = c.wpAn; c.style.translate = `${bx}px ${by}px`; c.wpAn = c.animate([{ translate: `${ax}px ${ay}px` }, { translate: `${bx}px ${by}px` }], { duration: ms, easing: ease ? 'cubic-bezier(.33,1,.68,1)' : 'linear' }); if (old) old.cancel(); }
+}
+const glassOn = () => document.documentElement.classList.contains('nmap') && !matchMedia('(prefers-reduced-motion:reduce)').matches;
+// The map moved: slide by as many pixels as it did
+function glassCam(c, live) {
+  if (!glassOn() || !store.peek('glassMove', true)) return void (glass.cam = null);
+  const was = glass.cam; glass.cam = c; if (!was) return;
+  const px = 256 * 2 ** c.zoom, X = p => (p.lng + 180) / 360 * px, Y = p => { const s = Math.sin(p.lat * Math.PI / 180); return (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * px; };
+  const dx = X(was) - X(c), dy = Y(was) - Y(c); if (Math.abs(dx) + Math.abs(dy) < .5) return;
+  glassMove(dx, dy, live ? 130 : 260, !live);
+}
+// The drawer came to rest or the page changed: a short drift, as if the glass had moved over what's behind it
 function glassTo() {
-  if (!document.documentElement.classList.contains('nmap')) return;
-  const tab = Math.max(0, [...document.querySelectorAll('nav.bar a')].findIndex(a => a.dataset.v === view));
-  let x = (tab - 3) * 12, y = (phNow / innerHeight - .5) * 110;
-  if (bigMap && bigMap.native) { const c = bigMap.getCenter(), px = 256 * 2 ** bigMap.getZoom() / 360; x -= 26 * Math.sin(c.lng * px / 260); y += 26 * Math.sin(c.lat * px / 260); }
-  const at = `${x.toFixed(0)}px ${y.toFixed(0)}px`; if (at === glassAt) return; glassAt = at;
-  document.querySelectorAll('.gl>i').forEach(el => { el.style.translate = at; });
+  if (!document.documentElement.classList.contains('nmap')) return; glassDraw();
+  const tab = Math.max(0, [...document.querySelectorAll('nav.bar a')].findIndex(a => a.dataset.v === view)), ph = phNow, dx = glass.tab == null ? 0 : (glass.tab - tab) * 14, dy = glass.ph == null ? 0 : (ph - glass.ph) * .3;
+  glass.tab = tab; glass.ph = ph; if ((dx || dy) && glassOn()) glassMove(dx, dy, 700, true);
 }
 const anyDlg = () => ['sheet', 'ai'].some(id => $('#' + id)?.open);
 (() => {

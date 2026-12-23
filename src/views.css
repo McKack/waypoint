@@ -195,15 +195,14 @@ dialog.ai[open]{display:flex;flex-direction:column;height:92dvh;overflow:hidden;
 html.nmap,html.nmap body,html.nmap .bigmap{background:transparent!important}
 /* The page can't blur Google's native map underneath it, so the floating controls are solid in the app */
 html.nmap .glass,html.nmap .top.on{background:light-dark(oklch(.985 .006 var(--h)),oklch(.24 .022 var(--h)));-webkit-backdrop-filter:none;backdrop-filter:none}
-/* Glass look over the app's map: colour spots in a layer of its own behind the drawer, search bar and nav (.gl), painted once and
-   only moved (glassTo in map.js). The other small buttons and chips have still spots. The tile repeats, so it has no seams */
+/* Glass look over the app's map: colour spots in a layer of its own behind the drawer, search bar and nav (.gl), drawn once and
+   only moved (glassMove in map.js). The other small buttons and chips have still spots. The tile repeats, so it has no seams */
 .gl{display:none}
-html.nmap{--g1:light-dark(oklch(.89 .06 235),oklch(.36 .065 250));--g2:light-dark(oklch(.92 .06 155),oklch(.33 .045 165));--g3:light-dark(oklch(.9 .07 var(--h)),oklch(.36 .08 var(--h)));--g4:light-dark(oklch(.94 .06 85),oklch(.33 .05 60))}
+html.nmap{--g0:light-dark(oklch(.975 .012 var(--h)),oklch(.25 .025 var(--h)));--g1:light-dark(oklch(.89 .06 235),oklch(.36 .065 250));--g2:light-dark(oklch(.92 .06 155),oklch(.33 .045 165));--g3:light-dark(oklch(.9 .07 var(--h)),oklch(.36 .08 var(--h)));--g4:light-dark(oklch(.94 .06 85),oklch(.33 .05 60))}
 html.nmap .gl{display:block;position:absolute;inset:0;z-index:-1;overflow:hidden;border-radius:inherit;pointer-events:none}
-html.nmap .gl>i{position:absolute;inset:-96px -80px;will-change:translate;transition:translate .7s cubic-bezier(.2,.7,.2,1)}
-html.nmap :is(.gl>i,.top.on),html.nmap .glass:not([aria-pressed=true],.bar,.mbox){background:radial-gradient(closest-side,var(--g1),transparent) var(--gx,0) var(--gy,0)/520px 460px,radial-gradient(closest-side,var(--g2),transparent) calc(var(--gx,0px) + 250px) calc(var(--gy,0px) + 190px)/480px 520px,radial-gradient(closest-side,var(--g3),transparent) calc(var(--gx,0px) + 110px) calc(var(--gy,0px) + 330px)/600px 560px,radial-gradient(closest-side,var(--g4),transparent) calc(var(--gx,0px) + 380px) calc(var(--gy,0px) + 60px)/560px 620px,light-dark(oklch(.975 .012 var(--h)),oklch(.25 .025 var(--h)))}
+html.nmap .gl>canvas{position:absolute;left:0;top:0;will-change:translate}
+html.nmap .top.on,html.nmap .glass:not([aria-pressed=true],.bar,.mbox){background:radial-gradient(closest-side,var(--g1),transparent) var(--gx,0) var(--gy,0)/520px 460px,radial-gradient(closest-side,var(--g2),transparent) calc(var(--gx,0px) + 250px) calc(var(--gy,0px) + 190px)/480px 520px,radial-gradient(closest-side,var(--g3),transparent) calc(var(--gx,0px) + 110px) calc(var(--gy,0px) + 330px)/600px 560px,radial-gradient(closest-side,var(--g4),transparent) calc(var(--gx,0px) + 380px) calc(var(--gy,0px) + 60px)/560px 620px,var(--g0)}
 html.nmap .mbox{position:relative;z-index:0}
-html.nmap .mbox .gl>i{--gx:-140px;--gy:-120px}html.nmap .bar .gl>i{--gx:60px;--gy:-60px}
 html.nmap .mchip:nth-child(2n){--gx:-190px;--gy:-90px}html.nmap .mchip:nth-child(3n){--gx:-330px;--gy:-210px}html.nmap .mside .ib{--gx:-230px;--gy:-200px}html.nmap .mside .ib:nth-child(2n){--gx:-400px;--gy:-330px}
 html.nmap #mpanel{--g1:light-dark(oklch(.93 .04 235),oklch(.27 .045 250));--g2:light-dark(oklch(.945 .04 155),oklch(.26 .035 165));--g3:light-dark(oklch(.935 .04 var(--h)),oklch(.27 .05 var(--h)));--g4:light-dark(oklch(.96 .03 85),oklch(.25 .03 60))}
 /* The page under an open sheet is covered by the blurred map picture already: no second, live blur on top */
@@ -282,6 +281,7 @@ html.msearch-off .msearch{translate:0 calc(-100% - 80px);opacity:0;pointer-event
 .pimg{margin:0;position:relative;border-radius:var(--r2,16px);overflow:hidden;background:var(--sc,#0001)}.pimg img{display:block;width:100%;height:180px;object-fit:cover}.pimg figcaption{position:absolute;right:6px;bottom:6px;font-size:11px;padding:2px 8px;border-radius:99px;background:#0008}.pimg figcaption a{color:#fff;text-decoration:none}
 .pchead{display:flex;align-items:center;gap:8px;margin:0 0 10px}
 .pchead h2{flex:1;margin:0 4px;font-size:21px}
+.pchead:not(.art){background:none}.pchead.art{align-items:flex-end;min-height:128px;padding:14px 14px 14px 16px;border-radius:var(--r2,16px)}.pchead.art h2{font-size:23px;margin:0;color:inherit;text-wrap:balance}.pchead.art .ib{align-self:flex-start;background:light-dark(#fff8,#0004);color:inherit}
 .linkbtn{border:0;background:none;padding:0;font:inherit;color:var(--pri);font-weight:650;text-decoration:underline;cursor:pointer}
 .mfor{align-items:center}
 .mpinw{overflow:visible}
@@ -363,7 +363,11 @@ html.mhide .mside [data-mhide] .ic{rotate:-90deg}
 .dlist{display:grid;gap:10px}
 @media (min-width:600px){.dlist{grid-template-columns:1fr 1fr}}
 .dcard{display:flex;flex-direction:column;text-align:start;padding:0;border:0;border-radius:16px;background:var(--sf);color:inherit;overflow:hidden;font:inherit;cursor:pointer}
-.dcard img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block;background:var(--sf2)}
+.art{--ac:light-dark(oklch(.88 .06 var(--a)),oklch(.33 .06 var(--a)));color:light-dark(oklch(.27 .06 var(--a)),oklch(.97 .015 var(--a)));background:radial-gradient(75% 95% at var(--p),light-dark(oklch(.83 .1 var(--a)),oklch(.43 .1 var(--a))),transparent),radial-gradient(70% 90% at var(--q),light-dark(oklch(.86 .09 var(--b)),oklch(.4 .09 var(--b))),transparent),radial-gradient(60% 80% at var(--r),light-dark(oklch(.88 .085 var(--c)),oklch(.38 .085 var(--c))),transparent),radial-gradient(65% 75% at var(--s),light-dark(oklch(.87 .08 var(--d)),oklch(.36 .08 var(--d))),transparent),var(--ac)}
+.dcard .art{position:relative;display:flex;align-items:flex-end;width:100%;aspect-ratio:16/9;padding:14px 16px;overflow:hidden}
+.dcard .art b{font-size:21px;line-height:1.2;font-weight:700;letter-spacing:-.01em;text-wrap:balance;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.dcard:not(.na) .art b{visibility:hidden}.dcard.na .dnm{display:none}
+.dcard .art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;transition:opacity .35s}.dcard .art img.on{opacity:1}
 .dcard .dtx{display:flex;flex-direction:column;gap:3px;padding:12px 14px 14px}
 .dcard .dtxt{font-size:14px;color:var(--ink2);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .dsearch{display:flex;align-items:center;gap:8px;margin:8px 0 12px;padding:0 12px;border-radius:999px;background:var(--sf)}
@@ -444,3 +448,14 @@ html:not(.nmap) #mshot{display:none}
 /* Cards below the screen aren't laid out or painted until they come near it (long pages open and redraw faster) */
 .mpbody .stack>.card,.mpbody .list>.card,.mpbody .set>*{content-visibility:auto;contain-intrinsic-size:auto 96px;overflow-clip-margin:14px}
 .mpbody .set>*{contain-intrinsic-size:auto 160px}
+
+/* Today: the day at a glance, warnings above entries */
+.warnbox{align-items:center}.warnbox .ic{align-self:flex-start;margin-top:1px}.warnbox>span{flex:1}.warnbox .btn.plain{color:inherit;min-height:36px;margin:-4px -6px -4px 0;text-decoration:underline;text-underline-offset:3px}
+button.warnbox{width:100%;border:0;text-align:start;font:inherit;font-size:14px;cursor:pointer}
+.stack>.warnbox+:is(.card,.li,.warnbox){margin-top:6px}
+.tds>*+*{margin-top:8px}.tds .tleg{margin-block:2px}.tdr{background:var(--sf)}.tdr b{display:block;color:var(--ink)}.tdr>span>span{display:block;font-size:14px;color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tdr.past{opacity:.55}
+.wxt{display:inline-flex;align-items:center;gap:4px;font-weight:650;font-size:14px}.wxt .ic{color:var(--pri)}
+.tdw{margin-top:10px;padding-block:14px}.tdn{display:flex;align-items:center;gap:12px}.tdn>.ic{width:34px;height:34px;color:var(--pri)}.tdn>b{font-size:30px;line-height:1;font-weight:700}.tdn>span{flex:1}.tdn>span>*{display:block}
+.wxr{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 2px;border-top:1px solid var(--line)}.wxr .ic{color:var(--pri)}.wxr span>span{display:block;font-size:14px;color:var(--ink2)}.wxr .wxc{text-align:end;white-space:nowrap}
+.tdx{margin-top:10px;padding-block:12px}.tdx .next{margin:0;padding:0}.tdx .btns{margin-top:10px}.tdc{margin:12px 4px -6px}
+.cfo b{display:block}.cfo>span>span{display:block;font-size:14px;color:var(--ink2)}

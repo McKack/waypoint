@@ -204,19 +204,10 @@ const hasFood = () => people.some(p => (p.diet && p.diet.length) || (p.allergy &
 function overviewHTML(M) {
   const { now } = M, tz = trip.tz, today = ymd(now, tz);
   const sY = ymd(M.start, trip.homeTz), eY = ymd(M.end, trip.homeTz), total = ddiff(sY, eY) + 1, n = ddiff(sY, today) + 1;
-  const head = !M.flights.length ? 'No flights added yet' : now < M.start ? `Starts ${inDays(sY, trip.homeTz)}` : now > M.end ? 'Trip complete' : `Day ${n} of ${total}`;
+  const head = !M.flights.length ? labelYmd(today) : now < M.start ? `Starts ${inDays(sY, trip.homeTz)}` : now > M.end ? 'Trip complete' : `Day ${n} of ${total}`;
   const p = Math.min(1, Math.max(0, (now - M.start) / ((M.end - M.start) || 1)));
   const diff = tzOff(trip.homeTz, now) - tzOff(tz, now);
-  const next = M.items.find(x => isUpcoming(x, now, today));
-  const stay = M.stays.find(s => s.i <= now && now < s.o) || M.stays.find(s => s.i > now);
-  let nextHTML = '';
-  if (next) {
-    const t = itemTitle(next);
-    const ic = next.k === 'fl' ? 'plane' : next.k === 'act' ? 'ticket' : next.k === 'cal' ? 'cal' : 'bed';
-    const ttz = next.k === 'fl' ? next.f.F.tz : tz;
-    const when = next.allDay ? `${labelYmd(next.day)} · ${inDays(next.day, tz)}` : `${dayLabel(next.ms, ttz)}, ${hm(next.ms, ttz)} · ${until(next.ms)}`;
-    nextHTML = `<article class="card next tap" ${next.id ? (items.find(i => i.id === next.id && hasLL(i)) ? `data-mapgo="${esc(next.id)}"` : `data-open="${esc(next.id)}"`) : 'data-go="plan"'} tabindex="0"><div class="tone t">${ico(ic)}</div><div><span class="small muted">Up next · ${esc(when)}</span><b>${esc(t)}</b></div></article>`;
-  }
+  const stay = M.stays.find(s => s.i <= now && now < s.o) || M.stays.find(s => s.i > now), td = tdDays(M); setTimeout(tlegFill, 50);
   const isNow = stay && stay.i <= now;
   const stayHTML = stay ? `<h2>${isNow ? 'Where you’re staying now' : 'Next stay'}</h2><article class="card"><div class="row"><div class="tone">${ico('bed')}</div><div class="tap" data-open="${esc(stay.id)}" tabindex="0" style="flex:1"><b style="font-size:17px">${esc(stay.name)}</b><div class="small muted">${isNow ? (stay.datesOnly ? 'Until ' : 'Check-out ') + esc(dayLabel(stay.o, itemTz(stay))) + (stay.datesOnly ? '' : ', ' + hm(stay.o, itemTz(stay))) : 'Check-in ' + esc(dayLabel(stay.i, itemTz(stay)))}</div></div></div>
     ${stay.addr ? `<p class="small" style="margin:12px 2px 0">${esc(stay.addr)}${stay.near ? `<br><span class="muted">${esc(stay.near)}</span>` : ''}${stay.tel ? `<br>${esc(stay.tel)}` : ''}</p>` : ''}
@@ -232,12 +223,12 @@ function overviewHTML(M) {
   const home = trip.homeCity ? `${trip.homeCity} ${hm(now, trip.homeTz)}${diff ? ` ${diff > 0 ? '+' : '−'}${Math.abs(diff)} h` : ''}` : '';
   const span = M.flights.length ? `${fmt(M.start, trip.homeTz, { day: 'numeric', month: 'short' })} – ${fmt(M.end, trip.homeTz, { day: 'numeric', month: 'short' })}` : '';
   return `<div class="tstat"><div class="row between" style="gap:10px"><b>${esc(head)}</b>${span ? `<span class="small muted">${esc(span)}</span>` : ''}</div><div class="small muted tline">${esc([names().join(' & '), home].filter(Boolean).join(' · '))}</div>${M.flights.length ? `<div class="prog"><i style="width:${Math.round(p * 100)}%"></i></div>` : ''}</div>
-    ${startHTML}${nextHTML}
+    ${startHTML}${tdWeather(M)}${tdNext(M)}
     <div class="qrow"><button class="qb" data-add>${ico('camera', 's')}Add or scan</button><button class="qb" data-ai>${mascot()}Travel Agent</button>${hasFood() ? `<button class="qb" data-foodcard>${ico('food', 's')}Food card</button>` : ''}<button class="qb" data-go="local" data-ltab="help">${ico('sos', 's')}Help & SOS</button><button class="qb" data-go="local" data-ltab="speak">${ico('chat', 's')}Speak</button></div>
-    ${travelerWarnings(M)}${stayHTML}${favHTML}
+    ${travelerWarnings(M)}${td.html}${tdAhead(M, td.days)}${stayHTML}
     ${open.length ? `<h2>To-do</h2><div class="stack">${open.map(taskRow).join('')}</div>` : ''}
     ${tix.length ? `<h2>Tickets & codes</h2><div class="stack">${tix.map(x => actLine(x, !x.ms)).join('')}</div>` : ''}
-    ${lostHTML}`;
+    ${favHTML}${lostHTML}`;
 }
 V.plan = M => {
   const { now } = M, today = ymd(now, trip.tz);
@@ -252,7 +243,7 @@ V.plan = M => {
   const warn = M.conflicts.map(({ f, e }) => `<div class="warnbox">${ico('alert', 's')}<span>A calendar event for <b>${esc(f.no)}</b> says ${esc(dayLabel(e.start, f.F.tz))} ${hm(e.start, f.F.tz)} ${esc(f.F.city)} time. Your booking says ${hm(f.d, f.F.tz)}.</span></div>`).join('');
   return head + `<div style="margin-top:10px">${syncLine()}</div>${warn}
     <div class="seg" role="group" aria-label="Show" style="margin-top:12px"><button data-filter="up" aria-pressed="${planFilter === 'up'}">Upcoming</button><button data-filter="all" aria-pressed="${planFilter === 'all'}">Whole trip</button></div>
-    ${groups.map(g => { const tl = new Map(tlegPairs(g).map(l => [l.after, l])); return `<div class="dayh"><b>${esc(labelYmd(g.day))}</b>${g.day === today ? '<span class="chip pri">Today</span>' : ''}</div><div class="stack">${g.items.map(x => { const l = tl.get(x.id + x.k); return (l ? tlegHTML(l) : '') + itemHTML(x, now); }).join('')}</div>`; }).join('') || '<p class="sub" style="margin-top:20px">Nothing left on the plan.</p>'}
+    ${groups.map(g => { const tl = new Map(tlegPairs(g).map(l => [l.after, l])); return `<div class="dayh"><b>${esc(labelYmd(g.day))}</b>${g.day === today ? '<span class="chip pri">Today</span>' : ''}</div><div class="stack">${g.items.map(x => { const l = tl.get(x.id + x.k); const it = tdItem(x), raw = x.k === 'act' && !isPast(x, now, today) && items.find(i => i.id === x.id); return (l ? tlegHTML(l) : '') + (x.k === 'out' ? '' : cfHTML(it && it.id)) + (raw ? wxWarn(raw) : '') + itemHTML(x, now); }).join('')}</div>`; }).join('') || '<p class="sub" style="margin-top:20px">Nothing left on the plan.</p>'}
     ${M.undated.length ? `<div class="dayh"><b>Tickets without a date</b></div><div class="stack">${M.undated.map(x => actLine(x, true)).join('')}</div>` : ''}`;
 };
 const hotelStay = () => { const M = model(); return M.stays.find(s => s.o > M.now && /^Asia\/Tokyo$/.test(itemTz(s))) || null; };
@@ -563,14 +554,14 @@ function detailHTML(x) {
   if (x.cat === 'flight') { rows.push(['Route', `${x.from} ${n.F.city} → ${x.to} ${n.T.city}`]); if (Number.isFinite(n.d)) rows.push(['Departs', `${dayLabel(n.d, n.F.tz)} ${hm(n.d, n.F.tz)} local`]); if (Number.isFinite(n.a)) rows.push(['Arrives', `${dayLabel(n.a, n.T.tz)} ${hm(n.a, n.T.tz)} local`]); rows.push(['Airline', x.by], ['Terminals', [x.fromT, x.toT].filter(Boolean).join(' → ')]); }
   if (x.cat === 'stay') { rows.push(['Check-in', Number.isFinite(n.i) ? dayLabel(n.i, itemTz(x)) + (x.datesOnly ? '' : ' ' + hm(n.i, itemTz(x))) : ''], ['Check-out', Number.isFinite(n.o) ? dayLabel(n.o, itemTz(x)) + (x.datesOnly ? '' : ' ' + hm(n.o, itemTz(x))) : ''], ['Address', x.addr], ['Station', x.near], ['Phone', x.tel]); }
   if (x.cat === 'place' && x.date) rows.push(['Planned for', labelYmd(x.date) + (x.time ? ', ' + x.time : '')]);
-  if (x.cat === 'plan') rows.push(['When', x.date ? labelYmd(x.date) + (x.time ? ', ' + x.time : '') : 'No date yet'], ['Where', x.place], ['In Japanese', x.addrLocal], ['Station', x.near]);
+  if (x.cat === 'plan') rows.push(['When', x.date ? labelYmd(x.date) + (x.time ? ', ' + x.time : '') : 'No date yet'], ['Where', x.place], ['In Japanese', x.addrLocal], ['Station', x.near], ['Tour stops', x.stops]);
   if (x.cat === 'place') rows.push(['Area', x.area], ['Address', x.addr], ['In Japanese', x.addrLocal], ['Station', x.near], ['Why', x.why], ['When', x.when]);
   if (x.cat === 'task') rows.push(['Due', x.due ? labelYmd(x.due) : ''], ['Who', people.find(p => p.id === x.who)?.short || 'Everyone'], ['Status', x.done ? 'Done' : 'Open']);
   if (x.cat === 'note') rows.push(['', x.text]);
   if (x.cat === 'expense') rows.push(['Amount', expTxt(x)], ['Date', x.date ? labelYmd(x.date) : ''], ['Type', EXP_KIND[x.kind] || '']);
   const loc = x.cat === 'stay' ? (x.name + ', ' + (x.addr || '')) : x.place || (x.cat === 'place' ? x.name + ' ' + (x.area || '') : '');
   const canCal = mcp && ['flight', 'stay', 'plan', 'task'].includes(x.cat) && (x.cat !== 'plan' || x.date) && (x.cat !== 'task' || x.due);
-  return `<div class="stack">
+  return `<div class="stack">${cfHTML(x.id)}${wxWarn(x)}
     <div class="row wrap"><button class="chip pri" data-typesheet="${esc(x.id)}" aria-label="Type: ${esc(c.one)}. Change">${ico(c.icon, 'xs')}${esc(c.one)}${ico('chev', 'xs')}</button>${x.status === 'cancelled' ? '<span class="chip err">Cancelled</span>' : ''}${x.tag ? `<span class="chip">${esc(x.tag)}</span>` : ''}${x.cal ? '<span class="chip ok">In Google Calendar</span>' : ''}</div>
     ${['plan', 'place'].includes(x.cat) && !x.addrLocal && !(x.cat === 'place' ? x.addr : x.place) ? `<div class="warnbox" style="align-items:center"><span style="flex:1">No address yet.</span><button class="btn" data-findaddr="${esc(x.id)}">${ico('search', 's')}Find address</button></div>` : ['plan', 'place', 'stay'].includes(x.cat) && !x.addrLocal && isJa() ? `<div class="row between" style="gap:8px"><span class="small muted">No Japanese address for drivers yet.</span><button class="btn plain" data-findaddr="${esc(x.id)}">${ico('search', 's')}Look it up</button></div>` : ''}
     ${x.qr ? `<div class="qrbox" data-qr="${esc(x.qr)}"><div class="spin"></div></div><p class="fine" style="text-align:center">Turn your screen brightness up at the gate.</p>` : ''}
@@ -1124,7 +1115,7 @@ function applyTheme() {
   const t = store.get('theme', 'auto');
   if (t === 'auto') viewerTheme ? document.documentElement.dataset.theme = viewerTheme : document.documentElement.removeAttribute('data-theme');
   else document.documentElement.dataset.theme = t;
-  const m = $('#bigmap'); if (m) m.classList.toggle('dk', isDark());
+  const m = $('#bigmap'); if (m) m.classList.toggle('dk', isDark()); glassDraw();
 }
 const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; };
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyTheme);
@@ -1163,7 +1154,7 @@ function panzoom(svg) {
 }
 
 // ============ RENDER / ROUTING ============
-const TITLES = { map: 'Map', plan: 'Itinerary', discover: 'Discover', narita: 'Narita arrival', local: 'Local', money: 'Money', settings: 'Settings' };
+const TITLES = { map: 'Today', plan: 'Itinerary', discover: 'Discover', narita: 'Narita arrival', local: 'Local', money: 'Money', settings: 'Settings' };
 let dirty = false;
 function editing() { const a = document.activeElement; return a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && $('#main').contains(a); }
 function safeRender() { if (editing() || $('#sheet').open && $('#sheet form')) { dirty = true; return; } render(true); }
@@ -1228,7 +1219,7 @@ function draw() {
   $('#ttl').textContent = TITLES[view];
   head();
   $('#fab').hidden = view !== 'plan';
-  if (fresh) initBigMap(); else { mapRefresh(); renderPanel(); if (mOpen) mShow(); }
+  if (fresh) initBigMap(); else { mapRefresh(); renderPanel(); glassDraw(); if (mOpen) mShow(); }
   dirty = false;
 }
 // The Money tab's icon is the trip currency's symbol (¥ keeps its drawn icon)
@@ -1298,7 +1289,7 @@ function speak(text) {
   try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text); u.lang = trip.lang || 'ja-JP'; u.rate = .9; const vv = speechSynthesis.getVoices().find(x => (x.lang || '').toLowerCase().startsWith((trip.lang || 'ja').slice(0, 2))); if (vv) u.voice = vv; speechSynthesis.speak(u); } catch { toast('Couldn’t play audio on this device'); }
 }
 const phraseText = s => s.toks.filter(t => !t.slot).map(t => t.kana).join('');
-const ACT = '[data-pf],[data-gwide],[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
+const ACT = '[data-cf],[data-cfpick],[data-wxplan],[data-pf],[data-gwide],[data-senseretry],[data-dcity],[data-dtab],[data-dpick],[data-dadd],[data-offsave],[data-offdel],[data-shshare],[data-shjoin],[data-shsend],[data-shnew],[data-shoff],[data-hs],[data-wx],[data-mhide],[data-gconnect],[data-gsync],[data-gdisc],[data-gdiscok],[data-copy],[data-say],[data-sayt],[data-sayalt],[data-tok],[data-step],[data-plan],[data-z],[data-filter],[data-close],[data-ltab],[data-sync],[data-driver],[data-resetsteps],[data-gtab],[data-area],[data-theme-set],[data-appicon],[data-price],[data-ptab],[data-scat],[data-add],[data-addto],[data-new],[data-edit],[data-del],[data-delok],[data-person],[data-delperson],[data-delpersonok],[data-done],[data-caladd],[data-calup],[data-caldel],[data-import],[data-scan],[data-pick],[data-foodcard],[data-go],[data-addcode],[data-rmcode],[data-pushall],[data-restore],[data-restoreok],[data-export],[data-importok],[data-mfilter],[data-mfit],[data-mclear],[data-mlocate],[data-mpick],[data-pfav],[data-padd],[data-pdriver],[data-proute],[data-pmode],[data-pitin],[data-proutex],[data-mapgo],[data-pclose],[data-pset],[data-pmove],[data-pfind],[data-mforx],[data-mapnrt],[data-opentrip],[data-deltrip],[data-deltripok],[data-tripsheet],[data-plantrip],[data-mstyle],[data-deck],[data-fcmode],[data-driverloc],[data-findaddr],[data-ai],[data-aiq],[data-aiadd],[data-aiskip],[data-orin],[data-orout],[data-aiclear],[data-aiattx],[data-fcans],[data-fcnext],[data-fcsay],[data-fcpick],[data-eshare],[data-epaste],[data-epastecb],[data-emerge],[data-emergeto],[data-scanmerge],[data-pmerge],[data-typesheet],[data-retype]';
 document.addEventListener('click', async e => {
   const t = e.target.closest(ACT);
   if (!t) { const o = e.target.closest('[data-open]'); if (o) openDetail(o.dataset.open); return; }
@@ -1321,6 +1312,9 @@ document.addEventListener('click', async e => {
   if (d.dpick != null) return dPick(+d.dpick);
   if (d.dadd != null) return dAddCity();
   if (d.pf) return pfDo(d.pf);
+  if (d.cf) return cfSheet(d.cf);
+  if (d.cfpick) return cfPick(d.cfid, d.cfpick);
+  if (d.wxplan) return wxPlanSheet(d.wxplan);
   if (d.offsave != null) return offSave();
   if (d.offdel != null) return offDelete();
   if (d.shoff != null) { delete trip.share; saveTrip(); shStop(); closeSheet(); render(true); return toast('This phone no longer syncs the trip. Others keep their copy.', 4000); }
@@ -1435,6 +1429,7 @@ document.addEventListener('change', e => {
   if (t.matches('[data-receipt]')) { const f = t.files && t.files[0]; if (f) receiptPhoto(f); t.value = ''; }
   if (t.matches('[data-photo]')) { const f = t.files && t.files[0]; if (f) handlePhoto(f, t.dataset.target); t.value = ''; }
   if (t.dataset.maprest != null) return pfRest(t.checked);
+  if (t.dataset.glassmove != null) return store.set('glassMove', t.checked);
   if (t.name === 'aiprov') { AI.prov = t.value; store.set('ai:prov', t.value); if (t.value === 'openrouter' && AI.or.key && !AI.or.models.length) orModels(); render(true); }
   if (t.matches('[data-ormodel]')) { AI.or.model = t.value; store.set('ai:or:model', t.value); }
   if (t.matches('[data-byok]')) { AI.byok[t.dataset.byok] = t.value.trim(); store.set('ai:byok', AI.byok); if (t.dataset.byok === 'kind') render(true); }

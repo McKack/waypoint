@@ -49,7 +49,7 @@ async function wvPages(titles) {
 async function wvCity(city) {
   const k = 'wv:' + city.toLowerCase(), hit = store.get(k, null);
   if (hit && Date.now() - hit.at < 7 * 864e5) return hit;
-  const [main] = await wvPages([city]);
+  let main; try { [main] = await wvPages([city]); } catch (e) { if (hit) return hit; throw e; } // offline: an old guide beats none
   if (!main) { const r = { at: Date.now(), list: [], none: true }; store.set(k, r); return r; }
   let list = wvListings(main.text, main.title);
   // Big cities keep their listings in district articles: City/District
@@ -67,11 +67,85 @@ function dLoad(city) {
   dState[city] = { loading: true };
   wvCity(city).then(r => { dState[city] = r; }, () => { dState[city] = { err: true, at: Date.now() }; }).then(() => { if (view === 'discover') render(true); });
 }
-const commons = (f, w = 480) => 'https://commons.wikimedia.org/wiki/Special:FilePath/' + encodeURIComponent(f.replace(/ /g, '_')) + '?width=' + w;
+// ---- pictures. Each card starts as a gradient made from its title (`art`); a small photo (250 px, kept on the phone in Cache Storage
+// 'wp-img', so it's there offline) fades in over it, then the sharp one (500 px). Wikimedia only serves fixed widths: 250, 500, 960…
+// Same title, same colours: a hash of its first, middle and last letter (in that order) and its length
+function artHash(t) {
+  const c = [...String(t || '').toLowerCase().normalize('NFKC')].filter(x => /[\p{L}\p{N}]/u.test(x)); let h = c.length || 1;
+  for (const x of [c[0], c[c.length >> 1], c[c.length - 1]]) { h = Math.imul(h ^ (x ? x.codePointAt(0) : 7), 0x9E3779B1); h ^= h >>> 15; }
+  h = Math.imul(h, 0x85EBCA6B); return (h ^ h >>> 13) >>> 0;
+}
+function artStyle(t) {
+  const h = artHash(t), a = h % 360, p = (s, lo, hi) => lo + (h >>> s & 31) / 31 * (hi - lo) | 0;
+  return `--a:${a};--b:${(a + 180) % 360};--c:${(a + 35 + (h >>> 9 & 31)) % 360};--d:${(a + 215 + (h >>> 14 & 31)) % 360};--p:${p(4, 0, 35)}% ${p(8, 0, 40)}%;--q:${p(12, 70, 100)}% ${p(16, 55, 100)}%;--r:${p(20, 60, 100)}% ${p(24, 0, 30)}%;--s:${p(27, 0, 45)}% ${p(10, 75, 100)}%`;
+}
+const IMGC = 'wp-img', imgKey = f => 'https://waypoko.invalid/img/' + encodeURIComponent(f.replace(/_/g, ' '));
+const IMG = { urls: new Map(), wait: [], t: 0, stop: 0, pre: false };
+// Addresses of the small and the sharp version, asked for up to 50 files at a time
+function imgUrls(f) {
+  if (IMG.urls.has(f)) return Promise.resolve(IMG.urls.get(f));
+  return new Promise((res, rej) => { IMG.wait.push({ f, res, rej }); if (!IMG.t) IMG.t = setTimeout(imgAsk, 60); });
+}
+async function imgAsk() {
+  IMG.t = 0; const l = IMG.wait.splice(0), fs = [...new Set(l.map(w => w.f))];
+  try {
+    for (let i = 0; i < fs.length; i += 50) {
+      const part = fs.slice(i, i + 50), nm = s => s.replace(/_/g, ' ').replace(/^File:/i, '').trim(), j = await (await fetch(wvApi({ action: 'query', prop: 'imageinfo', iiprop: 'url', iiurlwidth: '250', titles: part.map(f => 'File:' + f).join('|') }))).json();
+      const got = new Map(((j.query && j.query.pages) || []).filter(p => p.imageinfo).map(p => { const n = p.imageinfo[0], lo = (n.thumburl || n.url || '').split('?')[0]; return [nm(p.title), { lo, hi: ((n.responsiveUrls || {})['2'] || lo).split('?')[0] }]; }));
+      const norm = new Map(((j.query && j.query.normalized) || []).map(x => [nm(x.from), nm(x.to)]));
+      for (const f of part) { const k = nm(f); IMG.urls.set(f, got.get(k) || got.get(norm.get(k)) || got.get(k[0].toUpperCase() + k.slice(1)) || null); }
+    }
+    l.forEach(w => w.res(IMG.urls.get(w.f)));
+  } catch (e) { l.forEach(w => w.rej(e)); }
+}
+const imgCache = () => window.caches ? caches.open(IMGC).catch(() => null) : Promise.resolve(null);
+// The small photo: from the phone, else fetched and kept. null = Commons doesn't have it
+async function imgSmall(f, c) {
+  const hit = c && await c.match(imgKey(f)); if (hit) return hit.blob();
+  if (navigator.onLine === false || Date.now() < IMG.stop) throw new Error('offline');
+  const u = await imgUrls(f); if (!u || !u.lo) return null;
+  const r = await fetch(u.lo); if (!r.ok) { if (r.status === 429) IMG.stop = Date.now() + 1e3 * Math.max(15, +r.headers.get('retry-after') || 0); throw new Error('img ' + r.status); }
+  const b = await r.blob(); if (c) c.put(imgKey(f), new Response(b, { headers: { 'content-type': b.type } })).catch(() => {}); return b;
+}
+function imgShow(el, src, cls) {
+  return new Promise(res => { const im = new Image(); im.alt = ''; im.className = cls; im.decoding = 'async'; im.onload = () => { el.append(im); im.decode().catch(() => {}).then(() => requestAnimationFrame(() => { im.classList.add('on'); res(true); })); }; im.onerror = () => res(false); im.src = src; });
+}
+async function imgFill(el) {
+  const f = el.dataset.img, c = await imgCache(); let b;
+  try { b = await imgSmall(f, c); } catch { el.closest('.dcard')?.classList.add('na'); delete el.dataset.on; return; } // tried again at the next drawing
+  if (!b) return void el.closest('.dcard')?.classList.add('na');
+  const u = URL.createObjectURL(b); await imgShow(el, u, 'lo'); URL.revokeObjectURL(u); el.closest('.dcard')?.classList.remove('na');
+  if (navigator.onLine === false || navigator.connection && navigator.connection.saveData || !el.isConnected) return;
+  try { const s = await imgUrls(f); if (s && s.hi && s.hi !== s.lo) await imgShow(el, s.hi, 'hi'); } catch {}
+}
+let imgIO = null;
+function imgHydrate() {
+  if (view !== 'discover') return;
+  imgIO ||= new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { imgIO.unobserve(e.target); if (e.target.dataset.img) imgFill(e.target); } }), { root: $('#mpbody'), rootMargin: '500px 0px' });
+  document.querySelectorAll('.art[data-img]:not([data-on])').forEach(el => { el.dataset.on = 1; imgIO.observe(el); });
+  if (!IMG.pre) { IMG.pre = true; setTimeout(imgAhead, 4000); }
+}
+// While Discover is open: the small photos of the rest of this city's guide, one at a time, so they're there offline (about 3 MB a city)
+async function imgAhead() {
+  const c = await imgCache(), city = dCity, st = dState[city]; let miss = 0;
+  if (c && st && st.list && !(navigator.connection && navigator.connection.saveData)) {
+    const have = new Set((await c.keys()).map(r => r.url)), order = [dTab, ...Object.keys(DK).filter(k => k !== dTab)];
+    const todo = order.flatMap(t => st.list.filter(y => y.type === t && y.img).slice(0, 60)).slice(0, 240);
+    if (navigator.onLine !== false) await Promise.all(todo.filter(x => !have.has(imgKey(x.img))).map(x => imgUrls(x.img))).catch(() => {}); // all the addresses in a few requests
+    for (const x of todo) {
+      if (view !== 'discover' || dCity !== city || document.hidden || Date.now() < IMG.stop || miss > 4) break;
+      if (have.has(imgKey(x.img)) || IMG.urls.get(x.img) === null) continue;
+      if (dragging()) { await new Promise(r => setTimeout(r, 1000)); continue; }
+      try { await imgSmall(x.img, c); } catch { miss++; } await new Promise(r => setTimeout(r, 350));
+    }
+    const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - 900))) await c.delete(k); // oldest first
+  }
+  IMG.pre = false;
+}
 function dCard(x, i) {
   const near = userPos && x.lat != null ? distM(userPos, x) : null;
   const meta = [x.area, near != null ? (near < 1000 ? Math.round(near / 10) * 10 + ' m' : (near / 1000).toFixed(1) + ' km') : '', x.price].filter(Boolean).map(esc).join(' · ');
-  return `<button class="dcard" data-dpick="${i}">${x.img ? `<img loading="lazy" alt="" src="${esc(commons(x.img))}" onerror="this.remove()">` : ''}<span class="dtx"><b>${esc(x.name)}</b>${x.alt ? `<span class="small muted">${esc(x.alt)}</span>` : ''}${meta ? `<span class="small muted">${meta}</span>` : ''}${x.txt ? `<span class="dtxt">${esc(x.txt)}</span>` : ''}${x.hours ? `<span class="small">${ico('cal', 'xs')} ${esc(x.hours)}</span>` : ''}</span></button>`;
+  return `<button class="dcard${x.img ? '' : ' na'}" data-dpick="${i}"><span class="art" style="${artStyle(x.name)}"${x.img ? ` data-img="${esc(x.img)}"` : ''}><b>${esc(x.name)}</b></span><span class="dtx"><b class="dnm">${esc(x.name)}</b>${x.alt ? `<span class="small muted">${esc(x.alt)}</span>` : ''}${meta ? `<span class="small muted">${meta}</span>` : ''}${x.txt ? `<span class="dtxt">${esc(x.txt)}</span>` : ''}${x.hours ? `<span class="small">${ico('cal', 'xs')} ${esc(x.hours)}</span>` : ''}</span></button>`;
 }
 function dList() {
   const st = dState[dCity] || {}, q = dQ.toLowerCase();
@@ -83,7 +157,7 @@ V.discover = () => {
   const cities = dCities();
   if (!cities.length) return `<h1>Discover</h1><div class="card"><p>Set the trip’s main city in Settings to see things to do there.</p><div class="btns"><button class="btn" data-go="settings">${ico('gear', 's')}Settings</button></div></div>${naritaCard()}`;
   if (!cities.includes(dCity)) dCity = cities[0];
-  dLoad(dCity);
+  dLoad(dCity); setTimeout(imgHydrate, 0);
   const st = dState[dCity] || {}, l = dList();
   const body = st.loading ? '<p class="muted">Loading picks from Wikivoyage…</p>'
     : st.err ? `<div class="card"><p>Wikivoyage didn’t answer. Check the connection and try again.</p><div class="btns"><button class="btn" data-dcity="${esc(dCity)}">Try again</button></div></div>`

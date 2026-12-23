@@ -4,7 +4,7 @@
 // pasted or shared to it. Anything else pasted or shared is read (simple patterns here, then the Travel Agent's model when
 // it is set up) into the "Check what Waypoko found" form, which can save a new entry or fill in one that is already there.
 const E_BASE = 'https://mckack.github.io/waypoint/e.html#';
-const E_KEYS = ['cat', 'name', 'no', 'by', 'from', 'to', 'dep', 'arr', 'fromT', 'toT', 'fromTz', 'toTz', 'local', 'addr', 'addrLocal', 'near', 'tel', 'in', 'out', 'datesOnly',
+const E_KEYS = ['cat', 'name', 'no', 'by', 'from', 'to', 'dep', 'arr', 'fromT', 'toT', 'fromTz', 'toTz', 'local', 'addr', 'addrLocal', 'near', 'stops', 'tel', 'in', 'out', 'datesOnly',
   'date', 'time', 'place', 'area', 'why', 'when', 'price', 'amount', 'cur', 'kind', 'due', 'text', 'note', 'codes', 'qr', 'lat', 'lng', 'osm', 'tz', 'status', 'tag'];
 const E_ICON = { flight: '✈️', stay: '🏨', plan: '🎫', place: '📍', task: '✅', note: '📝', expense: '💳' };
 const b64u = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

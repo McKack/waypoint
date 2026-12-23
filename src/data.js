@@ -29,7 +29,7 @@ const CATS = {
     ['near', 'Nearest station', 'text'], ['tel', 'Phone', 'tel'], ['in', 'Check-in', 'dt'], ['out', 'Check-out', 'dt'],
     ['codes', 'Confirmation codes', 'codes'], ['note', 'Note', 'textarea']] },
   plan: { l: 'Tickets & bookings', one: 'booking', icon: 'ticket', fields: [
-    ['name', 'Name', 'text'], ['date', 'Date', 'date'], ['time', 'Time', 'time'], ['place', 'Place or address', 'text'], ['addrLocal', 'Address in local script (for drivers)', 'text'], ['near', 'Nearest station', 'text'],
+    ['name', 'Name', 'text'], ['date', 'Date', 'date'], ['time', 'Time', 'time'], ['place', 'Place or address', 'text'], ['addrLocal', 'Address in local script (for drivers)', 'text'], ['near', 'Nearest station', 'text'], ['stops', 'Tour stops (to check the weather there)', 'text', 'Lake Kawaguchi, Oshino Hakkai'],
     ['price', 'Price (local currency)', 'num'], ['codes', 'Ticket codes', 'codes'], ['note', 'Note', 'textarea']] },
   place: { l: 'Places of interest', one: 'place of interest', icon: 'star', fields: [
     ['name', 'Name', 'text'], ['area', 'Area', 'text'], ['addr', 'Address', 'text'], ['addrLocal', 'Address in local script (for drivers)', 'text'], ['near', 'Nearest station', 'text'], ['why', 'Why go', 'textarea'], ['price', 'Typical price (local)', 'num'], ['when', 'Best time', 'text']] },
@@ -127,4 +127,16 @@ const SOS = [
   { n: '110', l: 'Police', tel: '110' },
   { n: '119', l: 'Ambulance & fire', tel: '119' },
   { n: '050-3816-2787', l: 'Japan Visitor Hotline · 24 h, English', tel: '+81503816 2787'.replace(' ', '') }
+];
+
+// Day-trip spots, for the weather where a tour goes rather than where it leaves from: [words in the entry, name, lat, lng, view]
+const FUJI = 'Mount Fuji';
+const WX_SPOTS = [
+  [/kawaguchi|arakura|chureito|河口湖/i, 'Lake Kawaguchi', 35.51, 138.76, FUJI], [/oshino|忍野/i, 'Oshino Hakkai', 35.46, 138.83, FUJI], [/yamanaka/i, 'Lake Yamanaka', 35.42, 138.87, FUJI],
+  [/fuji.{0,12}(5th|fifth)|(5th|fifth) station|五合目/i, 'Fuji 5th Station', 35.4, 138.73, FUJI], [/hakone|owakudani|ashinoko|箱根/i, 'Hakone', 35.23, 139.02, FUJI], [/gotemba|御殿場/i, 'Gotemba', 35.31, 138.93, FUJI],
+  [/(mt\.?|mount) ?fuji|fuji ?(san|tour|day|five lakes)|富士山/i, 'the Fuji lakes', 35.5, 138.77, FUJI], [/chuzenji|kegon|中禅寺/i, 'Lake Chuzenji', 36.74, 139.5], [/nikko|日光/i, 'Nikko', 36.75, 139.6],
+  [/kamakura|鎌倉/i, 'Kamakura', 35.32, 139.55], [/enoshima|江の島/i, 'Enoshima', 35.3, 139.48], [/takao|高尾山/i, 'Mount Takao', 35.63, 139.24], [/shirakawa|白川郷/i, 'Shirakawa-go', 36.26, 136.91],
+  [/takayama|高山市/i, 'Takayama', 36.14, 137.25], [/kanazawa|金沢/i, 'Kanazawa', 36.56, 136.66], [/karuizawa|軽井沢/i, 'Karuizawa', 36.35, 138.63], [/snow monkey|jigokudani|地獄谷/i, 'Jigokudani', 36.73, 138.46],
+  [/kusatsu|草津/i, 'Kusatsu', 36.62, 138.6], [/\bnara\b|奈良/i, 'Nara', 34.68, 135.84], [/arashiyama|嵐山/i, 'Arashiyama', 35.01, 135.67], [/amanohashidate|天橋立/i, 'Amanohashidate', 35.57, 135.19],
+  [/himeji|姫路/i, 'Himeji', 34.84, 134.69], [/koyasan|(mt\.?|mount) ?koya|高野山/i, 'Koyasan', 34.21, 135.58], [/miyajima|itsukushima|宮島/i, 'Miyajima', 34.3, 132.32]
 ];

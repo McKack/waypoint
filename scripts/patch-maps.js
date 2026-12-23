@@ -214,3 +214,27 @@ if (!s.includes('wpWake')) {
   fs.writeFileSync(f, s);
   console.log('patch-maps: resting map and one question per gesture added');
 }
+
+// 6. wpCam: while the map moves, its position about ten times a second, so the page's glass can slide along with it. Goes nowhere
+//    when the page isn't listening.
+f = dir + 'CapacitorGoogleMap.kt'; s = fs.readFileSync(f, 'utf8');
+if (!s.includes('wpCam')) {
+  rep('    override fun onCameraMove() {\n', `    private var wpCamAt = 0L
+
+    override fun onCameraMove() {
+        val t = android.os.SystemClock.uptimeMillis()
+        if (t - wpCamAt >= 95) {
+            wpCamAt = t
+            googleMap?.cameraPosition?.let {
+                val data = JSObject()
+                data.put("mapId", this@CapacitorGoogleMap.id)
+                data.put("latitude", it.target.latitude)
+                data.put("longitude", it.target.longitude)
+                data.put("zoom", it.zoom)
+                delegate.notify("wpCam", data)
+            }
+        }
+`);
+  fs.writeFileSync(f, s);
+  console.log('patch-maps: camera samples added');
+}

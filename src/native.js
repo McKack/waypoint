@@ -154,6 +154,7 @@ class NMap {
     await this.m.setOnCameraMoveStartedListener(d => { if (d && d.isGesture !== false) this.fire('dragstart'); });
     await this.m.setOnMapClickListener(d => this.fire(d.longPress ? 'contextmenu' : 'click', { latlng: { lat: d.latitude, lng: d.longitude }, poi: d.poi || null }));
     await this.m.setOnMarkerClickListener(d => { const f = this.mk.get(d.markerId); if (f) f(); });
+    const pg = nPlug('CapacitorGoogleMaps'); if (pg && pg.addListener) try { const l = pg.addListener('wpCam', d => { if (this.m && d.mapId === this.m.id) this.fire('cam', { lat: d.latitude, lng: d.longitude, zoom: d.zoom }); }); Promise.resolve(l).then(h => { if (this.dead) h && h.remove && h.remove(); else this.camL = h; }, () => {}); } catch {}
     this.padNow(); this.rest();
     if (this.pending) { const p = this.pending; this.pending = null; p(); }
   }
@@ -212,5 +213,5 @@ class NMap {
       if (ls.length) this.route = await this.m.addPolylines(ls).catch(() => null);
     });
   }
-  remove() { this.dead = true; document.documentElement.classList.remove('nmap'); if (this.m) this.m.destroy().catch(() => {}); this.m = null; }
+  remove() { this.dead = true; if (this.camL && this.camL.remove) this.camL.remove(); document.documentElement.classList.remove('nmap'); if (this.m) this.m.destroy().catch(() => {}); this.m = null; }
 }

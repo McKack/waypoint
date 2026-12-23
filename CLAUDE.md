@@ -22,7 +22,8 @@ src/trips.js          several trips per device: open trip in trip/items/people s
 src/map.js            the home view: map, panel (trip overview or a place), search, favourites, placing entries
 src/app.js            the app: state, views, sheets, trip files, photos, cloud sync, calendar, scan, address lookup, map, routing, events, BOOT
 src/weather.js        header clock + weather chip and popover: MET Norway locationforecast (api.met.no, keyless, CORS, CC BY 4.0;
-                      at most hourly, store `wx`, spot = current/next stay rounded to 0.01°)
+                      at most hourly, store `wx`, spot = current/next stay rounded to 0.01°). Weather where plans go: `wxStops` (entry field `stops`, else `WX_SPOTS` names in data.js,
+                      else the entry's spot) → `wxPlan`/`wxWarn` for the coming 9 days, from locationforecast/complete, store `wxp` (24 spots, hourly); views (Mount Fuji) judged from low cloud + fog
 src/assist.js         the Travel Agent (AI assistant; mascot = symbol #i-agent, `mascot()`: a suitcase with a sparkle, colours from CSS vars (--mb/--ma/…) set per html[data-icon] = the app icon look; the sparkle bobs while html.aibusy); chat attachments (paperclip: `aiAttach` → `docText`,
                       text sent inside the user message, `show`/`files` for display); `readDoc(prompt, blob, text)` = text model (`textJSON`) when
                       there is text, else `visionJSON(prompt, blob)` for reading photos (Claude sample, own key, or free OpenRouter
@@ -36,6 +37,10 @@ src/gmerge.js         no duplicates in Google: `gOthers` looks for each entry in
                       store g:wide / g:wideNo / g:mergeOn), `gmScore` (same day + name words, flight number, or booking code; tolerates the right clock time in the wrong zone),
                       links it (gxc/gxe/gxh/gxs/gxd on the entry), fills it in (`gmPatch`: wrong zone, place, a "From Waypoko:" block; codes only in the primary calendar) and deletes
                       only Waypoko's own copy. Gmail events are linked, never edited. Link gone → match again, else own copy returns. `gOtherTasks`: same for to-dos (gtl = list id)
+src/conflicts.js      entries that disagree: `cfAll()` (same thing on two dates/times, twice, two things at once, overlapping stays; Google Calendar's version from
+                      store `conf`, filled by `cfScan` in gOthers) → `cfHTML(id)` above the entry → `cfSheet`/`cfPick`. Merges keep codes, notes, photos; two different QR codes
+                      keep both entries. "Both are right" = `okc` on the entry. Picking ours links the event with `gxh: ''`, so the next sync corrects it
+src/today.js          the Today tab's day: weather card (`tdWeather`), Up next with Directions/Ticket/Show driver, today + the next day with plans (`tdDays`), "Worth a look" (`tdAhead`)
 src/offline.js        offline map: OMap (MapLibre adapter with NMap's API), wpc:// protocol over Cache Storage 'wp-map' (gzip via
                       CompressionStream), "Save map for offline" in Settings (store `offmap`), used when offline and saved
 src/entry.js          entries in and out: "Send" on an entry = readable text + link e.html#<1 + base64url deflate-raw JSON of E_KEYS> (fragment only);
@@ -45,7 +50,8 @@ src/entry.js          entries in and out: "Send" on an entry = readable text + l
                       "Add info" on an entry) → `pickMerge` (ranked by `likeness`) → `mergeSheet` (fill blanks ticked, replacements unticked, codes/notes added)
                       Change type: the type chip on an entry (`data-typesheet` → `typeSheet` → `retype`) or the editor's Type box (`data-edtype` → `edRetype`);
                       `convertEntry` maps fields with `adapt`; dates the new type can't show stay hidden (`WHEN_KEYS`) so changing back restores them
-src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ added cities, store `dcity:<trip>`), cached `wv:<city>` 7 days
+src/discover.js       Discover tab: Wikivoyage listings for the trip city (+ added cities, store `dcity:<trip>`), cached `wv:<city>` 7 days (an old copy is used offline). Pictures: title gradient (`artStyle`, hash of first/middle/last letter + length) →
+                      250 px copy in Cache Storage 'wp-img' (max 900, prefetched one at a time) → 500 px. Wikimedia only serves fixed widths (250, 500, 960…; others get 400)
 src/sense.js          on-device understanding (opt-in, Settings → Travel Agent, store `sense`): Transformers.js 3.5.1 (vendor/transformers, Apache-2.0, wasm bundled)
                       + Xenova/multilingual-e5-small q8 (~120 MB from huggingface.co, browser cache), same setup as the owner's HMS/pubbi apps. "query: " prefix,
                       mean pooling; cosine shown as % (`sensePct`, .80→0 %, .97→100 %). `senseIntent` (money/phrase/flight/stay/today/tomorrow/task, EN+NB),
@@ -118,7 +124,7 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 
 ## Architecture notes
 
-- One IIFE-style script; `V.<view>` functions return HTML strings; `render()` swaps `#main`. Views: map (home: map + panel; `overviewHTML` is the old Today content), plan (Itinerary), guide, local, money, settings. `#today` redirects to `#map`. Hash routing (`TITLES` lists valid views). Local sub-tabs: speak, learn (Japan only), help, customs, sizes (Japan only), fares.
+- One IIFE-style script; `V.<view>` functions return HTML strings; `render()` swaps `#main`. Views: map (tab name "Today": map + panel with `overviewHTML`), plan (Itinerary), guide, local, money, settings. `#today` redirects to `#map`. Hash routing (`TITLES` lists valid views). Local sub-tabs: speak, learn (Japan only), help, customs, sizes (Japan only), fares.
 - Events: one delegated click handler. Any new `data-*` action must be added to the `ACT` selector string.
 - Bottom sheets: `#sheet`, `#ai`, `#mapdlg` (`<dialog>`). `attachSheetDrag` gives drag/flick-to-close and adds `html.lock` to stop background scroll.
 - Desktop (≥900px): nav becomes a left rail (`--rail`); on the map the panel docks left (`--side`, no snapping) and the map fills the rest. `desk()` in map.js.
@@ -156,8 +162,9 @@ Test locally: `python3 build.py --check && (cd dist && python3 -m http.server 87
 - Place photos (`placeImage`, `imgBlock`): OSM extratags image / wikipedia / wikidata (P18), else a Wikipedia geosearch hit within 150 m whose title matches the name (en, then trip language with the local name); free images only, credited, cached in store `pimg` 30 days.
 - As the drawer grows, `panelChrome(h)` sets `html.mside-off` (side buttons fade once they'd reach the search bar) and `html.msearch-off` (search bar slides up once covered). Nav space comes from `navSpace()` (layout size, not position, since the nav hides on scroll).
 - Glass look for the drawer, search bar, nav, chips and buttons (app): no map picture (too delayed). Four soft colour spots (views.css, `html.nmap`). For the drawer,
-  search bar and nav they're a layer of its own (`.gl>i`), painted once, larger than the glass, moved only by `translate`: `glassTo()` sets one new position when something has come
-  to rest (snap, page, map) and a CSS transition fills in. Never per frame, never on scroll (owner's rule; the per-frame version made the app very laggy). Chips and small buttons are still.
+  search bar and nav they're a tiny canvas (`.gl>canvas`, 1/8 size, drawn once per theme by `glassDraw`, repeats every 320 px) stretched and slid by the GPU. It follows the map:
+  the patched plugin sends `wpCam` about 10 times a second while the camera moves, `glassMove` animates between samples (Web Animations, compositor only). Never per frame in script,
+  never on scroll (owner's rule). Switch: Settings → Smoothness, store `glassMove`. Chips and small buttons are still.
 - Frosted map (app): a WebView can't blur the native map under it, so while #sheet or #ai is open `mShot` fades in `#mshot`: a small JPEG from `wpSnapshot` (added to the maps plugin by
   patch-maps.js), blurred once on a small canvas, no live blur (`dialog::backdrop` has none in the app). A failure is stored in `mshotErr` and shown in Settings (offline map card).
 - Resting map (app, patch-maps.js, setting `mapRest`): about 1 s after the map settles and has drawn everything, its renderer is paused; the last frame stays as a still picture. A touch,
