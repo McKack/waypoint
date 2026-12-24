@@ -34,6 +34,7 @@ function widgetSync() {
       // Phrase of the day widget (Japan): short phrases without slots; the widget picks one by the date
       d.phrases = typeof SPEAK !== 'undefined' && isJa() ? SPEAK.filter(p => !p.toks.some(t => t.slot) && !/^(num|color|meds)$/.test(p.c)).map(p => ({ i: p.i, jp: p.toks.map(t => t.jp).join(''), kana: p.toks.map(t => t.kana).join(''), ro: p.toks.map(t => t.ro).join(' '), m: p.m })) : [];
     } catch { d.next = []; }
+    { const t = numTab(); d.digits = t ? t.say : []; } // the taxi notification says the car's number with these
     d.taxi = store.get('drv', []); // taxi widget: places shown to a driver, newest first
     const s = JSON.stringify(d); if (s === wLast) return; wLast = s;
     NP.widgets.set({ data: s }).catch(() => {});
@@ -72,6 +73,7 @@ nOnAppUrl(u => {
   const jn = /^io\.github\.mckack\.waypoint:\/\/join\?(.*)$/.exec(u || ''); if (jn) { const c = new URLSearchParams(jn[1]).get('code'); if (c) setTimeout(() => joinSheet(c), 300); return; }
   const m = /^io\.github\.mckack\.waypoint:\/\/open\b(.*)$/.exec(u || ''); if (!m) return;
   const q = new URLSearchParams(m[1].replace(/^[^?]*\?/, '')), id = q.get('id'), v = q.get('view'), dr = q.get('driver'), say = q.get('say');
+  if (q.get('taxi')) return setTimeout(async () => { await rideSync(); taxiAct({ taxi: '' }); }, 400);
   setTimeout(() => {
     if (dr && items.some(i => i.id === dr)) { const b = document.createElement('button'); b.dataset.driver = dr; b.hidden = true; document.body.append(b); b.click(); b.remove(); }
     else if (say != null && typeof SPEAK !== 'undefined' && SPEAK[+say]) { location.hash = 'local'; setTimeout(() => { const b = document.createElement('button'); b.dataset.say = say; b.hidden = true; document.body.append(b); b.click(); b.remove(); }, 400); }

@@ -23,6 +23,7 @@ function brDaily(M) {
 }
 function brNudges(M) {
   const { now } = M, tz = trip.tz, today = ymd(now, tz), out = [], min = m => m < 60 ? `${Math.max(1, Math.round(m))} min` : `${Math.floor(m / 60)} h${Math.round(m % 60) ? ` ${Math.round(m % 60)} min` : ''}`, put = o => out.push(o);
+  if (TX.ride && TX.ride.num) put({ k: `tx:${TX.ride.id}:${TX.ride.num}`, i: 'car', hot: 1, t: `Your taxi is ${TX.ride.num}. Say “${numSay(TX.ride.num)}”.`, taxi: 1 });
   const near = M.items.filter(x => !x.allDay && x.ms > now && x.ms < now + 24 * 36e5 && !(x.k === 'fl' && x.f.cx)), tl = new Map(), legs = store.peek('tleg') || {};
   for (const d of new Set(near.map(x => x.day))) for (const l of tlegPairs({ items: M.items.filter(x => x.day === d && x.k !== 'gap') })) tl.set(l.after, l);
   for (const x of near) {
@@ -48,7 +49,7 @@ async function brWord(b) {
     return t && t.length <= 220 && t.includes(b.must || '') && nums(t).every(n => nums(b.t).includes(n)) && nums(b.t).every(n => nums(t).includes(n)) ? t : b.t;
   } catch { return b.t; }
 }
-const brAttr = b => b.open ? `data-open="${esc(b.open)}"` : b.wxplan ? `data-wxplan="${esc(b.wxplan)}"` : `data-go="${esc(b.go || 'map')}"`;
+const brAttr = b => b.taxi ? 'data-taxi' : b.open ? `data-open="${esc(b.open)}"` : b.wxplan ? `data-wxplan="${esc(b.wxplan)}"` : `data-go="${esc(b.go || 'map')}"`;
 const brQuiet = () => document.hidden || blank() || mOpen || mFor || editing() || dragging() || !!document.querySelector('dialog[open]');
 async function briefTick() {
   if (BR.busy || document.hidden || blank()) return; BR.busy = true;

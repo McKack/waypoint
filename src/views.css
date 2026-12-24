@@ -488,3 +488,10 @@ html.mfind .aib,html.mfind #brief,html.mfind .mside{opacity:0;pointer-events:non
 @media (min-width:900px){.barsoff .aib:not(.say){transform:none}
   .aib{right:32px;bottom:32px}.fab{right:98px;bottom:32px}#brief,#snack{right:98px;bottom:36px}.fab:not([hidden])~#brief,.fab:not([hidden])~#snack:not(.mid){bottom:98px;right:32px}
 }
+/* Taxi number */
+.txn{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}
+.txn span{display:grid;justify-items:center;min-width:64px;padding:10px 8px;border-radius:18px;background:var(--pc);color:var(--on-pc)}
+.txn b{font-size:44px;line-height:1.1}.txn i{font-style:normal;font-weight:700;font-size:18px}
+.txo{text-align:center;font-size:26px;font-weight:700}
+.txc{display:flex;align-items:center;gap:14px}.txc>div:nth-child(2){flex:1;display:grid}.txc b{font-size:28px;line-height:1.15}.txs{font-size:18px;font-weight:700;color:var(--pri)}
+.permr{grid-template-columns:auto minmax(0,1fr) auto!important;align-items:start}

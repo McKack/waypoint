@@ -48,6 +48,11 @@ src/brief.js          heads-ups from the avatar (`#aib`, bottom right on every p
                       (leave by, flights, starts within the hour, weather, due to-dos, conflicts), all heuristic; said once each (store `brief`), hot ones at most every 10 s, others every
                       3 min, only while the app is open and nothing is in the way (`brQuiet`). `brWord` lets a set-up provider reword the brief only (numbers and the name must survive, 6 s).
                       Stores `heads`, `headsAI`. The dot = something said and not read; the chat's "Right now" lists the first 3. `toast()` (#snack, a manual popover) comes from the same corner
+src/taxi.js           Taxi number: digits said in the trip language (`NUM_SAY`, `numSay` '520' → 'go-ni-zero'), sheet (type it, or a screenshot through nOcr), `taxiCard` on Today, `TX.ride` from the app.
+                      Android side: TaxiListener (NotificationListenerService, only the packages in `APPS`) → RideText (plain-Java parser: JP/KR/other plates, car no., reference) → RideData
+                      (kept 2 h in prefs `ride`, own notification "Taxi 520 · Say “go-ni-zero”", digits from widgetSync). Plugin Access: state/ask/open/ride/rideClear/read.
+                      Permissions: `PERMS` is the one list; `permCheck` shows the ones not in store `permSeen` once (after the first trip, or "New in this update"); Settings → Permissions.
+                      A sideloaded app needs "Allow restricted settings" for notification access, and Play Protect blocks such APKs in some countries
 src/flags.js          made by scripts/make-flags.js: `TZ_CC` time zone → country; flags in icons/flags (circle-flags, MIT, licence file there), shown by `headFlag` (weather.js)
 src/offline.js        offline map: OMap (MapLibre adapter with NMap's API), wpc:// protocol over Cache Storage 'wp-map' (gzip via
                       CompressionStream), "Save map for offline" in Settings (store `offmap`), used when offline and saved
@@ -65,7 +70,7 @@ src/sense.js          on-device understanding (opt-in, Settings → Travel Agent
                       mean pooling; cosine shown as % (`sensePct`, .80→0 %, .97→100 %). `senseIntent` (money/phrase/flight/stay/today/tomorrow/task, EN+NB),
                       `senseSpeak` (phrasebook, `SENSE_NB` glossary first), `senseEntries`. Used by `localAnswer` and the phrasebook search ("Close in meaning").
                       Tests: `self.wpHfHost` points the model host at a local copy; `self.wpDebug` (end of assist.js) exposes senseLoad, localAnswer, readText…
-                      (native.js, trips.js, tap.js, weather.js, conflicts.js, photo.js, today.js, glyphs.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, gmerge.js, share.js, entry.js, perf.js, brief.js, flags.js are inserted by build.py before the `// ============ BOOT ============` marker)
+                      (native.js, trips.js, tap.js, weather.js, conflicts.js, photo.js, today.js, glyphs.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, gmerge.js, share.js, entry.js, perf.js, brief.js, taxi.js, flags.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
 vendor/               Transformers.js 3.5.1 (vendor/transformers, for sense.js), Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
                       loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)
