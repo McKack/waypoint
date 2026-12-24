@@ -56,6 +56,13 @@ jobs:
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
           cd android && ./gradlew assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/waypoint.apk"
+          # The same app plus the taxi notification reader: for adb install, since Play Protect blocks it from a browser
+          WP_TAXI_READER=1 ./gradlew assembleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/waypoint-adb.apk"
+          t=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          for f in waypoint waypoint-adb; do echo "$f: $("$t/aapt2" dump xmltree --file AndroidManifest.xml "$RUNNER_TEMP/$f.apk" | grep -c BIND_NOTIFICATION_LISTENER || true) listener"; done
+          if "$t/aapt2" dump xmltree --file AndroidManifest.xml "$RUNNER_TEMP/waypoint.apk" | grep -q BIND_NOTIFICATION_LISTENER; then echo "::error::waypoint.apk must not have the listener"; exit 1; fi
+          "$t/aapt2" dump xmltree --file AndroidManifest.xml "$RUNNER_TEMP/waypoint-adb.apk" | grep -q BIND_NOTIFICATION_LISTENER
           rm -f "$RUNNER_TEMP/release.jks"
       - name: Publish to the "android" release
         if: steps.key.outputs.ok
@@ -63,5 +70,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete android --yes --cleanup-tag || true
-          gh release create android "$RUNNER_TEMP/waypoint.apk" --target "$GITHUB_SHA" --title "Waypoint for Android (build ${{ github.run_number }})" \
-            --notes "Latest Android build from commit ${GITHUB_SHA::7}. Install waypoint.apk on your phone (allow installs from your browser when asked). It updates over the previous version and keeps your data."
+          gh release create android "$RUNNER_TEMP/waypoint.apk" "$RUNNER_TEMP/waypoint-adb.apk" --target "$GITHUB_SHA" --title "Waypoint for Android (build ${{ github.run_number }})" \
+            --notes "Latest Android build from commit ${GITHUB_SHA::7}. Install waypoint.apk on your phone (allow installs from your browser when asked). It updates over the previous version and keeps your data. waypoint-adb.apk is the same app that can also read taxi apps' notifications; install it from a computer with: adb install -r waypoint-adb.apk"

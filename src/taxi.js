@@ -34,16 +34,18 @@ function taxiSheet(typed) {
     ${r ? `<div class="card stack" style="gap:6px">${row('Taxi app', r.app)}${row('Car', r.car)}${row('Number plate', r.plate)}${row('Reference', r.ref)}${r.num ? '' : `<p class="small" style="margin:0">${esc(r.app)} hasn’t told the number in a notification yet. Type it below, or add a screenshot.</p>`}
       ${r.text ? `<details class="small"><summary>What the notification says</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(r.text)}</p></details>` : ''}<button class="btn plain" data-taxiend>The ride is over</button></div>` : ''}
     <label class="fm">${n ? 'Another number' : 'Number on the taxi or in its app'}<input id="taxinum" inputmode="text" autocomplete="off" placeholder="520" maxlength="12" value="${esc(TX.typed)}"></label>
-    ${NATIVE ? `<div class="btns"><label class="btn" tabindex="0">${ico('image', 's')}Screenshot of the taxi app<input type="file" accept="image/*" id="taxishot" hidden></label></div>${PM.s && !PM.s.taxi ? `<button class="btn plain" data-perm="taxi">${ico('bell', 's')}Find the number by itself</button>` : ''}` : ''}</div>`);
+    ${NATIVE ? `<div class="btns"><label class="btn" tabindex="0">${ico('image', 's')}Screenshot of the taxi app<input type="file" accept="image/*" id="taxishot" hidden></label></div>${PM.s && PM.s.reader && !PM.s.taxi ? `<button class="btn plain" data-perm="taxi">${ico('bell', 's')}Find the number by itself</button>` : ''}` : ''}</div>`);
 }
 document.addEventListener('input', e => { if (e.target.id === 'taxinum') { TX.typed = e.target.value.trim(); $('#taxibig').innerHTML = taxiBig(TX.typed || TX.ride && TX.ride.num || ''); } });
-document.addEventListener('change', async e => {
-  if (e.target.id !== 'taxishot' || !e.target.files[0]) return; const f = e.target.files[0]; toast('Reading the screenshot…');
+document.addEventListener('change', e => { if (e.target.id === 'taxishot' && e.target.files[0]) taxiShot(e.target.files[0]); });
+async function taxiShot(f) {
+  taxiSheet(); toast('Reading the screenshot…');
   try { const t = await nOcr(await downscale(f, 2000)), r = t && await nPlug('Access').read({ text: t }); if (r && r.num) { if (!$('#taxinum')) return; toast(r.plate ? 'Found ' + r.plate : 'Found ' + r.num); return taxiSheet(r.num); } } catch {}
   toast('No taxi number found. Type it instead.');
-});
+}
 function taxiAct(d) {
-  if (d.taxi != null) { TX.typed = ''; taxiSheet(); permSync(); rideSync(); }
+  if (d.taxishot != null) { if (pending) { TX.typed = ''; taxiShot(pending.file || pending.blob); } }
+  else if (d.taxi != null) { TX.typed = ''; taxiSheet(); permSync(); rideSync(); }
   else if (d.taxiend != null) { TX.ride = null; TX.typed = ''; if (NATIVE) nPlug('Access').rideClear().catch(() => {}); $('#sheet').close(); render(true); }
   else if (d.permopen) nPlug('Access').open({ what: d.permopen }).catch(() => toast('Open Android’s settings and find Waypoko there'));
   else if (d.perm) permAsk(d.perm);
@@ -56,12 +58,14 @@ const PERMS = [
   ['taxi', 'car', 'Read taxi notifications', 'Finds the number of a taxi you order with GO, S.RIDE, DiDi, Uber and others. Android’s switch covers all notifications, but Waypoko skips every app that isn’t a taxi app. Nothing leaves the phone.']
 ];
 const PM = { s: null, on: false };
+// The normal APK has no notification reader (Play Protect blocks installing it), so nothing to send either
+const permList = () => PERMS.filter(p => p[0] === 'loc' || PM.s && PM.s.reader);
 async function permSync() {
   if (!NATIVE) return; let s; try { s = await nPlug('Access').state(); } catch { return; }
   if (!s || typeof s.loc !== 'boolean') return; const old = JSON.stringify(PM.s); PM.s = s; if (JSON.stringify(s) === old) return;
   const l = $('#permlist'); if (l) l.innerHTML = permRows(l.dataset.ks.split(',')); const c = $('#permset'); if (c) c.innerHTML = permRows(PERMS.map(p => p[0])); if ($('#sheet').open && $('#taxinum') && !$('#taxinum').value) taxiSheet();
 }
-const permRows = ks => PERMS.filter(p => ks.includes(p[0])).map(([k, i, l, why]) => `<div class="li permr"><span class="tone">${ico(i, 's')}</span><span><b>${l}</b><span>${why}</span></span>${PM.s && PM.s[k] ? `<span class="chip ok">${ico('check', 'xs')}On</span>` : `<button class="btn" data-perm="${k}">Allow</button>`}</div>`).join('');
+const permRows = ks => permList().filter(p => ks.includes(p[0])).map(([k, i, l, why]) => `<div class="li permr"><span class="tone">${ico(i, 's')}</span><span><b>${l}</b><span>${why}</span></span>${PM.s && PM.s[k] ? `<span class="chip ok">${ico('check', 'xs')}On</span>` : `<button class="btn" data-perm="${k}">Allow</button>`}</div>`).join('');
 const permSetHTML = () => { if (!NATIVE) return ''; setTimeout(permSync); return `<h2>Permissions</h2><div class="card"><div class="list" id="permset">${permRows(PERMS.map(p => p[0]))}</div><div class="btns"><button class="btn plain" data-permopen="app">${ico('gear', 's')}Waypoko in Android’s settings</button></div></div>`; };
 async function permAsk(k) {
   if (!NATIVE) return;
@@ -75,11 +79,11 @@ async function permAsk(k) {
 }
 let permBlank = blank();
 async function permCheck() {
-  if (!NATIVE || PM.on || blank()) return; const first = permBlank; let seen = store.get('permSeen', null); if (seen && PERMS.every(p => seen.includes(p[0]))) return;
+  if (!NATIVE || PM.on || blank()) return; const first = permBlank; let seen = store.get('permSeen', null); if (seen && PM.s && permList().every(p => seen.includes(p[0]))) return;
   if (brQuiet() || Date.now() - nLinkAt < 6e4) return; PM.on = true;
   try {
     await permSync(); if (!PM.s || brQuiet()) return; if (!seen) seen = first ? [] : ['loc']; // already in use: location isn't new
-    const ks = PERMS.map(p => p[0]).filter(k => !seen.includes(k) && !PM.s[k]); store.set('permSeen', PERMS.map(p => p[0])); permBlank = false; if (!ks.length) return;
+    const all = permList().map(p => p[0]), ks = all.filter(k => !seen.includes(k) && !PM.s[k]); store.set('permSeen', [...new Set([...seen, ...all])]); permBlank = false; if (!ks.length) return;
     openSheet(first ? 'What Waypoko can use' : 'New in this update', `<p style="margin:0 2px 12px">${first ? 'All of these are optional.' : 'Waypoko can do more if you allow it. It’s up to you.'} You can change them in Settings → Permissions.</p><div class="list" id="permlist" data-ks="${ks}">${permRows(ks)}</div><div class="btns"><button class="btn fill" data-close>Done</button></div>`);
   } finally { PM.on = false; }
 }

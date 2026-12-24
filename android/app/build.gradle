@@ -37,6 +37,10 @@ android {
             }
         }
     }
+    // Taxi numbers from other apps' notifications: left out normally, see src/reader/AndroidManifest.xml
+    if (System.getenv('WP_TAXI_READER') == '1') {
+        sourceSets { release { manifest.srcFile 'src/reader/AndroidManifest.xml' }; debug { manifest.srcFile 'src/reader/AndroidManifest.xml' } }
+    }
     buildTypes {
         release {
             minifyEnabled false

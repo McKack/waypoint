@@ -3,9 +3,9 @@
 
     <application
         android:allowBackup="true"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_launcher_navy"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@mipmap/ic_launcher_navy"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
@@ -105,11 +105,6 @@
         <!-- A place from the taxi widget, shown to the driver over the home screen -->
         <activity android:name=".DriverCard" android:exported="false" android:theme="@style/AppTheme.Input"
             android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true" />
-        <!-- Finds the number of a taxi you've ordered in taxi apps' notifications; off until turned on in Android's settings -->
-        <service android:name=".TaxiListener" android:label="Waypoko taxi number" android:exported="false"
-            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
-            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
-        </service>
         <!-- Widget refresh: a 15-minute inexact alarm (set by WidgetData.arm) and time zone, clock or language changes -->
         <receiver android:name=".WidgetTick" android:exported="false">
             <intent-filter>
@@ -152,7 +147,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />

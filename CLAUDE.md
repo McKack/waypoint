@@ -52,7 +52,9 @@ src/taxi.js           Taxi number: digits said in the trip language (`NUM_SAY`, 
                       Android side: TaxiListener (NotificationListenerService, only the packages in `APPS`) → RideText (plain-Java parser: JP/KR/other plates, car no., reference) → RideData
                       (kept 2 h in prefs `ride`, own notification "Taxi 520 · Say “go-ni-zero”", digits from widgetSync). Plugin Access: state/ask/open/ride/rideClear/read.
                       Permissions: `PERMS` is the one list; `permCheck` shows the ones not in store `permSeen` once (after the first trip, or "New in this update"); Settings → Permissions.
-                      A sideloaded app needs "Allow restricted settings" for notification access, and Play Protect blocks such APKs in some countries
+                      The notification reader is NOT in the normal APK: Play Protect blocked installing build 55 because of it (owner's phone). CI builds a second APK with it, waypoint-adb.apk (WP_TAXI_READER=1, same release and key, for `adb install -r`)
+                      (android/app/src/reader/AndroidManifest.xml, with POST_NOTIFICATIONS). `Access.state().reader` tells the page; `permList()` hides those
+                      two permissions without it. Never add a notification listener, SMS or accessibility service to the main manifest. Instead: share or pick a taxi app screenshot (`taxiShot`)
 src/flags.js          made by scripts/make-flags.js: `TZ_CC` time zone → country; flags in icons/flags (circle-flags, MIT, licence file there), shown by `headFlag` (weather.js)
 src/offline.js        offline map: OMap (MapLibre adapter with NMap's API), wpc:// protocol over Cache Storage 'wp-map' (gzip via
                       CompressionStream), "Save map for offline" in Settings (store `offmap`), used when offline and saved

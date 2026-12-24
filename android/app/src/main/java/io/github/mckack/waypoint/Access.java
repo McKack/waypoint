@@ -32,6 +32,9 @@ public class Access extends Plugin {
         boolean taxi = false;
         if (on != null) for (String s : on.split(":")) { ComponentName c = ComponentName.unflattenFromString(s); if (c != null && c.getPackageName().equals(getContext().getPackageName())) taxi = true; }
         o.put("taxi", taxi);
+        boolean reader = false; // is the notification reader in this build at all?
+        try { getContext().getPackageManager().getServiceInfo(new ComponentName(getContext(), TaxiListener.class), PackageManager.MATCH_DISABLED_COMPONENTS); reader = true; } catch (PackageManager.NameNotFoundException ignored) {}
+        o.put("reader", reader);
         return o;
     }
 
