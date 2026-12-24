@@ -45,6 +45,8 @@ public class TaxiListener extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification s) {
         String app = s == null ? null : APPS.get(s.getPackageName());
+        // Test rides: only adb can post as the shell, e.g. adb shell cmd notification post -t "GO" waypoko-test "車両番号 520"
+        if (app == null && s != null && "com.android.shell".equals(s.getPackageName()) && s.getTag() != null && s.getTag().startsWith("waypoko-test")) app = "GO (test)";
         if (app == null) return;
         try { RideData.heard(this, s.getPackageName(), app, text(s.getNotification()), s.getPostTime()); } catch (Exception ignored) {}
     }

@@ -51,6 +51,9 @@ src/brief.js          heads-ups from the avatar (`#aib`, bottom right on every p
 src/taxi.js           Taxi number: digits said in the trip language (`NUM_SAY`, `numSay` '520' → 'go-ni-zero'), sheet (type it, or a screenshot through nOcr), `taxiCard` on Today, `TX.ride` from the app.
                       Android side: TaxiListener (NotificationListenerService, only the packages in `APPS`) → RideText (plain-Java parser: JP/KR/other plates, car no., reference) → RideData
                       (kept 2 h in prefs `ride`, own notification "Taxi 520 · Say “go-ni-zero”", digits from widgetSync). Plugin Access: state/ask/open/ride/rideClear/read.
+                      Test on a phone: a shell notification tagged waypoko-test… counts as "GO (test)" (only adb can post as the shell):
+                      adb shell "cmd notification post -S bigtext -t 'まもなく到着します' waypoko-test-1 '日本交通 無線番号 520 / 品川 500 あ 5-20 / 予約番号 A1B2C3'", then '配車をキャンセルしました' clears it.
+                      adb grants: pm grant … POST_NOTIFICATIONS; cmd notification allow_listener io.github.mckack.waypoint/io.github.mckack.waypoint.TaxiListener
                       Permissions: `PERMS` is the one list; `permCheck` shows the ones not in store `permSeen` once (after the first trip, or "New in this update"); Settings → Permissions.
                       The notification reader is NOT in the normal APK: Play Protect blocked installing build 55 because of it (owner's phone). CI builds a second APK with it, waypoint-adb.apk (WP_TAXI_READER=1, same release and key, for `adb install -r`)
                       (android/app/src/reader/AndroidManifest.xml, with POST_NOTIFICATIONS). `Access.state().reader` tells the page; `permList()` hides those
