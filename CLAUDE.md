@@ -56,8 +56,15 @@ src/taxi.js           Taxi number: digits said in the trip language (`NUM_SAY`, 
                       adb grants: pm grant … POST_NOTIFICATIONS; cmd notification allow_listener io.github.mckack.waypoint/io.github.mckack.waypoint.TaxiListener
                       Permissions: `PERMS` is the one list; `permCheck` shows the ones not in store `permSeen` once (after the first trip, or "New in this update"); Settings → Permissions.
                       The notification reader is NOT in the normal APK: Play Protect blocked installing build 55 because of it (owner's phone). CI builds a second APK with it, waypoint-adb.apk (WP_TAXI_READER=1, same release and key, for `adb install -r`)
-                      (android/app/src/reader/AndroidManifest.xml, with POST_NOTIFICATIONS). `Access.state().reader` tells the page; `permList()` hides those
+                      (android/app/src/reader/AndroidManifest.xml). `Access.state().reader` tells the page; `permList()` hides those
                       two permissions without it. Never add a notification listener, SMS or accessibility service to the main manifest. Instead: share or pick a taxi app screenshot (`taxiShot`)
+src/alarm.js          trip alarms: trip.alarms ({id, hm in the trip's time zone, date or '' = every day, label, on}) and trip.tone (`TONES`, Gentle when unset: gentle, school = the Westminster
+                      chime Japanese schools use, marimba, koto, birds, classic). Sounds are synthesized here (`SCORES` + `toneVoice`: additive bell/mallet/soft, Karplus-Strong pluck,
+                      22.05 kHz) → WAV (`toneB64`); bump TONE_VER when a sound changes. Settings → Alarms (`alarmHTML`), preview with Web Audio (`tonePlay`). `alarmSync` (on saveTrip,
+                      setLib, app open) sends every trip's alarms to plugin Alarm; it answers which sound files it lacks and gets them. Android: Alarms.java (only the next ring, setAlarmClock;
+                      daily ones worked out again in the trip's zone after each ring, on boot, update, clock change; snoozes 9 min) → AlarmRing → AlarmService (FGS mediaPlayback,
+                      MediaPlayer USAGE_ALARM on a loop, volume from 12% up over ~30 s, vibration, stops after 10 min) + AlarmActivity over the lock screen (Stop / Snooze).
+                      POST_NOTIFICATIONS is in the main manifest for this; full-screen permission (Android 14+) = permission row `full`
 src/flags.js          made by scripts/make-flags.js: `TZ_CC` time zone → country; flags in icons/flags (circle-flags, MIT, licence file there), shown by `headFlag` (weather.js)
 src/offline.js        offline map: OMap (MapLibre adapter with NMap's API), wpc:// protocol over Cache Storage 'wp-map' (gzip via
                       CompressionStream), "Save map for offline" in Settings (store `offmap`), used when offline and saved
@@ -75,7 +82,7 @@ src/sense.js          on-device understanding (opt-in, Settings → Travel Agent
                       mean pooling; cosine shown as % (`sensePct`, .80→0 %, .97→100 %). `senseIntent` (money/phrase/flight/stay/today/tomorrow/task, EN+NB),
                       `senseSpeak` (phrasebook, `SENSE_NB` glossary first), `senseEntries`. Used by `localAnswer` and the phrasebook search ("Close in meaning").
                       Tests: `self.wpHfHost` points the model host at a local copy; `self.wpDebug` (end of assist.js) exposes senseLoad, localAnswer, readText…
-                      (native.js, trips.js, tap.js, weather.js, conflicts.js, photo.js, today.js, glyphs.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, gmerge.js, share.js, entry.js, perf.js, brief.js, taxi.js, flags.js are inserted by build.py before the `// ============ BOOT ============` marker)
+                      (native.js, trips.js, tap.js, weather.js, conflicts.js, photo.js, today.js, glyphs.js, map.js, offline.js, discover.js, sense.js, assist.js, google.js, gmerge.js, share.js, entry.js, perf.js, brief.js, taxi.js, alarm.js, flags.js are inserted by build.py before the `// ============ BOOT ============` marker)
 src/app.css, views.css styles (concatenated)
 vendor/               Transformers.js 3.5.1 (vendor/transformers, for sense.js), Leaflet 1.9.4, MapLibre GL 5.24.2 (vendor/maplibre), jsQR 1.4.0, qrcode-generator 1.4.4, pdf.js 6.5 (vendor/pdfjs, Apache-2.0,
                       loaded with import() only when a PDF is picked: `pdfPage` renders page 1 to a JPEG) (vendored: no CDNs)

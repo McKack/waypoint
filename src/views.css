@@ -495,3 +495,10 @@ html.mfind .aib,html.mfind #brief,html.mfind .mside{opacity:0;pointer-events:non
 .txo{text-align:center;font-size:26px;font-weight:700}
 .txc{display:flex;align-items:center;gap:14px}.txc>div:nth-child(2){flex:1;display:grid}.txc b{font-size:28px;line-height:1.15}.txs{font-size:18px;font-weight:700;color:var(--pri)}
 .permr{grid-template-columns:auto minmax(0,1fr) auto!important;align-items:start}
+/* Alarms (Settings) and the sound list */
+.alr,.tonr{grid-template-columns:minmax(0,1fr) auto!important;padding:4px 12px 4px 4px}
+.alr .alt,.tonr .alt{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 12px;align-items:center;border:0;background:none;color:inherit;text-align:start;padding:6px 8px;border-radius:12px;min-height:48px}
+.alr .alt{grid-template-columns:minmax(0,1fr)}
+.alh{font-size:26px!important;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.alr.off .alt{opacity:.5}
+.alon{width:22px;height:22px;accent-color:var(--pri)}

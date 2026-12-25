@@ -35,6 +35,7 @@ public class Access extends Plugin {
         boolean reader = false; // is the notification reader in this build at all?
         try { getContext().getPackageManager().getServiceInfo(new ComponentName(getContext(), TaxiListener.class), PackageManager.MATCH_DISABLED_COMPONENTS); reader = true; } catch (PackageManager.NameNotFoundException ignored) {}
         o.put("reader", reader);
+        if (Build.VERSION.SDK_INT >= 34) o.put("full", getContext().getSystemService(android.app.NotificationManager.class).canUseFullScreenIntent()); // alarms over the lock screen
         return o;
     }
 
@@ -52,10 +53,11 @@ public class Access extends Plugin {
     @PermissionCallback
     private void asked(PluginCall call) { call.resolve(state()); }
 
-    /** open: a page in Android's settings. what = taxi (notification access) or app (Waypoko's app info). */
+    /** open: a page in Android's settings. what = taxi (notification access), full (alarms over the lock screen) or app (Waypoko's app info). */
     @PluginMethod
     public void open(PluginCall call) {
         Intent app = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", getContext().getPackageName(), null));
+        if ("full".equals(call.getString("what")) && Build.VERSION.SDK_INT >= 34) try { getActivity().startActivity(new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.fromParts("package", getContext().getPackageName(), null))); call.resolve(); return; } catch (Exception ignored) {}
         Intent[] tries = "taxi".equals(call.getString("what")) ? new Intent[] {
             Build.VERSION.SDK_INT >= 30 ? new Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS).putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, new ComponentName(getContext(), TaxiListener.class).flattenToString()) : null,
             new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), app } : new Intent[] { app };

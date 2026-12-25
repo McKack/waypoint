@@ -54,16 +54,17 @@ function taxiAct(d) {
 // A new permission in a later version: add it here (and to Access.java); everyone is asked once.
 const PERMS = [
   ['loc', 'locate', 'Location', 'Shows you on the map, sorts places by distance and finds directions from where you are.'],
-  ['post', 'bell', 'Send notifications', 'Shows your taxi’s number and how to say it while you’re in another app.'],
+  ['post', 'bell', 'Send notifications', 'Shows a ringing alarm with Stop and Snooze, and your taxi’s number while you’re in another app.'],
+  ['full', 'bell', 'Alarms on the lock screen', 'Shows a ringing alarm over the lock screen, so you can stop it without unlocking.'],
   ['taxi', 'car', 'Read taxi notifications', 'Finds the number of a taxi you order with GO, S.RIDE, DiDi, Uber and others. Android’s switch covers all notifications, but Waypoko skips every app that isn’t a taxi app. Nothing leaves the phone.']
 ];
 const PM = { s: null, on: false };
-// The normal APK has no notification reader (Play Protect blocks installing it), so nothing to send either
-const permList = () => PERMS.filter(p => p[0] === 'loc' || PM.s && PM.s.reader);
+// The normal APK has no notification reader (Play Protect blocks installing it). The lock screen row only where Android asks for it (14 and up)
+const permList = () => PERMS.filter(p => p[0] === 'full' ? PM.s && PM.s.full != null : p[0] === 'taxi' ? PM.s && PM.s.reader : true);
 async function permSync() {
   if (!NATIVE) return; let s; try { s = await nPlug('Access').state(); } catch { return; }
   if (!s || typeof s.loc !== 'boolean') return; const old = JSON.stringify(PM.s); PM.s = s; if (JSON.stringify(s) === old) return;
-  const l = $('#permlist'); if (l) l.innerHTML = permRows(l.dataset.ks.split(',')); const c = $('#permset'); if (c) c.innerHTML = permRows(PERMS.map(p => p[0])); if ($('#sheet').open && $('#taxinum') && !$('#taxinum').value) taxiSheet();
+  const l = $('#permlist'); if (l) l.innerHTML = permRows(l.dataset.ks.split(',')); const c = $('#permset'); if (c) c.innerHTML = permRows(PERMS.map(p => p[0])); if (view === 'settings' && (trip.alarms || []).length && (!old || JSON.parse(old).full !== s.full)) render(true); if ($('#sheet').open && $('#taxinum') && !$('#taxinum').value) taxiSheet();
 }
 const permRows = ks => permList().filter(p => ks.includes(p[0])).map(([k, i, l, why]) => `<div class="li permr"><span class="tone">${ico(i, 's')}</span><span><b>${l}</b><span>${why}</span></span>${PM.s && PM.s[k] ? `<span class="chip ok">${ico('check', 'xs')}On</span>` : `<button class="btn" data-perm="${k}">Allow</button>`}</div>`).join('');
 const permSetHTML = () => { if (!NATIVE) return ''; setTimeout(permSync); return `<h2>Permissions</h2><div class="card"><div class="list" id="permset">${permRows(PERMS.map(p => p[0]))}</div><div class="btns"><button class="btn plain" data-permopen="app">${ico('gear', 's')}Waypoko in Android’s settings</button></div></div>`; };
@@ -73,6 +74,7 @@ async function permAsk(k) {
     <div class="card"><b>1. Turn on Waypoko</b><p class="small">Find Waypoko in the list if it isn’t shown straight away.</p><button class="btn fill" data-permopen="taxi">Open notification access</button></div>
     <div class="card"><b>2. Only if Android says “Restricted setting”</b><p class="small">Open app info, tap ⋮ at the top right, then “Allow restricted settings”. Go back to step 1. Android does this for apps that don’t come from Google Play; the ⋮ choice shows up only after you’ve tried step 1.</p><button class="btn" data-permopen="app">Open app info</button></div>
     <p class="fine">Waypoko reads notifications from these apps only: GO, S.RIDE, DiDi, newmo, Uber, Kakao T, k.ride, Grab, Gojek, Bolt, FREENOW and Lyft. Turn it off in the same place.</p></div>`);
+  if (k === 'full') { nPlug('Access').open({ what: 'full' }).catch(() => toast('Open Android’s settings and find Waypoko there')); return; }
   const t = Date.now(); try { await nPlug('Access').ask({ k }); } catch {} await permSync();
   if (PM.s && !PM.s[k] && Date.now() - t < 600) { toast('Android won’t ask again. Turn it on in the app’s permissions.'); nPlug('Access').open({ what: 'app' }).catch(() => {}); } // said no twice before
   else if (k === 'loc' && PM.s && PM.s.loc) locate(true);

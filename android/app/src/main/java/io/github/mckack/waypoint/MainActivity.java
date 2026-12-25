@@ -15,6 +15,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(GoogleAuth.class);
         registerPlugin(AppInfo.class);
         registerPlugin(Access.class);
+        registerPlugin(Alarm.class);
         Intent s = fromShare(getIntent()); if (s != null) setIntent(s);
         super.onCreate(savedInstanceState);
         // Photo inputs: one menu with the camera and the gallery

@@ -2,7 +2,7 @@
 // The open trip lives in the trip / items / people stores. Other trips wait in store 'library' as
 // { [tripId]: { trip, people, items } } until they're opened.
 const lib = () => store.get('library', {});
-const setLib = l => store.set('library', l);
+const setLib = l => { store.set('library', l); alarmSync(); };
 const tripList = () => [
   { id: trip.id, name: trip.name || 'Trip', place: trip.place, n: items.length, current: true },
   ...Object.values(lib()).filter(b => b && b.trip).map(b => ({ id: b.trip.id, name: b.trip.name || 'Trip', place: b.trip.place, n: (b.items || []).length }))

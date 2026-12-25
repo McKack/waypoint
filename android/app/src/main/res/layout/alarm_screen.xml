@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A ringing alarm (AlarmActivity), over the lock screen -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/w_bg"
+    android:orientation="vertical" android:gravity="center" android:padding="32dp">
+    <ImageView android:layout_width="56dp" android:layout_height="56dp" android:src="@drawable/w_bell" android:tint="@color/w_pri" android:contentDescription="@null" />
+    <TextView android:id="@+id/al_time" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="18dp"
+        android:textColor="@color/w_ink" android:textSize="76sp" android:fontFeatureSettings="tnum" />
+    <TextView android:id="@+id/al_label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="center"
+        android:textColor="@color/w_ink" android:textSize="24sp" android:textStyle="bold" />
+    <TextView android:id="@+id/al_trip" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp"
+        android:textColor="@color/w_ink2" android:textSize="15sp" />
+    <TextView android:id="@+id/al_stop" android:layout_width="match_parent" android:layout_height="64dp" android:layout_marginTop="56dp"
+        android:background="@drawable/input_btn" android:gravity="center" android:text="Stop" android:textColor="@color/w_bg"
+        android:textSize="20sp" android:textStyle="bold" android:clickable="true" android:focusable="true" />
+    <TextView android:id="@+id/al_snooze" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="14dp"
+        android:background="@drawable/input_field" android:gravity="center" android:textColor="@color/w_pri"
+        android:textSize="17sp" android:textStyle="bold" android:clickable="true" android:focusable="true" />
+</LinearLayout>

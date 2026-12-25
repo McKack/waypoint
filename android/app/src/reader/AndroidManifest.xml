@@ -2,7 +2,6 @@
 <!-- Only in builds made with WP_TAXI_READER=1. Google Play Protect blocks installing an APK from a browser when it declares a
      notification listener (seen on the owner's phone), so the normal release leaves this out -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <application>
         <!-- Finds the number of a taxi you've ordered in taxi apps' notifications; off until turned on in Android's settings -->
         <service android:name=".TaxiListener" android:label="Waypoko taxi number" android:exported="false"

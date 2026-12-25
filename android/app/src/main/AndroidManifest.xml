@@ -105,6 +105,18 @@
         <!-- A place from the taxi widget, shown to the driver over the home screen -->
         <activity android:name=".DriverCard" android:exported="false" android:theme="@style/AppTheme.Input"
             android:excludeFromRecents="true" android:taskAffinity="" android:noHistory="true" />
+        <!-- Trip alarms (src/alarm.js → Alarms.java): the ring, the next one after a reboot, an update or a clock change -->
+        <receiver android:name=".AlarmRing" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
+        <service android:name=".AlarmService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+        <activity android:name=".AlarmActivity" android:exported="false" android:theme="@style/AppTheme.NoActionBar"
+            android:excludeFromRecents="true" android:taskAffinity="" android:launchMode="singleInstance" android:showWhenLocked="true" android:turnScreenOn="true" />
         <!-- Widget refresh: a 15-minute inexact alarm (set by WidgetData.arm) and time zone, clock or language changes -->
         <receiver android:name=".WidgetTick" android:exported="false">
             <intent-filter>
@@ -147,6 +159,15 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Trip alarms: ring on time, show over the lock screen, come back after a reboot -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.location.gps" android:required="false" />
