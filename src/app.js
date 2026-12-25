@@ -653,11 +653,12 @@ function driverRecent(x) {
 const sayLine = (text, style = '', lang = trip.lang) => `<div class="sayl"><div lang="${esc(lang)}" class="big-jp"${style ? ` style="${style}"` : ''}>${esc(text)}</div><button class="ib" data-jsay="${esc(text)}" aria-label="Listen">${ico('vol', 's')}</button></div>`;
 function driverSheet(x) {
   const ja = isJa(); driverRecent(x);
-  const name = x.local || x.name, addr = x.addrLocal || x.addr || '', all = [name, addr].filter(Boolean).join(ja ? '。' : ', ');
+  // The address comes first and biggest: it's what finds the place in any country; then the name
+  const name = x.local || x.name, addr = x.addrLocal || x.addr || '', all = [addr, name].filter(Boolean).join(ja ? '。' : ', ');
   openSheet('Show this to the driver', `<div class="stack">
     <button class="btn fill" data-jsay="${esc(all)}">${ico('vol', 's')}Say it all</button>
-    ${sayLine(name, 'font-size:30px;margin-top:0')}
-    ${x.addrLocal ? `${sayLine(x.addrLocal)}<div class="small muted">${esc(x.addr || '')}</div>` : x.addr ? sayLine(x.addr, 'font-size:24px') : ''}
+    ${addr ? `${sayLine(addr, 'font-size:30px;margin-top:0')}${x.addrLocal && x.addr ? `<div class="small muted">${esc(x.addr)}</div>` : ''}` : ''}
+    ${name ? sayLine(name, `font-size:22px${addr ? '' : ';margin-top:0'}`) : ''}${x.local && x.name && x.local !== x.name ? `<div class="small muted">${esc(x.name)}</div>` : ''}
     ${x.tel ? `<div class="small">${ico('phone', 'xs')} ${esc(x.tel)}</div>` : ''}
     ${ja ? `<div lang="ja" class="big-jp" style="font-size:24px">ここまでお願いします。</div><div class="small muted">Koko made onegaishimasu · “To here, please.”</div>` : ''}
     ${ja && !x.addrLocal && x.id ? `<div class="warnbox">${ico('alert', 's')}<span>Drivers read Japanese addresses most easily. Add one under Edit → “Address in local script”.</span></div>` : ''}

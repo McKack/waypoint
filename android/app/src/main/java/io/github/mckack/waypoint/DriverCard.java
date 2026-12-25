@@ -39,9 +39,9 @@ public class DriverCard extends Activity {
             try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode(q)))); } catch (Exception ignored) {}
             finish();
         });
-        // Say it: the name, the address and "To here, please" read aloud in the trip's language (Android's text-to-speech)
+        // Say it: the address, the name and "To here, please" read aloud in the trip's language (Android's text-to-speech)
         String lang = p.optString("lang", ja ? "ja-JP" : "");
-        String sep = ja ? "。" : ", ", all = (local.isEmpty() ? name : local) + sep + (addrLocal.isEmpty() ? addr : addrLocal);
+        String sep = ja ? "。" : ", ", all = (addrLocal.isEmpty() ? addr : addrLocal) + sep + (local.isEmpty() ? name : local);
         findViewById(R.id.say).setOnClickListener(v -> say(all, lang));
         findViewById(R.id.done).setOnClickListener(v -> finish());
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
